@@ -15,7 +15,7 @@ const WHITE := Color("#F4F5F2")
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(292, 438)
-	_size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = INK
 	frame.border_color = GOLD_DARK if rarity == "ELITE" else Color("#65727B")
