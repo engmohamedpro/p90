@@ -84,7 +84,7 @@ func _ready() -> void:
 	_refresh(str(loc.get("locale")))
 
 func _tr(key: String) -> String:
-	return str(loc.call("tr", key))
+	return str(loc.call("translate_key", key))
 
 func _toggle_language() -> void:
 	loc.call("toggle")
