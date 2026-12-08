@@ -61,7 +61,7 @@ func register(email: String, password: String, username: String) -> void:
 	_pending = {"email": email, "password": password, "username": username}
 	# One cheap read first so "username taken" is a clear message instead of a
 	# database error from the signup trigger (citext, case-insensitive).
-	_get("/rest/v1/profiles?select=id&username=eq.%s&limit=1" % username.uri_encode(),
+	_api_get("/rest/v1/profiles?select=id&username=eq.%s&limit=1" % username.uri_encode(),
 		_on_username_checked)
 
 
@@ -236,7 +236,7 @@ func _fail(code: String) -> void:
 
 # --------------------------------------------------------------- http layer
 
-func _get(path: String, on_done: Callable) -> void:
+func _api_get(path: String, on_done: Callable) -> void:
 	_request(HTTPClient.METHOD_GET, path, {}, on_done, "", false)
 
 
