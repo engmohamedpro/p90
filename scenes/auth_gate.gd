@@ -92,23 +92,13 @@ func _build_ui() -> void:
         stack.custom_minimum_size = Vector2(288, 0)
         margin.add_child(stack)
 
-        var header := HBoxContainer.new()
-        header.alignment = BoxContainer.ALIGNMENT_CENTER
-        header.add_theme_constant_override("separation", 10)
-        stack.add_child(header)
         var logo := TextureRect.new()
         logo.texture = load("res://assets/branding/p90_logo.png")
-        logo.custom_minimum_size = Vector2(96, 32)
+        logo.custom_minimum_size = Vector2(144, 48)
         logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        header.add_child(logo)
-        var brand_stack := VBoxContainer.new()
-        brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        brand_stack.add_theme_constant_override("separation", 0)
-        brand_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        header.add_child(brand_stack)
-        brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 10, COLOR_MUTED))
+        logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        stack.add_child(logo)
 
         var rule := ColorRect.new()
         rule.custom_minimum_size.y = 1
