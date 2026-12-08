@@ -60,7 +60,7 @@ static func _chain(latin_path: String, arabic_embolden: float) -> FontVariation:
 static func build() -> Theme:
         var t := Theme.new()
         t.default_font = font_text()
-        t.default_font_size = 22
+        t.default_font_size = 16
         t.set_color("font_color", "Label", C.text)
         t.set_color("font_color", "Button", C.text)
         t.set_color("font_hover_color", "Button", C.gold)
@@ -76,7 +76,7 @@ static func _box(bg: Color, border: Color) -> StyleBoxFlat:
         s.bg_color = bg
         s.border_color = border
         s.set_border_width_all(1)
-        s.skew = Vector2(8, 0)
+        s.skew = Vector2(3, 0)
         s.content_margin_left = 16
         s.content_margin_right = 16
         s.content_margin_top = 10

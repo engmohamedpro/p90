@@ -24,7 +24,7 @@ const ERROR_TEXT := {
         "email_taken": "That email is already registered.",
         "invalid_credentials": "Wrong email or password.",
         "rate_limited": "Too many attempts. Give it a minute.",
-	"email_rate_limited": "Too many signups this hour. Try again later.",
+        "email_rate_limited": "Too many signups this hour. Try again later.",
         "network": "Can't reach the server. Check your connection.",
         "server_error": "Server hiccup. Try again in a moment.",
 }
@@ -81,15 +81,15 @@ func _build_ui() -> void:
         center.add_child(panel)
 
         var margin := MarginContainer.new()
-        margin.add_theme_constant_override("margin_left", 28)
-        margin.add_theme_constant_override("margin_right", 28)
-        margin.add_theme_constant_override("margin_top", 26)
-        margin.add_theme_constant_override("margin_bottom", 26)
+        margin.add_theme_constant_override("margin_left", 22)
+        margin.add_theme_constant_override("margin_right", 22)
+        margin.add_theme_constant_override("margin_top", 22)
+        margin.add_theme_constant_override("margin_bottom", 22)
         panel.add_child(margin)
 
         var stack := VBoxContainer.new()
         stack.add_theme_constant_override("separation", 12)
-        stack.custom_minimum_size = Vector2(560, 0)
+        stack.custom_minimum_size = Vector2(288, 0)
         margin.add_child(stack)
 
         var header := HBoxContainer.new()
@@ -98,7 +98,7 @@ func _build_ui() -> void:
         stack.add_child(header)
         var logo := TextureRect.new()
         logo.texture = load("res://assets/branding/p90_logo.png")
-        logo.custom_minimum_size = Vector2(132, 44)
+        logo.custom_minimum_size = Vector2(96, 32)
         logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -108,7 +108,7 @@ func _build_ui() -> void:
         brand_stack.add_theme_constant_override("separation", 0)
         brand_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         header.add_child(brand_stack)
-        brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
+        brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 10, COLOR_MUTED))
 
         var rule := ColorRect.new()
         rule.custom_minimum_size.y = 1
