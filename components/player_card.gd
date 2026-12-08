@@ -32,7 +32,7 @@ func _ready() -> void:
 	add_child(stack)
 
 	var eyebrow := Label.new()
-	eyebrow.text = "PLUS90  /  PLAYER ITEM"
+	eyebrow.text = "P90  /  PLAYER ITEM"
 	eyebrow.add_theme_font_size_override("font_size", 9)
 	eyebrow.add_theme_color_override("font_color", MUTED)
 	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

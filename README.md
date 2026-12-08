@@ -1,4 +1,4 @@
-# Plus90 UI Foundation
+# P90 UI Foundation
 Godot 4.7 mobile-first starter. Open in Godot and press F5.
 
 Included: shared dark/metallic theme, original SVG identity/background/card frame/icons, reusable button and player-card scenes, English/Arabic locale toggle, interactive showcase and starter documentation.

@@ -76,17 +76,17 @@ func _build_ui() -> void:
 	content.add_child(header)
 
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/branding/plus90.svg")
-	logo.custom_minimum_size = Vector2(42, 42)
+	logo.texture = load("res://assets/branding/p90_logo.png")
+	logo.custom_minimum_size = Vector2(132, 44)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(logo)
 
 	var brand_stack := VBoxContainer.new()
 	brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_stack.add_theme_constant_override("separation", 0)
 	header.add_child(brand_stack)
-	brand_stack.add_child(_label("PLUS90", 17, COLOR_TEXT))
 	brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
 	user_line = _label("", 9, COLOR_GOLD)
 	brand_stack.add_child(user_line)
@@ -125,7 +125,7 @@ func _build_ui() -> void:
 	toast.custom_minimum_size.y = 30
 	content.add_child(toast)
 
-	var footer := _label("PLUS90  •  EVERY MATCH HAS A STORY", 9, COLOR_MUTED)
+	var footer := _label("P90  •  EVERY MATCH HAS A STORY", 9, COLOR_MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(footer)
 

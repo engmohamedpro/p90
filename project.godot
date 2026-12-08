@@ -1,10 +1,15 @@
 config_version=5
 [application]
 
-config/name="Plus90"
+config/name="P90"
 run/main_scene="res://scenes/auth_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://assets/branding/plus90.svg"
+config/icon="res://assets/branding/p90_full.png"
+boot_splash/bg_color=Color(0.02, 0.02, 0.02, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/branding/p90_full.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 [autoload]
 
 SupabaseAuth="*res://core/supabase_auth.gd"

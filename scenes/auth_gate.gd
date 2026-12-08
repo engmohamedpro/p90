@@ -96,15 +96,17 @@ func _build_ui() -> void:
         header.add_theme_constant_override("separation", 10)
         stack.add_child(header)
         var logo := TextureRect.new()
-        logo.texture = load("res://assets/branding/plus90.svg")
-        logo.custom_minimum_size = Vector2(42, 42)
+        logo.texture = load("res://assets/branding/p90_logo.png")
+        logo.custom_minimum_size = Vector2(132, 44)
         logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         header.add_child(logo)
         var brand_stack := VBoxContainer.new()
+        brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         brand_stack.add_theme_constant_override("separation", 0)
+        brand_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         header.add_child(brand_stack)
-        brand_stack.add_child(_label("PLUS90", 17, COLOR_TEXT))
         brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
 
         var rule := ColorRect.new()
