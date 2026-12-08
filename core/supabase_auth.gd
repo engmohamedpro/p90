@@ -276,7 +276,7 @@ func _request(method: int, path: String, body: Dictionary, on_done: Callable,
 # ------------------------------------------------------------ session cache
 
 func _write_session() -> void:
-	var f := FileAccess.open_encrypted_with_passphrase("user://" + SESSION_FILE,
+	var f := FileAccess.open_encrypted_with_pass("user://" + SESSION_FILE,
 		FileAccess.WRITE, SESSION_PASSPHRASE)
 	if f == null:
 		return
@@ -287,7 +287,7 @@ func _write_session() -> void:
 func _read_session() -> Dictionary:
 	if not FileAccess.file_exists("user://" + SESSION_FILE):
 		return {}
-	var f := FileAccess.open_encrypted_with_passphrase("user://" + SESSION_FILE,
+	var f := FileAccess.open_encrypted_with_pass("user://" + SESSION_FILE,
 		FileAccess.READ, SESSION_PASSPHRASE)
 	if f == null:
 		return {}
