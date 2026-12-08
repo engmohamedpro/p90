@@ -7,6 +7,12 @@ const PlayerCardScript = preload("res://components/player_card.gd")
 var loc: Node
 var language_button: Button
 
+const COLOR_BG := Color("#080D11")
+const COLOR_PANEL := Color("#111A20")
+const COLOR_GOLD := Color("#D8B56A")
+const COLOR_TEXT := Color("#F4F5F2")
+const COLOR_MUTED := Color("#9AA8B2")
+
 func _ready() -> void:
 	loc = LocalizationScript.new()
 	theme = ThemeScript.build()
@@ -20,66 +26,113 @@ func _ready() -> void:
 	add_child(background)
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.04, 0.82)
+	shade.color = Color(0.015, 0.025, 0.032, 0.91)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 22
-	scroll.offset_right = -22
-	scroll.offset_top = 22
-	scroll.offset_bottom = -22
+	scroll.offset_left = 26
+	scroll.offset_right = -26
+	scroll.offset_top = 30
+	scroll.offset_bottom = -28
 	add_child(scroll)
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 18)
+	content.add_theme_constant_override("separation", 15)
 	scroll.add_child(content)
 
 	var header := HBoxContainer.new()
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_theme_constant_override("separation", 10)
 	content.add_child(header)
 
 	var logo := TextureRect.new()
 	logo.texture = load("res://assets/branding/plus90.svg")
-	logo.custom_minimum_size = Vector2(64, 64)
+	logo.custom_minimum_size = Vector2(42, 42)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	header.add_child(logo)
 
-	var brand := Label.new()
-	brand.text = "PLUS90  /  UI FOUNDATION"
-	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brand.add_theme_color_override("font_color", Color("#E2B84B"))
-	header.add_child(brand)
+	var brand_stack := VBoxContainer.new()
+	brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_stack.add_theme_constant_override("separation", 0)
+	header.add_child(brand_stack)
+
+	var brand := _label("PLUS90", 17, COLOR_TEXT)
+	brand.add_theme_font_size_override("font_size", 17)
+	brand_stack.add_child(brand)
+	brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
 
 	language_button = Button.new()
-	language_button.custom_minimum_size = Vector2(110, 52)
+	language_button.custom_minimum_size = Vector2(66, 40)
 	language_button.pressed.connect(_toggle_language)
 	header.add_child(language_button)
 
-	content.add_child(_label(_tr("title"), 30, Color("#F4F6F7")))
-	content.add_child(_label(_tr("subtitle"), 18, Color("#AAB4BC")))
-	content.add_child(_label(_tr("buttons"), 16, Color("#E2B84B")))
+	var top_rule := ColorRect.new()
+	top_rule.custom_minimum_size.y = 1
+	top_rule.color = Color("#34414A")
+	content.add_child(top_rule)
 
-	var button_row := HBoxContainer.new()
-	button_row.add_theme_constant_override("separation", 8)
-	content.add_child(button_row)
-	_add_button(button_row, "Primary", Color("#19C784"))
-	_add_button(button_row, "Secondary", Color("#182128"))
-	_add_button(button_row, "Premium", Color("#947126"))
+	content.add_child(_label("PLAYER COLLECTION  /  01", 10, COLOR_GOLD))
+	var headline := _label("BUILT FOR\nTHE BIG MOMENTS.", 34, COLOR_TEXT)
+	headline.add_theme_font_size_override("font_size", 34)
+	headline.add_theme_color_override("font_color", COLOR_TEXT)
+	content.add_child(headline)
+	content.add_child(_label("Discover elite talent. Build your squad. Own the final minute.", 14, COLOR_MUTED))
 
-	content.add_child(_label(_tr("card"), 16, Color("#E2B84B")))
+	var section_row := HBoxContainer.new()
+	section_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(section_row)
+	var featured := _label("FEATURED PLAYER", 11, COLOR_TEXT)
+	featured.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	section_row.add_child(featured)
+	section_row.add_child(_label("01 / 09", 10, COLOR_GOLD))
+
+	var card_stage := CenterContainer.new()
+	card_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(card_stage)
 	var player_card := PlayerCardScript.new()
-	content.add_child(player_card)
+	player_card.player_name = "A. STRIKER"
+	player_card.rating = 91
+	player_card.player_position = "ST"
+	player_card.rarity = "ELITE"
+	card_stage.add_child(player_card)
 
-	content.add_child(_label("ART DIRECTION", 16, Color("#E2B84B")))
-	var premium_art := TextureRect.new()
-	premium_art.texture = load("res://assets/backgrounds/premium.svg")
-	premium_art.custom_minimum_size.y = 190
-	premium_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	premium_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	content.add_child(premium_art)
+	var item_note := PanelContainer.new()
+	var note_style := StyleBoxFlat.new()
+	note_style.bg_color = Color(0.055, 0.08, 0.095, 0.94)
+	note_style.border_color = Color("#34414A")
+	note_style.set_border_width_all(1)
+	note_style.set_corner_radius_all(4)
+	note_style.content_margin_left = 14
+	note_style.content_margin_right = 14
+	note_style.content_margin_top = 12
+	note_style.content_margin_bottom = 12
+	item_note.add_theme_stylebox_override("panel", note_style)
+	content.add_child(item_note)
+
+	var note_row := HBoxContainer.new()
+	note_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	item_note.add_child(note_row)
+	var note_copy := VBoxContainer.new()
+	note_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note_copy.add_child(_label("ELITE ITEM", 12, COLOR_TEXT))
+	note_copy.add_child(_label("A rare addition to your starting XI.", 10, COLOR_MUTED))
+	note_row.add_child(note_copy)
+	var status := _label("AVAILABLE", 9, COLOR_GOLD)
+	note_row.add_child(status)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 9)
+	content.add_child(actions)
+	_add_action(actions, "VIEW PLAYER", true)
+	_add_action(actions, "MY SQUAD", false)
+
+	var footer := _label("PLUS90  •  EVERY MATCH HAS A STORY", 9, COLOR_MUTED)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(footer)
 
 	_refresh(str(loc.get("locale")))
 
@@ -97,19 +150,21 @@ func _label(value: String, size: int, color: Color) -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
 
-func _add_button(parent: HBoxContainer, caption: String, fill: Color) -> void:
+func _add_action(parent: HBoxContainer, caption: String, primary: bool) -> void:
 	var button := Button.new()
 	button.text = caption
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 52
+	button.custom_minimum_size.y = 48
 	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = Color("#59656D")
+	style.bg_color = COLOR_GOLD if primary else COLOR_PANEL
+	style.border_color = COLOR_GOLD if primary else Color("#34414A")
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
+	style.set_corner_radius_all(3)
 	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_color_override("font_color", COLOR_BG if primary else COLOR_TEXT)
+	button.add_theme_color_override("font_hover_color", COLOR_GOLD)
 	parent.add_child(button)
 
 func _refresh(locale: String) -> void:
-	language_button.text = _tr("language")
+	language_button.text = "EN" if locale == "ar" else "ع"
 	layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
