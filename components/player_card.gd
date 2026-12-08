@@ -2,7 +2,7 @@ extends PanelContainer
 class_name Plus90PlayerCard
 @export var player_name="A. STRIKER"
 @export_range(1,99) var rating=91
-@export var position="ST"
+@export var player_position: String = "ST"
 @export var rarity="ELITE"
 func _ready()->void:
  custom_minimum_size=Vector2(250,340)
@@ -25,7 +25,7 @@ func _ready()->void:
  spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  top.add_child(spacer)
  var pos=Label.new()
- pos.text=position
+ pos.text=player_position
  top.add_child(pos)
  var portrait=TextureRect.new()
  portrait.texture=load("res://assets/branding/player.svg")
