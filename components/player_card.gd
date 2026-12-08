@@ -20,7 +20,8 @@ func _ready() -> void:
         frame.bg_color = INK
         frame.border_color = GOLD_DARK if rarity == "ELITE" else Color("#65727B")
         frame.set_border_width_all(2)
-        frame.set_corner_radius_all(5)
+        frame.set_corner_radius_all(8)
+        Plus90Theme.apply_shadow(frame, 14, 0.5)
         frame.content_margin_left = 12
         frame.content_margin_right = 12
         frame.content_margin_top = 12
@@ -44,7 +45,8 @@ func _ready() -> void:
         art_style.bg_color = PANEL
         art_style.border_color = Color("#293943")
         art_style.set_border_width_all(1)
-        art_style.set_corner_radius_all(3)
+        art_style.set_corner_radius_all(6)
+        Plus90Theme.apply_shadow(art_style, 8, 0.3)
         art_panel.add_theme_stylebox_override("panel", art_style)
         stack.add_child(art_panel)
 
@@ -73,6 +75,7 @@ func _ready() -> void:
         rating_label.text = str(rating)
         rating_label.position = Vector2(10, 8)
         rating_label.add_theme_font_size_override("font_size", 44)
+        rating_label.add_theme_font_override("font", Plus90Theme.font_display())
         rating_label.add_theme_color_override("font_color", GOLD)
         art.add_child(rating_label)
 
@@ -99,6 +102,7 @@ func _ready() -> void:
         name_label.text = player_name.to_upper()
         name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         name_label.add_theme_font_size_override("font_size", 20)
+        name_label.add_theme_font_override("font", Plus90Theme.font_display())
         name_label.add_theme_color_override("font_color", WHITE)
         stack.add_child(name_label)
 

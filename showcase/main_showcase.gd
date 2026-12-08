@@ -109,7 +109,8 @@ func _ready() -> void:
                 note_style.bg_color = Color(0.055, 0.08, 0.095, 0.94)
                 note_style.border_color = Color("#34414A")
                 note_style.set_border_width_all(1)
-                note_style.set_corner_radius_all(4)
+                note_style.set_corner_radius_all(10)
+                Plus90Theme.apply_shadow(note_style, 8, 0.3)
                 note_style.content_margin_left = 14
                 note_style.content_margin_right = 14
                 note_style.content_margin_top = 12
@@ -166,10 +167,17 @@ func _add_action(parent: HBoxContainer, caption: String, primary: bool) -> void:
                 style.bg_color = COLOR_GOLD if primary else COLOR_PANEL
                 style.border_color = COLOR_GOLD if primary else Color("#34414A")
                 style.set_border_width_all(1)
-                style.set_corner_radius_all(3)
+                style.set_corner_radius_all(8)
+                if primary:
+                        Plus90Theme.apply_shadow(style, 10, 0.35)
                 button.add_theme_stylebox_override("normal", style)
+                var pressed: StyleBoxFlat = style.duplicate()
+                pressed.bg_color = Color("#C9A23C") if primary else Color("#1E2A33")
+                button.add_theme_stylebox_override("pressed", pressed)
+                button.add_theme_font_override("font", ThemeScript.font_display())
+                button.add_theme_font_size_override("font_size", 16)
                 button.add_theme_color_override("font_color", COLOR_BG if primary else COLOR_TEXT)
-                button.add_theme_color_override("font_hover_color", COLOR_GOLD)
+                button.add_theme_color_override("font_hover_color", COLOR_BG if primary else COLOR_GOLD)
                 parent.add_child(button)
 
 func _refresh(locale: String) -> void:

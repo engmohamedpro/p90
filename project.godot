@@ -36,4 +36,4 @@ window/handheld/orientation=1
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.031, 0.043, 0.055, 1)
+environment/defaults/default_clear_color=Color(0.027, 0.043, 0.059, 1)

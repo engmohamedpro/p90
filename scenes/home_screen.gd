@@ -35,6 +35,7 @@ var eyebrow: Label
 var headline: Label
 var intro: Label
 var toast: Label
+var _toast_tween: Tween
 var avatar_label: Label
 var hud_username: Label
 var hud_level: Label
@@ -169,6 +170,7 @@ func _build_hud() -> Control:
         style.border_color = COLOR_BORDER
         style.set_border_width_all(1)
         style.skew = Vector2(3, 0)
+        Plus90Theme.apply_shadow(style, 12, 0.4)
         style.content_margin_left = 18
         style.content_margin_right = 12
         style.content_margin_top = 12
@@ -327,11 +329,36 @@ func _refresh(locale: String) -> void:
 func _rebuild_cards(locale: String) -> void:
         for child in grid.get_children():
                 child.free()
+        if modes.is_empty():
+                # Empty state: a silent void reads as broken; say something.
+                grid.columns = 1
+                grid.add_child(_empty_card(locale))
+                return
+        grid.columns = 2
+        var delay := 0.0
         for m in modes:
                 if m is Dictionary:
-                        grid.add_child(_mode_card(m, locale))
+                        var card := _mode_card(m, locale)
+                        card.modulate.a = 0.0
+                        grid.add_child(card)
+                        var tw := card.create_tween()
+                        tw.tween_interval(delay)
+                        tw.tween_property(card, "modulate:a", 1.0,
+                                        Plus90Theme.MOTION["base"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+                        delay += Plus90Theme.MOTION["stagger"]
         if grid.get_child_count() % 2 == 1:
                 grid.add_child(_ghost_card(locale))
+
+
+func _empty_card(locale: String) -> Control:
+        var box := VBoxContainer.new()
+        box.alignment = BoxContainer.ALIGNMENT_CENTER
+        box.custom_minimum_size = Vector2(0, 140)
+        var head := _label("NO MODES YET" if locale == "en" else "مفيش أوضاع لسه",
+                        14, COLOR_MUTED)
+        head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        box.add_child(head)
+        return box
 
 
 func _mode_card(m: Dictionary, locale: String) -> Button:
@@ -348,7 +375,9 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         style.bg_color = COLOR_PANEL
         style.border_color = COLOR_GOLD if playable else COLOR_BORDER
         style.set_border_width_all(1)
+        style.set_corner_radius_all(6)
         style.skew = Vector2(4, 0)
+        Plus90Theme.apply_shadow(style, 10, 0.35)
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:
@@ -356,6 +385,8 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         button.add_theme_stylebox_override("hover", hover)
         button.add_theme_stylebox_override("pressed", style)
         button.pressed.connect(_on_mode_pressed.bind(m))
+        button.mouse_entered.connect(func() -> void: _animate_card(button, 1.03))
+        button.mouse_exited.connect(func() -> void: _animate_card(button, 1.0))
 
         var watermark := Label.new()
         watermark.text = str(m.get("badge", "--"))
@@ -464,6 +495,14 @@ func _ghost_card(locale: String) -> Control:
         return panel
 
 
+func _animate_card(button: Button, target: float) -> void:
+        ## Hover feedback: a whisper of lift, never a jump.
+        button.pivot_offset = button.size * 0.5
+        var tw := button.create_tween()
+        tw.tween_property(button, "scale", Vector2(target, target),
+                        Plus90Theme.MOTION["fast"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _on_mode_pressed(m: Dictionary) -> void:
         if str(m.get("status", "coming_soon")) != "playable":
                 _toast(str(loc.call("translate_key", "mode_locked")))
@@ -476,9 +515,15 @@ func _on_mode_pressed(m: Dictionary) -> void:
 
 
 func _toast(message: String) -> void:
+        if _toast_tween != null and _toast_tween.is_valid():
+                _toast_tween.kill()
         toast.text = message
-        get_tree().create_timer(2.0).timeout.connect(
-                        func() -> void: toast.text = "")
+        toast.modulate.a = 1.0
+        _toast_tween = toast.create_tween()
+        _toast_tween.tween_interval(1.8)
+        _toast_tween.tween_property(toast, "modulate:a", 0.0,
+                        Plus90Theme.MOTION["slow"])
+        _toast_tween.tween_callback(func() -> void: toast.text = "")
 
 
 # -------------------------------------------------------------------- logout

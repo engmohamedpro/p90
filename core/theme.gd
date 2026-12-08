@@ -5,11 +5,11 @@ class_name Plus90Theme
 ## renders identically on every device (no reliance on OS fonts).
 
 const C := {
-        "void": Color("#080B0E"),
-        "primary": Color("#11171C"),
-        "surface": Color("#182128"),
-        "elevated": Color("#222D35"),
-        "border": Color("#303A42"),
+        "void": Color("#070B0F"),
+        "primary": Color("#101920"),
+        "surface": Color("#17222B"),
+        "elevated": Color("#1E2A33"),
+        "border": Color("#2C3944"),
         "gold": Color("#E2B84B"),
         "gold_light": Color("#F5D678"),
         "gold_dark": Color("#947126"),
@@ -20,6 +20,16 @@ const C := {
         "text": Color("#F4F6F7"),
         "secondary": Color("#AAB4BC"),
         "muted": Color("#74818A"),
+}
+
+## Motion tokens: one timing language for the whole game.
+## Hover feels instant (fast), entrances ease out (slow),
+## card grids arrive on a stagger.
+const MOTION := {
+        "fast": 0.12,
+        "base": 0.20,
+        "slow": 0.35,
+        "stagger": 0.05,
 }
 
 const FONT_DISPLAY_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
@@ -71,12 +81,22 @@ static func build() -> Theme:
         return t
 
 
+static func apply_shadow(s: StyleBoxFlat, size := 8.0, alpha := 0.35) -> StyleBoxFlat:
+        ## Elevation token: one call, consistent depth everywhere.
+        s.shadow_color = Color(0.0, 0.0, 0.0, alpha)
+        s.shadow_size = size
+        s.shadow_offset = Vector2(0.0, size * 0.4)
+        return s
+
+
 static func _box(bg: Color, border: Color) -> StyleBoxFlat:
         var s := StyleBoxFlat.new()
         s.bg_color = bg
         s.border_color = border
         s.set_border_width_all(1)
+        s.set_corner_radius_all(8)
         s.skew = Vector2(3, 0)
+        apply_shadow(s, 8)
         s.content_margin_left = 16
         s.content_margin_right = 16
         s.content_margin_top = 10

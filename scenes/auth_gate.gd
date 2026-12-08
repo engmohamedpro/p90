@@ -6,8 +6,11 @@ extends Control
 const NEXT_SCENE := "res://scenes/home_screen.tscn"
 const ThemeScript = preload("res://core/theme.gd")
 
-const COLOR_BG := Color("#080D11")
+const COLOR_BG := Color("#070B0F")
 const COLOR_GOLD := Color("#E2B84B")
+const COLOR_GOLD_LIGHT := Color("#F5D678")
+const COLOR_GOLD_PRESSED := Color("#C9A23C")
+const COLOR_ELEVATED := Color("#1E2A33")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
 const COLOR_DANGER := Color("#E65C5C")
@@ -31,6 +34,7 @@ const ERROR_TEXT := {
 
 var form_box: VBoxContainer
 var welcome_box: VBoxContainer
+var auth_panel: PanelContainer
 var email_edit: LineEdit
 var username_edit: LineEdit
 var password_edit: LineEdit
@@ -52,6 +56,17 @@ func _ready() -> void:
         if SupabaseAuth.restore_session():
                 submit_button.disabled = true
                 _set_status("RESTORING SESSION...")
+
+        # Entrance: the panel breathes in instead of teleporting.
+        modulate.a = 0.0
+        pivot_offset = Vector2(180.0, 320.0)
+        scale = Vector2(0.97, 0.97)
+        var tw := create_tween()
+        tw.set_parallel(true)
+        tw.tween_property(self, "modulate:a", 1.0,
+                        Plus90Theme.MOTION["slow"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        tw.tween_property(self, "scale", Vector2.ONE,
+                        Plus90Theme.MOTION["slow"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _build_ui() -> void:
@@ -76,9 +91,11 @@ func _build_ui() -> void:
         panel_style.bg_color = COLOR_PANEL
         panel_style.border_color = COLOR_BORDER
         panel_style.set_border_width_all(1)
-        panel_style.set_corner_radius_all(6)
+        panel_style.set_corner_radius_all(12)
+        Plus90Theme.apply_shadow(panel_style, 16, 0.45)
         panel.add_theme_stylebox_override("panel", panel_style)
         center.add_child(panel)
+        auth_panel = panel
 
         var margin := MarginContainer.new()
         margin.add_theme_constant_override("margin_left", 22)
@@ -186,6 +203,7 @@ func _on_auth_failed(code: String) -> void:
         submit_button.disabled = false
         status_label.add_theme_color_override("font_color", COLOR_DANGER)
         status_label.text = ERROR_TEXT.get(code, ERROR_TEXT["server_error"])
+        _shake()
 
 
 func _on_registered(_user: Dictionary) -> void:
@@ -215,6 +233,19 @@ func _go_next() -> void:
         get_tree().change_scene_to_file.call_deferred(NEXT_SCENE)
 
 
+func _shake() -> void:
+        ## Error affordance: the panel flinches, the player instantly
+        ## knows something got rejected — before reading a word.
+        if auth_panel == null:
+                return
+        var base_x := auth_panel.position.x
+        var tw := create_tween()
+        for _i in 3:
+                tw.tween_property(auth_panel, "position:x", base_x + 7.0, 0.04)
+                tw.tween_property(auth_panel, "position:x", base_x - 7.0, 0.04)
+        tw.tween_property(auth_panel, "position:x", base_x, 0.04)
+
+
 # -------------------------------------------------------------------- pieces
 
 func _label(value: String, size: int, color: Color) -> Label:
@@ -237,7 +268,7 @@ func _field(placeholder: String) -> LineEdit:
         style.bg_color = COLOR_FIELD
         style.border_color = COLOR_BORDER
         style.set_border_width_all(1)
-        style.set_corner_radius_all(8)
+        style.set_corner_radius_all(10)
         style.content_margin_left = 14
         style.content_margin_right = 14
         style.content_margin_top = 4
@@ -245,6 +276,7 @@ func _field(placeholder: String) -> LineEdit:
         edit.add_theme_stylebox_override("normal", style)
         var focus: StyleBoxFlat = style.duplicate()
         focus.border_color = COLOR_GOLD
+        focus.set_border_width_all(2)
         edit.add_theme_stylebox_override("focus", focus)
         return edit
 
@@ -252,18 +284,24 @@ func _field(placeholder: String) -> LineEdit:
 func _action(caption: String, primary: bool) -> Button:
         var button := Button.new()
         button.text = caption
-        button.custom_minimum_size = Vector2(0, 48)
+        button.custom_minimum_size = Vector2(0, 52)
         var style := StyleBoxFlat.new()
         style.bg_color = COLOR_GOLD if primary else COLOR_FIELD
         style.border_color = COLOR_GOLD if primary else COLOR_BORDER
         style.set_border_width_all(1)
-        style.set_corner_radius_all(3)
-        button.add_theme_stylebox_override("normal", style)
+        style.set_corner_radius_all(8)
+        if primary:
+                Plus90Theme.apply_shadow(style, 10, 0.35)
         var hover: StyleBoxFlat = style.duplicate()
-        hover.border_color = COLOR_GOLD
+        hover.border_color = COLOR_GOLD_LIGHT if primary else COLOR_GOLD
+        var pressed: StyleBoxFlat = style.duplicate()
+        pressed.bg_color = COLOR_GOLD_PRESSED if primary else COLOR_ELEVATED
+        button.add_theme_stylebox_override("normal", style)
         button.add_theme_stylebox_override("hover", hover)
-        button.add_theme_stylebox_override("pressed", style)
+        button.add_theme_stylebox_override("pressed", pressed)
+        button.add_theme_font_override("font", Plus90Theme.font_display())
+        button.add_theme_font_size_override("font_size", 16)
         button.add_theme_color_override("font_color", COLOR_BG if primary else COLOR_TEXT)
-        button.add_theme_color_override("font_hover_color", COLOR_TEXT if primary else COLOR_GOLD)
+        button.add_theme_color_override("font_hover_color", COLOR_BG if primary else COLOR_GOLD)
         button.add_theme_color_override("font_pressed_color", COLOR_BG if primary else COLOR_TEXT)
         return button
