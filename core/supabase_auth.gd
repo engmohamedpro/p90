@@ -25,6 +25,7 @@ const MIN_PASSWORD_LENGTH := 8
 
 const SESSION_FILE := "p90_session.bin"
 const SESSION_PASSPHRASE := "plus90-local-session-v1"
+const EMAIL_PATTERN := "^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$"
 
 var user: Dictionary = {}
 var access_token := ""
@@ -32,6 +33,7 @@ var refresh_token := ""
 
 var _busy := false
 var _pending := {}
+var _email_regex: RegEx = _build_email_regex()
 
 
 func is_busy() -> bool:
@@ -65,7 +67,7 @@ func register(email: String, password: String, username: String) -> void:
 
 func login(email: String, password: String) -> void:
 	email = email.strip_edges().to_lower()
-	if not email.is_valid_email():
+	if not _email_is_valid(email):
 		_fail("invalid_email")
 		return
 	if password.is_empty():
@@ -168,8 +170,19 @@ func _finish_login(data: Dictionary) -> void:
 
 # ----------------------------------------------------------------- internals
 
+static func _build_email_regex() -> RegEx:
+	var re := RegEx.new()
+	if re.compile(EMAIL_PATTERN) != OK:
+		push_error("SupabaseAuth: EMAIL_PATTERN failed to compile")
+	return re
+
+
+func _email_is_valid(email: String) -> bool:
+	return _email_regex.search(email) != null
+
+
 func _validate_signup(email: String, password: String, username: String) -> bool:
-	if not email.is_valid_email():
+	if not _email_is_valid(email):
 		_fail("invalid_email")
 		return false
 	if username.length() < 3 or username.length() > 20 or username.contains(" "):
