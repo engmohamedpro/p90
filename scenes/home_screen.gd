@@ -1,0 +1,345 @@
+extends Control
+## Plus90 home screen — the main menu shown right after login.
+## Lists every game mode as a card. Modes live in data/game_modes.json:
+## adding a mode later is a JSON edit, not a code change.
+##
+## Free-tier friendly: zero Supabase calls on this screen. The username is
+## read from the in-memory session set at login; logout is the only network
+## action, and it is strictly user-initiated.
+
+const MODES_PATH := "res://data/game_modes.json"
+const AUTH_SCENE := "res://scenes/auth_gate.tscn"
+
+const LocalizationScript = preload("res://core/localization.gd")
+const ThemeScript = preload("res://core/theme.gd")
+
+const COLOR_BG := Color("#080D11")
+const COLOR_PANEL := Color("#111A20")
+const COLOR_ELEVATED := Color("#222D35")
+const COLOR_GOLD := Color("#E2B84B")
+const COLOR_TEXT := Color("#F4F5F2")
+const COLOR_MUTED := Color("#9AA8B2")
+const COLOR_BORDER := Color("#303A42")
+const COLOR_RULE := Color("#34414A")
+
+var loc: RefCounted
+var modes: Array = []
+var grid: GridContainer
+var language_button: Button
+var logout_button: Button
+var eyebrow: Label
+var headline: Label
+var intro: Label
+var user_line: Label
+var toast: Label
+
+
+func _ready() -> void:
+	theme = ThemeScript.build()
+	loc = LocalizationScript.new()
+	loc.connect("locale_changed", Callable(self, "_refresh"))
+	modes = _load_modes()
+	_build_ui()
+	SupabaseAuth.logged_out.connect(_on_logged_out)
+	_refresh(str(loc.get("locale")))
+
+
+func _build_ui() -> void:
+	var background := TextureRect.new()
+	background.texture = load("res://assets/backgrounds/stadium.svg")
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.015, 0.025, 0.032, 0.91)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 26
+	scroll.offset_right = -26
+	scroll.offset_top = 30
+	scroll.offset_bottom = -28
+	add_child(scroll)
+
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 14)
+	scroll.add_child(content)
+
+	var header := HBoxContainer.new()
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_theme_constant_override("separation", 10)
+	content.add_child(header)
+
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/branding/plus90.svg")
+	logo.custom_minimum_size = Vector2(42, 42)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	header.add_child(logo)
+
+	var brand_stack := VBoxContainer.new()
+	brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_stack.add_theme_constant_override("separation", 0)
+	header.add_child(brand_stack)
+	brand_stack.add_child(_label("PLUS90", 17, COLOR_TEXT))
+	brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
+	user_line = _label("", 9, COLOR_GOLD)
+	brand_stack.add_child(user_line)
+
+	language_button = Button.new()
+	language_button.custom_minimum_size = Vector2(66, 40)
+	language_button.pressed.connect(_toggle_language)
+	header.add_child(language_button)
+
+	logout_button = Button.new()
+	logout_button.custom_minimum_size = Vector2(96, 40)
+	logout_button.pressed.connect(SupabaseAuth.logout)
+	header.add_child(logout_button)
+
+	var rule := ColorRect.new()
+	rule.custom_minimum_size.y = 1
+	rule.color = COLOR_RULE
+	content.add_child(rule)
+
+	eyebrow = _label("", 10, COLOR_GOLD)
+	content.add_child(eyebrow)
+	headline = _label("", 34, COLOR_TEXT)
+	content.add_child(headline)
+	intro = _label("", 14, COLOR_MUTED)
+	content.add_child(intro)
+
+	grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(grid)
+
+	toast = _label("", 11, COLOR_GOLD)
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.custom_minimum_size.y = 30
+	content.add_child(toast)
+
+	var footer := _label("PLUS90  •  EVERY MATCH HAS A STORY", 9, COLOR_MUTED)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(footer)
+
+
+# ------------------------------------------------------------------ language
+
+func _toggle_language() -> void:
+	loc.call("toggle")
+
+
+func _refresh(locale: String) -> void:
+	language_button.text = "EN" if locale == "ar" else "ع"
+	logout_button.text = "خروج" if locale == "ar" else "LOG OUT"
+	layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" \
+			else Control.LAYOUT_DIRECTION_LTR
+
+	var user := SupabaseAuth.get_username()
+	if user.is_empty():
+		user = "GUEST"
+	user_line.text = ("مسجل الدخول: " if locale == "ar" else "SIGNED IN AS ") \
+			+ user.to_upper()
+
+	if locale == "ar":
+		eyebrow.text = "القائمة الرئيسية  /  02"
+		headline.text = "اختار\nطريقة لعبك."
+		intro.text = "كل وضع لعبة تجربة مختلفة في اللعبة الجميلة."
+	else:
+		eyebrow.text = "MAIN MENU  /  02"
+		headline.text = "PICK YOUR\nGAME MODE."
+		intro.text = "Every mode is a different way to play the beautiful game."
+
+	_rebuild_cards(locale)
+
+
+# -------------------------------------------------------------------- cards
+
+func _rebuild_cards(locale: String) -> void:
+	for child in grid.get_children():
+		child.free()
+	for m in modes:
+		if m is Dictionary:
+			grid.add_child(_mode_card(m, locale))
+	if grid.get_child_count() % 2 == 1:
+		grid.add_child(_ghost_card(locale))
+
+
+func _mode_card(m: Dictionary, locale: String) -> Button:
+	var playable := str(m.get("status", "coming_soon")) == "playable"
+	var titles: Dictionary = m.get("title", {})
+	var subs: Dictionary = m.get("subtitle", {})
+	var title := str(titles.get(locale, titles.get("en", "MODE")))
+	var sub := str(subs.get(locale, subs.get("en", "")))
+
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(0, 460)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = COLOR_PANEL
+	style.border_color = COLOR_GOLD if playable else COLOR_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	button.add_theme_stylebox_override("normal", style)
+	var hover: StyleBoxFlat = style.duplicate()
+	if playable:
+		hover.bg_color = COLOR_ELEVATED
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", style)
+	button.pressed.connect(_on_mode_pressed.bind(m))
+
+	var watermark := Label.new()
+	watermark.text = str(m.get("badge", "--"))
+	watermark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	watermark.offset_right = -14
+	watermark.offset_bottom = -6
+	watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	watermark.add_theme_font_size_override("font_size", 130)
+	watermark.modulate = Color(1.0, 1.0, 1.0, 0.07)
+	watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(watermark)
+
+	var stack := VBoxContainer.new()
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.offset_left = 16
+	stack.offset_right = -16
+	stack.offset_top = 14
+	stack.offset_bottom = -14
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 8)
+	button.add_child(stack)
+
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(top)
+
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(46, 46)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = COLOR_GOLD if playable else COLOR_ELEVATED
+	badge_style.border_color = COLOR_GOLD if playable else COLOR_BORDER
+	badge_style.set_border_width_all(1)
+	badge_style.set_corner_radius_all(4)
+	badge.add_theme_stylebox_override("panel", badge_style)
+	var badge_label := Label.new()
+	badge_label.text = str(m.get("badge", "--"))
+	badge_label.add_theme_font_size_override("font_size", 16)
+	badge_label.add_theme_color_override("font_color", COLOR_BG if playable else COLOR_GOLD)
+	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(badge_label)
+	top.add_child(badge)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(spacer)
+
+	top.add_child(_label("PLAYABLE" if playable else "COMING SOON", 9,
+			COLOR_GOLD if playable else COLOR_MUTED))
+
+	stack.add_child(_label(title, 24, COLOR_TEXT))
+	var sub_label := _label(sub, 13, COLOR_MUTED)
+	sub_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.add_child(sub_label)
+	stack.add_child(_label("TAP TO ENTER" if playable else "IN DEVELOPMENT", 9,
+			COLOR_GOLD if playable else COLOR_MUTED))
+	return button
+
+
+func _ghost_card(locale: String) -> Control:
+	## Fills the empty grid cell when the mode count is odd.
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0, 460)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.45)
+	style.border_color = COLOR_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	var plus := _label("+", 34, COLOR_GOLD)
+	plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(plus)
+	var head := _label("MORE MODES" if locale == "en" else "أوضاع أخرى", 12, COLOR_GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var note := _label("COMING WITH FUTURE UPDATES" if locale == "en"
+			else "قادمة مع التحديثات الجاية", 9, COLOR_MUTED)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(note)
+	return panel
+
+
+func _on_mode_pressed(m: Dictionary) -> void:
+	if str(m.get("status", "coming_soon")) != "playable":
+		_toast(str(loc.call("translate_key", "mode_locked")))
+		return
+	var scene := str(m.get("scene", ""))
+	if scene.is_empty() or not ResourceLoader.exists(scene):
+		_toast(str(loc.call("translate_key", "mode_unavailable")))
+		return
+	get_tree().change_scene_to_file.call_deferred(scene)
+
+
+func _toast(message: String) -> void:
+	toast.text = message
+	get_tree().create_timer(2.0).timeout.connect(func() -> void: toast.text = "")
+
+
+# -------------------------------------------------------------------- logout
+
+func _on_logged_out() -> void:
+	get_tree().change_scene_to_file.call_deferred(AUTH_SCENE)
+
+
+# ------------------------------------------------------------------- data
+
+func _load_modes() -> Array:
+	# load() follows import remaps in exported builds; FileAccess covers raw files.
+	var parsed: Variant = null
+	var res: Variant = load(MODES_PATH)
+	if res is JSON:
+		parsed = res.data
+	else:
+		var f := FileAccess.open(MODES_PATH, FileAccess.READ)
+		if f != null:
+			parsed = JSON.parse_string(f.get_as_text())
+			f.close()
+	if parsed is Dictionary and parsed.get("modes") is Array:
+		var out: Array = []
+		for m in parsed["modes"]:
+			if m is Dictionary:
+				out.append(m)
+		return out
+	push_error("Plus90 HomeScreen: could not read " + MODES_PATH)
+	return []
+
+
+# ------------------------------------------------------------------- pieces
+
+func _label(value: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+

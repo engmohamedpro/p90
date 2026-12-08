@@ -1,0 +1,44 @@
+{
+  "modes": [
+    {
+      "id": "manager",
+      "badge": "01",
+      "status": "coming_soon",
+      "scene": "",
+      "title": { "en": "MANAGER MODE", "ar": "وضع المدير" },
+      "subtitle": { "en": "Run the whole club: transfers, tactics and finances.", "ar": "أدر النادي كله: صفقات وتكتيك ومالية." }
+    },
+    {
+      "id": "player",
+      "badge": "02",
+      "status": "coming_soon",
+      "scene": "",
+      "title": { "en": "BECOME A PLAYER", "ar": "كن لاعباً" },
+      "subtitle": { "en": "Live the career of one footballer, on and off the pitch.", "ar": "عِش مسيرة لاعب واحد، داخل الملعب وخارجه." }
+    },
+    {
+      "id": "career",
+      "badge": "03",
+      "status": "coming_soon",
+      "scene": "",
+      "title": { "en": "CAREER MODE", "ar": "وضع المسيرة" },
+      "subtitle": { "en": "Take full control of an entire team and its destiny.", "ar": "تحكّم كامل في فريق كامل ومصيره." }
+    },
+    {
+      "id": "friendly",
+      "badge": "04",
+      "status": "coming_soon",
+      "scene": "",
+      "title": { "en": "FRIENDLY MATCH", "ar": "مباراة ودية" },
+      "subtitle": { "en": "Quick kick-off against the AI. No strings attached.", "ar": "بداية سريعة ضد الذكاء الاصطناعي. من غير التزامات." }
+    },
+    {
+      "id": "collection",
+      "badge": "05",
+      "status": "playable",
+      "scene": "res://showcase/main_showcase.tscn",
+      "title": { "en": "COLLECTION", "ar": "المجموعة" },
+      "subtitle": { "en": "Browse the player items you already own.", "ar": "استعرض بطاقات اللاعبين اللي معاك." }
+    }
+  ]
+}
