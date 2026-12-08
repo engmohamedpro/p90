@@ -1,0 +1,276 @@
+extends Control
+## Plus90 auth gate — the game's first scene.
+## Email + password against Supabase, then hands over to NEXT_SCENE.
+## Returning players are logged in silently and only see the welcome screen.
+
+const NEXT_SCENE := "res://showcase/main_showcase.tscn"
+const ThemeScript = preload("res://core/theme.gd")
+
+const COLOR_BG := Color("#080D11")
+const COLOR_GOLD := Color("#E2B84B")
+const COLOR_TEXT := Color("#F4F5F2")
+const COLOR_MUTED := Color("#9AA8B2")
+const COLOR_DANGER := Color("#E65C5C")
+const COLOR_FIELD := Color("#182128")
+const COLOR_BORDER := Color("#303A42")
+const COLOR_PANEL := Color("#111A20")
+const COLOR_RULE := Color("#34414A")
+
+const ERROR_TEXT := {
+	"invalid_email": "Enter a valid email address.",
+	"invalid_username": "Username: 3-20 characters, no spaces.",
+	"weak_password": "Password must be at least 8 characters.",
+	"username_taken": "That username is already taken.",
+	"email_taken": "That email is already registered.",
+	"invalid_credentials": "Wrong email or password.",
+	"rate_limited": "Too many attempts. Give it a minute.",
+	"network": "Can't reach the server. Check your connection.",
+	"server_error": "Server hiccup. Try again in a moment.",
+}
+
+var form_box: VBoxContainer
+var welcome_box: VBoxContainer
+var email_edit: LineEdit
+var username_edit: LineEdit
+var password_edit: LineEdit
+var submit_button: Button
+var switch_button: Button
+var status_label: Label
+var welcome_label: Label
+var register_mode := false
+
+
+func _ready() -> void:
+	theme = ThemeScript.build()
+	_build_ui()
+	SupabaseAuth.registered.connect(_on_registered)
+	SupabaseAuth.logged_in.connect(_on_logged_in)
+	SupabaseAuth.logged_out.connect(_on_logged_out)
+	SupabaseAuth.auth_failed.connect(_on_auth_failed)
+	# Silent session restore: log in once per device, not once per launch.
+	if SupabaseAuth.restore_session():
+		submit_button.disabled = true
+		_set_status("RESTORING SESSION...")
+
+
+func _build_ui() -> void:
+	var background := TextureRect.new()
+	background.texture = load("res://assets/backgrounds/stadium.svg")
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+
+	var shade := ColorRect.new()
+	shade.color = Color(0.015, 0.025, 0.032, 0.91)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = COLOR_PANEL
+	panel_style.border_color = COLOR_BORDER
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(6)
+	panel.add_theme_stylebox_override("panel", panel_style)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 26)
+	panel.add_child(margin)
+
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 12)
+	stack.custom_minimum_size = Vector2(560, 0)
+	margin.add_child(stack)
+
+	var header := HBoxContainer.new()
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_theme_constant_override("separation", 10)
+	stack.add_child(header)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/branding/plus90.svg")
+	logo.custom_minimum_size = Vector2(42, 42)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	header.add_child(logo)
+	var brand_stack := VBoxContainer.new()
+	brand_stack.add_theme_constant_override("separation", 0)
+	header.add_child(brand_stack)
+	brand_stack.add_child(_label("PLUS90", 17, COLOR_TEXT))
+	brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
+
+	var rule := ColorRect.new()
+	rule.custom_minimum_size.y = 1
+	rule.color = COLOR_RULE
+	stack.add_child(rule)
+
+	form_box = VBoxContainer.new()
+	form_box.add_theme_constant_override("separation", 12)
+	stack.add_child(form_box)
+	form_box.add_child(_label("SIGN IN TO SYNC YOUR COLLECTION", 10, COLOR_GOLD))
+	email_edit = _field("EMAIL")
+	form_box.add_child(email_edit)
+	username_edit = _field("USERNAME")
+	username_edit.visible = false
+	form_box.add_child(username_edit)
+	password_edit = _field("PASSWORD")
+	password_edit.secret = true
+	password_edit.text_submitted.connect(func(_text: String) -> void: _on_submit())
+	form_box.add_child(password_edit)
+	submit_button = _action("LOG IN", true)
+	submit_button.pressed.connect(_on_submit)
+	form_box.add_child(submit_button)
+	switch_button = Button.new()
+	switch_button.flat = true
+	switch_button.text = "NO ACCOUNT? CREATE ONE"
+	switch_button.pressed.connect(_toggle_mode)
+	switch_button.add_theme_font_size_override("font_size", 12)
+	switch_button.add_theme_color_override("font_color", COLOR_MUTED)
+	switch_button.add_theme_color_override("font_hover_color", COLOR_GOLD)
+	form_box.add_child(switch_button)
+	status_label = _label("", 11, COLOR_MUTED)
+	status_label.custom_minimum_size.y = 30
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	form_box.add_child(status_label)
+
+	welcome_box = VBoxContainer.new()
+	welcome_box.add_theme_constant_override("separation", 12)
+	welcome_box.visible = false
+	stack.add_child(welcome_box)
+	welcome_box.add_child(_label("WELCOME BACK", 10, COLOR_GOLD))
+	welcome_label = _label("", 26, COLOR_TEXT)
+	welcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	welcome_box.add_child(welcome_label)
+	var continue_button := _action("CONTINUE", true)
+	continue_button.pressed.connect(_go_next)
+	welcome_box.add_child(continue_button)
+	var logout_button := _action("LOG OUT", false)
+	logout_button.pressed.connect(SupabaseAuth.logout)
+	welcome_box.add_child(logout_button)
+
+
+# ------------------------------------------------------------------ UI state
+
+func _toggle_mode() -> void:
+	register_mode = not register_mode
+	_apply_mode()
+
+
+func _apply_mode() -> void:
+	username_edit.visible = register_mode
+	submit_button.text = "CREATE ACCOUNT" if register_mode else "LOG IN"
+	switch_button.text = "ALREADY REGISTERED? LOG IN" if register_mode \
+		else "NO ACCOUNT? CREATE ONE"
+
+
+func _set_status(text: String) -> void:
+	status_label.add_theme_color_override("font_color", COLOR_MUTED)
+	status_label.text = text
+
+
+# ------------------------------------------------------------------ handlers
+
+func _on_submit() -> void:
+	if SupabaseAuth.is_busy():
+		return
+	_set_status("")
+	submit_button.disabled = true
+	if register_mode:
+		SupabaseAuth.register(email_edit.text, password_edit.text, username_edit.text)
+	else:
+		SupabaseAuth.login(email_edit.text, password_edit.text)
+
+
+func _on_auth_failed(code: String) -> void:
+	submit_button.disabled = false
+	status_label.add_theme_color_override("font_color", COLOR_DANGER)
+	status_label.text = ERROR_TEXT.get(code, ERROR_TEXT["server_error"])
+
+
+func _on_registered(_user: Dictionary) -> void:
+	# Signup succeeded but email confirmation is ON in the dashboard settings.
+	submit_button.disabled = false
+	register_mode = false
+	_apply_mode()
+	password_edit.text = ""
+	status_label.add_theme_color_override("font_color", COLOR_GOLD)
+	status_label.text = "ACCOUNT CREATED. CONFIRM IT FROM YOUR EMAIL, THEN LOG IN."
+
+
+func _on_logged_in(_user: Dictionary) -> void:
+	form_box.visible = false
+	welcome_box.visible = true
+	welcome_label.text = SupabaseAuth.get_username().to_upper()
+
+
+func _on_logged_out() -> void:
+	submit_button.disabled = false
+	password_edit.text = ""
+	form_box.visible = true
+	welcome_box.visible = false
+
+
+func _go_next() -> void:
+	get_tree().change_scene_to_file.call_deferred(NEXT_SCENE)
+
+
+# -------------------------------------------------------------------- pieces
+
+func _label(value: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
+func _field(placeholder: String) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.custom_minimum_size = Vector2(0, 52)
+	edit.add_theme_font_size_override("font_size", 20)
+	edit.add_theme_color_override("font_color", COLOR_TEXT)
+	edit.add_theme_color_override("font_placeholder_color", COLOR_MUTED)
+	var style := StyleBoxFlat.new()
+	style.bg_color = COLOR_FIELD
+	style.border_color = COLOR_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	edit.add_theme_stylebox_override("normal", style)
+	var focus: StyleBoxFlat = style.duplicate()
+	focus.border_color = COLOR_GOLD
+	edit.add_theme_stylebox_override("focus", focus)
+	return edit
+
+
+func _action(caption: String, primary: bool) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(0, 48)
+	var style := StyleBoxFlat.new()
+	style.bg_color = COLOR_GOLD if primary else COLOR_FIELD
+	style.border_color = COLOR_GOLD if primary else COLOR_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	button.add_theme_stylebox_override("normal", style)
+	var hover: StyleBoxFlat = style.duplicate()
+	hover.border_color = COLOR_GOLD
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", style)
+	button.add_theme_color_override("font_color", COLOR_BG if primary else COLOR_TEXT)
+	button.add_theme_color_override("font_hover_color", COLOR_TEXT if primary else COLOR_GOLD)
+	button.add_theme_color_override("font_pressed_color", COLOR_BG if primary else COLOR_TEXT)
+	return button

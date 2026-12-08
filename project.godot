@@ -1,9 +1,13 @@
 config_version=5
 [application]
+
 config/name="Plus90"
-run/main_scene="res://showcase/main_showcase.tscn"
+run/main_scene="res://scenes/auth_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://assets/branding/plus90.svg"
+[autoload]
+
+SupabaseAuth="*res://core/supabase_auth.gd"
 [display]
 window/size/viewport_width=1080
 window/size/viewport_height=1920
