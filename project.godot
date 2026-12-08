@@ -1,29 +1,17 @@
-; Engine configuration file.
-; It's best edited using the editor UI and not directly,
-; since the parameters that go here are not all obvious.
-;
-; Format:
-;   [section] ; section goes between []
-;   param=value ; assign values to parameters
-
 config_version=5
-
 [application]
-
-config/name="p90"
+config/name="Plus90"
+run/main_scene="res://showcase/main_showcase.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
-
+config/icon="res://assets/branding/plus90.svg"
 [display]
-
+window/size/viewport_width=1080
+window/size/viewport_height=1920
+window/size/window_width_override=540
+window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-
-[physics]
-
-3d/physics_engine="Jolt Physics"
-
 [rendering]
-
-rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+environment/defaults/default_clear_color=Color(0.031,0.043,0.055,1)

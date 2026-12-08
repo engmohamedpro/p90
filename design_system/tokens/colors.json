@@ -1,0 +1,15 @@
+{
+  "BG_VOID": "#080B0E",
+  "BG_PRIMARY": "#11171C",
+  "BG_SURFACE": "#182128",
+  "BG_ELEVATED": "#222D35",
+  "BORDER": "#303A42",
+  "GOLD": "#E2B84B",
+  "GOLD_DARK": "#947126",
+  "SILVER": "#C4CDD3",
+  "GREEN": "#19C784",
+  "TEXT": "#F4F6F7",
+  "TEXT_SECONDARY": "#AAB4BC",
+  "TEXT_MUTED": "#74818A",
+  "DANGER": "#E65C5C"
+}
