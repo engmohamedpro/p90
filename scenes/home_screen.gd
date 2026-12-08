@@ -1,28 +1,32 @@
 extends Control
-## Plus90 home screen — the main menu shown right after login.
+## P90 home screen — the main menu shown right after login.
 ## Lists every game mode as a card. Modes live in data/game_modes.json:
 ## adding a mode later is a JSON edit, not a code change.
 ##
-## Free-tier friendly: zero Supabase calls on this screen. The username is
-## read from the in-memory session set at login; logout is the only network
-## action, and it is strictly user-initiated.
+## The player HUD (avatar, level, XP bar, coins) is sticky at the top and is
+## fed by ONE round trip that already happens on every login: the sync_profile
+## RPC ticks last_login AND returns {xp, coins}. This screen itself makes zero
+## additional Supabase calls; logout is the only other network action.
 
 const MODES_PATH := "res://data/game_modes.json"
 const AUTH_SCENE := "res://scenes/auth_gate.tscn"
 
 const LocalizationScript = preload("res://core/localization.gd")
-const ThemeScript = preload("res://core/theme.gd")
 
 const COLOR_BG := Color("#080D11")
 const COLOR_PANEL := Color("#111A20")
+const COLOR_PANEL_TOP := Color("#1A242D")
+const COLOR_PANEL_BOTTOM := Color("#0D141B")
 const COLOR_ELEVATED := Color("#222D35")
 const COLOR_GOLD := Color("#E2B84B")
+const COLOR_GOLD_LIGHT := Color("#F5D678")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
 const COLOR_BORDER := Color("#303A42")
 const COLOR_RULE := Color("#34414A")
 
 var loc: RefCounted
+var progression := Plus90Progression.new()
 var modes: Array = []
 var grid: GridContainer
 var language_button: Button
@@ -30,17 +34,23 @@ var logout_button: Button
 var eyebrow: Label
 var headline: Label
 var intro: Label
-var user_line: Label
 var toast: Label
+var avatar_label: Label
+var hud_username: Label
+var hud_level: Label
+var xp_bar: Plus90XpBar
+var xp_value: Label
+var coin_badge: Plus90CoinBadge
 
 
 func _ready() -> void:
-	theme = ThemeScript.build()
+	theme = Plus90Theme.build()
 	loc = LocalizationScript.new()
 	loc.connect("locale_changed", Callable(self, "_refresh"))
 	modes = _load_modes()
 	_build_ui()
 	SupabaseAuth.logged_out.connect(_on_logged_out)
+	SupabaseAuth.stats_loaded.connect(_on_stats_loaded)
 	_refresh(str(loc.get("locale")))
 
 
@@ -57,18 +67,29 @@ func _build_ui() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 12)
+	add_child(root)
+
+	root.add_child(_build_hud())
+
 	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 26
-	scroll.offset_right = -26
-	scroll.offset_top = 30
-	scroll.offset_bottom = -28
-	add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(scroll)
+
+	var padded := MarginContainer.new()
+	padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	padded.add_theme_constant_override("margin_left", 26)
+	padded.add_theme_constant_override("margin_right", 26)
+	padded.add_theme_constant_override("margin_top", 2)
+	padded.add_theme_constant_override("margin_bottom", 24)
+	scroll.add_child(padded)
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 14)
-	scroll.add_child(content)
+	padded.add_child(content)
 
 	var header := HBoxContainer.new()
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -88,8 +109,8 @@ func _build_ui() -> void:
 	brand_stack.add_theme_constant_override("separation", 0)
 	header.add_child(brand_stack)
 	brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 9, COLOR_MUTED))
-	user_line = _label("", 9, COLOR_GOLD)
-	brand_stack.add_child(user_line)
+	var tagline := _label("EVERY MATCH HAS A STORY", 9, COLOR_MUTED)
+	brand_stack.add_child(tagline)
 
 	language_button = Button.new()
 	language_button.custom_minimum_size = Vector2(66, 40)
@@ -109,6 +130,7 @@ func _build_ui() -> void:
 	eyebrow = _label("", 10, COLOR_GOLD)
 	content.add_child(eyebrow)
 	headline = _label("", 34, COLOR_TEXT)
+	headline.add_theme_font_override("font", Plus90Theme.font_display())
 	content.add_child(headline)
 	intro = _label("", 14, COLOR_MUTED)
 	content.add_child(intro)
@@ -130,6 +152,146 @@ func _build_ui() -> void:
 	content.add_child(footer)
 
 
+# ----------------------------------------------------------------- player HUD
+
+func _build_hud() -> Control:
+	## Sticky top bar: avatar + username + level + coins on the first row,
+	## segmented XP progress on the second. FIFA/eFootball HUD pattern.
+	var wrap := MarginContainer.new()
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrap.add_theme_constant_override("margin_left", 26)
+	wrap.add_theme_constant_override("margin_right", 26)
+	wrap.add_theme_constant_override("margin_top", 24)
+
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = COLOR_PANEL
+	style.border_color = COLOR_BORDER
+	style.set_border_width_all(1)
+	style.skew = Vector2(8, 0)
+	style.content_margin_left = 18
+	style.content_margin_right = 12
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", style)
+	wrap.add_child(panel)
+
+	var grad := Gradient.new()
+	grad.set_color(0, COLOR_PANEL_TOP)
+	grad.set_color(1, COLOR_PANEL_BOTTOM)
+	var grad_tex := GradientTexture2D.new()
+	grad_tex.gradient = grad
+	grad_tex.fill_from = Vector2(0, 0)
+	grad_tex.fill_to = Vector2(0, 1)
+	var sheen := TextureRect.new()
+	sheen.texture = grad_tex
+	sheen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sheen.stretch_mode = TextureRect.STRETCH_SCALE
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(sheen)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+
+	var avatar := PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(52, 52)
+	var avatar_style := StyleBoxFlat.new()
+	avatar_style.bg_color = COLOR_ELEVATED
+	avatar_style.border_color = COLOR_GOLD
+	avatar_style.set_border_width_all(2)
+	avatar_style.corner_radius_top_left = 26
+	avatar_style.corner_radius_top_right = 26
+	avatar_style.corner_radius_bottom_left = 26
+	avatar_style.corner_radius_bottom_right = 26
+	avatar.add_theme_stylebox_override("panel", avatar_style)
+	row.add_child(avatar)
+
+	avatar_label = Label.new()
+	avatar_label.add_theme_font_size_override("font_size", 17)
+	avatar_label.add_theme_color_override("font_color", COLOR_GOLD)
+	avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avatar.add_child(avatar_label)
+
+	var who := VBoxContainer.new()
+	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	who.add_theme_constant_override("separation", 1)
+	row.add_child(who)
+
+	hud_username = Label.new()
+	hud_username.add_theme_font_size_override("font_size", 22)
+	hud_username.add_theme_font_override("font", Plus90Theme.font_display())
+	hud_username.add_theme_color_override("font_color", COLOR_TEXT)
+	who.add_child(hud_username)
+
+	hud_level = Label.new()
+	hud_level.add_theme_font_size_override("font_size", 12)
+	hud_level.add_theme_color_override("font_color", COLOR_GOLD)
+	who.add_child(hud_level)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+
+	coin_badge = Plus90CoinBadge.new()
+	coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(coin_badge)
+
+	var xp_row := HBoxContainer.new()
+	xp_row.add_theme_constant_override("separation", 10)
+	box.add_child(xp_row)
+
+	xp_row.add_child(_label("XP", 13, COLOR_GOLD))
+
+	xp_bar = Plus90XpBar.new()
+	xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_row.add_child(xp_bar)
+
+	xp_value = Label.new()
+	xp_value.add_theme_font_size_override("font_size", 14)
+	xp_value.add_theme_color_override("font_color", COLOR_MUTED)
+	xp_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xp_value.custom_minimum_size.x = 96
+	xp_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	xp_row.add_child(xp_value)
+
+	return wrap
+
+
+func _refresh_stats() -> void:
+	var xp := 0
+	var coins := 0
+	if SupabaseAuth.is_logged_in():
+		xp = int(SupabaseAuth.xp)
+		coins = int(SupabaseAuth.coins)
+	var p: Dictionary = progression.level_progress(xp)
+	coin_badge.set_coins(coins)
+	xp_bar.set_progress(float(p.get("ratio", 0.0)), bool(p.get("maxed", false)))
+	hud_level.text = "%s %d" % [str(loc.call("translate_key", "level")), int(p.get("level", 1))]
+	if bool(p.get("maxed", false)):
+		xp_value.text = "MAX"
+	else:
+		xp_value.text = "%d / %d" % [int(p.get("into", 0)), int(p.get("need", 1))]
+	avatar_label.text = _initials(SupabaseAuth.get_username())
+
+
+func _on_stats_loaded(_xp: int, _coins: int) -> void:
+	_refresh_stats()
+
+
+func _initials(name: String) -> String:
+	var clean := name.strip_edges()
+	if clean.is_empty():
+		return "P9"
+	return clean.substr(0, 2).to_upper()
+
+
 # ------------------------------------------------------------------ language
 
 func _toggle_language() -> void:
@@ -145,8 +307,7 @@ func _refresh(locale: String) -> void:
 	var user := SupabaseAuth.get_username()
 	if user.is_empty():
 		user = "GUEST"
-	user_line.text = ("مسجل الدخول: " if locale == "ar" else "SIGNED IN AS ") \
-			+ user.to_upper()
+	hud_username.text = user.to_upper()
 
 	if locale == "ar":
 		eyebrow.text = "القائمة الرئيسية  /  02"
@@ -157,6 +318,7 @@ func _refresh(locale: String) -> void:
 		headline.text = "PICK YOUR\nGAME MODE."
 		intro.text = "Every mode is a different way to play the beautiful game."
 
+	_refresh_stats()
 	_rebuild_cards(locale)
 
 
@@ -186,7 +348,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 	style.bg_color = COLOR_PANEL
 	style.border_color = COLOR_GOLD if playable else COLOR_BORDER
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+	style.skew = Vector2(10, 0)
 	button.add_theme_stylebox_override("normal", style)
 	var hover: StyleBoxFlat = style.duplicate()
 	if playable:
@@ -203,6 +365,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 	watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	watermark.add_theme_font_size_override("font_size", 130)
+	watermark.add_theme_font_override("font", Plus90Theme.font_display())
 	watermark.modulate = Color(1.0, 1.0, 1.0, 0.07)
 	watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(watermark)
@@ -217,6 +380,13 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 	stack.add_theme_constant_override("separation", 8)
 	button.add_child(stack)
 
+	if playable:
+		var strip := ColorRect.new()
+		strip.color = COLOR_GOLD
+		strip.custom_minimum_size.y = 3
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack.add_child(strip)
+
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(top)
@@ -228,7 +398,11 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 	badge_style.bg_color = COLOR_GOLD if playable else COLOR_ELEVATED
 	badge_style.border_color = COLOR_GOLD if playable else COLOR_BORDER
 	badge_style.set_border_width_all(1)
-	badge_style.set_corner_radius_all(4)
+	badge_style.corner_radius_top_left = 0
+	badge_style.corner_radius_top_right = 4
+	badge_style.corner_radius_bottom_left = 4
+	badge_style.corner_radius_bottom_right = 0
+	badge_style.skew = Vector2(6, 0)
 	badge.add_theme_stylebox_override("panel", badge_style)
 	var badge_label := Label.new()
 	badge_label.text = str(m.get("badge", "--"))
@@ -248,7 +422,9 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 	top.add_child(_label("PLAYABLE" if playable else "COMING SOON", 9,
 			COLOR_GOLD if playable else COLOR_MUTED))
 
-	stack.add_child(_label(title, 24, COLOR_TEXT))
+	var title_label := _label(title, 24, COLOR_TEXT)
+	title_label.add_theme_font_override("font", Plus90Theme.font_display())
+	stack.add_child(title_label)
 	var sub_label := _label(sub, 13, COLOR_MUTED)
 	sub_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(sub_label)
@@ -267,7 +443,7 @@ func _ghost_card(locale: String) -> Control:
 	style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.45)
 	style.border_color = COLOR_BORDER
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+	style.skew = Vector2(10, 0)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var box := VBoxContainer.new()
@@ -301,7 +477,8 @@ func _on_mode_pressed(m: Dictionary) -> void:
 
 func _toast(message: String) -> void:
 	toast.text = message
-	get_tree().create_timer(2.0).timeout.connect(func() -> void: toast.text = "")
+	get_tree().create_timer(2.0).timeout.connect(
+			func() -> void: toast.text = "")
 
 
 # -------------------------------------------------------------------- logout
@@ -329,7 +506,7 @@ func _load_modes() -> Array:
 			if m is Dictionary:
 				out.append(m)
 		return out
-	push_error("Plus90 HomeScreen: could not read " + MODES_PATH)
+	push_error("P90 HomeScreen: could not read " + MODES_PATH)
 	return []
 
 
@@ -342,4 +519,3 @@ func _label(value: String, size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_color", color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
-

@@ -1,3 +1,12 @@
 # Asset licensing
-Original SVG assets in this repository (logo, generic player silhouette, abstract stadium/premium artwork and elite frame) are authored for P90 and covered by repository MIT license. No real player likenesses, club crests, league marks, EA/FIFA branding or third-party game marks are included.
-No font binaries or photographic assets are bundled. Add Barlow Condensed, Inter and IBM Plex Sans Arabic with exact license texts. Record source and commercial-use rights for future photo assets.
+
+Original SVG assets in this repository (logo, generic player silhouette, abstract stadium/premium artwork, elite frame and the gold coin) are authored for P90 and covered by the repository MIT license. No real player likenesses, club crests, league marks, EA/FIFA branding or third-party game marks are included.
+
+## Bundled fonts
+
+| Font | Files | License | Source |
+|---|---|---|---|
+| Rajdhani (Bold, SemiBold) | `assets/fonts/Rajdhani-*.ttf` | SIL OFL 1.1 (`OFL-rajdhani.txt`) | github.com/google/fonts, ofl/rajdhani |
+| Noto Sans Arabic (variable) | `assets/fonts/NotoSansArabic.ttf` | SIL OFL 1.1 (`OFL-notosansarabic.txt`) | github.com/google/fonts, ofl/notosansarabic |
+
+Both font families are licensed under the SIL Open Font License, Version 1.1: free for commercial use, embedding and distribution inside the game binary. The OFL reserved font names apply to the font programs themselves, not to any text rendered with them. The full license text for each family is committed alongside the font files.

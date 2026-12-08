@@ -13,7 +13,8 @@ var words := {
                 "buttons": "BUTTONS",
                 "card": "PLAYER CARD",
                 "mode_locked": "IN DEVELOPMENT — THIS MODE ISN'T OUT YET.",
-                "mode_unavailable": "THIS MODE ISN'T AVAILABLE RIGHT NOW."
+                "mode_unavailable": "THIS MODE ISN'T AVAILABLE RIGHT NOW.",
+                "level": "LEVEL"
         },
         "ar": {
                 "language": "English",
@@ -22,7 +23,8 @@ var words := {
                 "buttons": "الأزرار",
                 "card": "بطاقة اللاعب",
                 "mode_locked": "الوضع ده لسه قيد التطوير.",
-                "mode_unavailable": "الوضع ده غير متاح حالياً."
+                "mode_unavailable": "الوضع ده غير متاح حالياً.",
+                "level": "المستوى"
         }
 }
 

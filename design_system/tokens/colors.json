@@ -5,11 +5,15 @@
   "BG_ELEVATED": "#222D35",
   "BORDER": "#303A42",
   "GOLD": "#E2B84B",
+  "GOLD_LIGHT": "#F5D678",
   "GOLD_DARK": "#947126",
+  "GOLD_DEEP": "#8F6B1E",
+  "XP_TRACK": "#1A232B",
   "SILVER": "#C4CDD3",
   "GREEN": "#19C784",
   "TEXT": "#F4F6F7",
   "TEXT_SECONDARY": "#AAB4BC",
   "TEXT_MUTED": "#74818A",
-  "DANGER": "#E65C5C"
+  "DANGER": "#E65C5C",
+  "NOTES": "FIFA/eFootball-inspired: dark carbon + gold premium accents, angular slanted panels (StyleBoxFlat.skew), Rajdhani display type with Noto Sans Arabic fallback."
 }

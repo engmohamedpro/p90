@@ -1,24 +1,84 @@
 extends RefCounted
 class_name Plus90Theme
-const C={"void":Color("#080B0E"),"primary":Color("#11171C"),"surface":Color("#182128"),"elevated":Color("#222D35"),"border":Color("#303A42"),"gold":Color("#E2B84B"),"gold_dark":Color("#947126"),"silver":Color("#C4CDD3"),"green":Color("#19C784"),"text":Color("#F4F6F7"),"secondary":Color("#AAB4BC"),"muted":Color("#74818A")}
-static func build()->Theme:
- var t=Theme.new()
- t.default_font_size=22
- t.set_color("font_color","Label",C.text)
- t.set_color("font_color","Button",C.text)
- t.set_color("font_hover_color","Button",C.gold)
- t.set_stylebox("normal","Button",_box(C.surface,C.border,12))
- t.set_stylebox("hover","Button",_box(C.elevated,C.gold,12))
- t.set_stylebox("pressed","Button",_box(C.primary,C.gold,12))
- return t
-static func _box(bg:Color,border:Color,r:int)->StyleBoxFlat:
- var s=StyleBoxFlat.new()
- s.bg_color=bg
- s.border_color=border
- s.set_border_width_all(1)
- s.set_corner_radius_all(r)
- s.content_margin_left=16
- s.content_margin_right=16
- s.content_margin_top=10
- s.content_margin_bottom=10
- return s
+## P90 design system: dark carbon + gold, angular slanted panels,
+## Rajdhani display type with a bundled Arabic fallback so every label
+## renders identically on every device (no reliance on OS fonts).
+
+const C := {
+        "void": Color("#080B0E"),
+        "primary": Color("#11171C"),
+        "surface": Color("#182128"),
+        "elevated": Color("#222D35"),
+        "border": Color("#303A42"),
+        "gold": Color("#E2B84B"),
+        "gold_light": Color("#F5D678"),
+        "gold_dark": Color("#947126"),
+        "gold_deep": Color("#8F6B1E"),
+        "xp_track": Color("#1A232B"),
+        "silver": Color("#C4CDD3"),
+        "green": Color("#19C784"),
+        "text": Color("#F4F6F7"),
+        "secondary": Color("#AAB4BC"),
+        "muted": Color("#74818A"),
+}
+
+const FONT_DISPLAY_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
+const FONT_TEXT_PATH := "res://assets/fonts/Rajdhani-SemiBold.ttf"
+const FONT_ARABIC_PATH := "res://assets/fonts/NotoSansArabic.ttf"
+
+static var _display_font: FontVariation
+static var _text_font: FontVariation
+
+
+static func font_display() -> FontVariation:
+        ## Rajdhani Bold; Arabic glyphs fall back to Noto Sans Arabic (emboldened).
+        if _display_font == null:
+                _display_font = _chain(FONT_DISPLAY_PATH, 0.55)
+        return _display_font
+
+
+static func font_text() -> FontVariation:
+        ## Rajdhani SemiBold; Arabic glyphs fall back to Noto Sans Arabic.
+        if _text_font == null:
+                _text_font = _chain(FONT_TEXT_PATH, 0.35)
+        return _text_font
+
+
+static func _chain(latin_path: String, arabic_embolden: float) -> FontVariation:
+        var latin := load(latin_path) as Font
+        var arabic := FontVariation.new()
+        arabic.base_font = load(FONT_ARABIC_PATH) as Font
+        # Godot 4.7 has no Dictionary variation coordinates on FontVariation;
+        # synthetic embolden gives the Arabic fallback matching visual weight.
+        arabic.variation_embolden = arabic_embolden
+        var chain := FontVariation.new()
+        chain.base_font = latin
+        chain.fallbacks = [arabic]
+        return chain
+
+
+static func build() -> Theme:
+        var t := Theme.new()
+        t.default_font = font_text()
+        t.default_font_size = 22
+        t.set_color("font_color", "Label", C.text)
+        t.set_color("font_color", "Button", C.text)
+        t.set_color("font_hover_color", "Button", C.gold)
+        t.set_color("font_pressed_color", "Button", C.gold)
+        t.set_stylebox("normal", "Button", _box(C.surface, C.border))
+        t.set_stylebox("hover", "Button", _box(C.elevated, C.gold))
+        t.set_stylebox("pressed", "Button", _box(C.primary, C.gold))
+        return t
+
+
+static func _box(bg: Color, border: Color) -> StyleBoxFlat:
+        var s := StyleBoxFlat.new()
+        s.bg_color = bg
+        s.border_color = border
+        s.set_border_width_all(1)
+        s.skew = Vector2(8, 0)
+        s.content_margin_left = 16
+        s.content_margin_right = 16
+        s.content_margin_top = 10
+        s.content_margin_bottom = 10
+        return s

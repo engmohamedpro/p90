@@ -1,0 +1,9 @@
+{
+	"version": 1,
+	"xp_curve": {
+		"base": 120,
+		"exponent": 1.7,
+		"max_level": 99
+	},
+	"notes": "Total XP to reach level L = round(base * (L-1)^exponent); level 1 = 0 XP. Per-level at the start: 120 (L2), 270 (L3), 386 (L4)... Tune numbers here, never in code. Coins start at 500 via the signup trigger in supabase/migrations/0002_progression.sql (server-side so the client has nothing to fake)."
+}
