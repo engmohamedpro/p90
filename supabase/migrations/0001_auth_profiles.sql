@@ -8,8 +8,18 @@
 --   -> turn "Confirm email" OFF.
 --   Why: the free plan's built-in mailer allows ~2 emails/hour PROJECT-WIDE.
 --   With confirmation ON, the third signup in an hour fails with
---   429 over_email_send_rate_limit (verified the hard way).
---   The Godot client handles both states, but OFF is the sane setting.
+--   429 over_email_send_rate_limit. Hit live again on 2026-12-08: with the
+--   toggle still ON, the project was refusing ALL new registrations.
+--   DECISION (2026-12-08): keep confirmation OFF permanently.
+--   - Zero emails per signup, the 429 failure class disappears entirely.
+--   - Supabase implicitly confirms pre-existing unconfirmed users on sign-in,
+--     so nobody who registered earlier gets locked out.
+--   - The Godot client handles both states; the session envelope, auth
+--     trigger and touch_last_login were verified end-to-end against the
+--     live API on 2026-12-08 (probe user created, logged in, deleted).
+--   Note: the Management API route (PATCH .../config/auth) needs a personal
+--   access token (sbp_...), NOT the project keys -- 401 verified. So this
+--   flip is dashboard-only unless such a token is provided.
 
 -- Case-insensitive usernames (Player_1 and PLAYER_1 collide, as they should).
 create extension if not exists citext with schema extensions;
