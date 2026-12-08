@@ -12,7 +12,8 @@ extends Node
 ##
 ## Error codes emitted by auth_failed (formats verified against the live API):
 ##   invalid_email, invalid_username, weak_password, username_taken,
-##   email_taken, invalid_credentials, rate_limited, network, server_error
+##   email_taken, invalid_credentials, rate_limited, email_rate_limited,
+##   network, server_error
 
 signal registered(user: Dictionary)
 signal logged_in(user: Dictionary)
@@ -52,7 +53,7 @@ func get_username() -> String:
 
 func register(email: String, password: String, username: String) -> void:
 	email = email.strip_edges().to_lower()
-	username = username.strip_edges()
+	username = _normalize_username(username)
 	if not _validate_signup(email, password, username):
 		return
 	if _busy:
@@ -181,11 +182,17 @@ func _email_is_valid(email: String) -> bool:
 	return _email_regex.search(email) != null
 
 
+func _normalize_username(raw: String) -> String:
+	## Trim, and collapse internal runs of spaces to single spaces. Case is
+	## kept as typed; uniqueness stays case-insensitive (citext in the DB).
+	return " ".join(raw.strip_edges().split(" ", false))
+
+
 func _validate_signup(email: String, password: String, username: String) -> bool:
 	if not _email_is_valid(email):
 		_fail("invalid_email")
 		return false
-	if username.length() < 3 or username.length() > 20 or username.contains(" "):
+	if username.length() < 3 or username.length() > 20:
 		_fail("invalid_username")
 		return false
 	if password.length() < MIN_PASSWORD_LENGTH:
@@ -219,7 +226,12 @@ func _map_error(code: int, data: Variant) -> String:
 			return "weak_password"
 		"email_address_invalid":
 			return "invalid_email"
-		"over_email_send_rate_limit", "over_request_rate_limit":
+		"over_email_send_rate_limit":
+			# Free plan: ~2 built-in mailer emails/hour project-wide. Hits only
+			# when "Confirm email" is ON in the dashboard. Turning it off removes
+			# this entire class of failure (and burns zero emails per signup).
+			return "email_rate_limited"
+		"over_request_rate_limit":
 			return "rate_limited"
 	if code == 429:
 		return "rate_limited"

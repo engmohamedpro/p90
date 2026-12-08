@@ -18,12 +18,13 @@ const COLOR_RULE := Color("#34414A")
 
 const ERROR_TEXT := {
         "invalid_email": "Enter a valid email address.",
-        "invalid_username": "Username: 3-20 characters, no spaces.",
+        "invalid_username": "Username: 3-20 characters. Spaces are fine.",
         "weak_password": "Password must be at least 8 characters.",
         "username_taken": "That username is already taken.",
         "email_taken": "That email is already registered.",
         "invalid_credentials": "Wrong email or password.",
         "rate_limited": "Too many attempts. Give it a minute.",
+	"email_rate_limited": "Too many signups this hour. Try again later.",
         "network": "Can't reach the server. Check your connection.",
         "server_error": "Server hiccup. Try again in a moment.",
 }
