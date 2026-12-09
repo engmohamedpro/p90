@@ -255,10 +255,8 @@ func _build_hud() -> Control:
         hud_level.add_theme_color_override("font_color", COLOR_GOLD)
         hud_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-        var spacer := Control.new()
-        spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        row.add_child(spacer)
-
+        # The username container is the only flexible item in this row.
+        # A second expanding spacer was stealing half of its available width.
         coin_badge = Plus90CoinBadge.new()
         coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(coin_badge)
