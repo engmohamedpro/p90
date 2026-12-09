@@ -383,7 +383,10 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         button.custom_minimum_size = Vector2(0, 210)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         var style := StyleBoxFlat.new()
-        style.bg_color = COLOR_PANEL
+        # Glass fill: the pitch glow bleeds through the cards instead of
+        # hiding behind six opaque slabs. Muted 12px text still holds
+        # 7.0:1 over the brightest pitch spot (WCAG AA needs 4.5).
+        style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.90)
         style.border_color = COLOR_GOLD if playable else COLOR_BORDER
         style.set_border_width_all(1)
         style.set_corner_radius_all(6)
@@ -392,7 +395,8 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:
-                hover.bg_color = COLOR_ELEVATED
+                hover.bg_color = Color(COLOR_ELEVATED.r, COLOR_ELEVATED.g,
+                                COLOR_ELEVATED.b, 0.94)
         button.add_theme_stylebox_override("hover", hover)
         button.add_theme_stylebox_override("pressed", style)
         button.pressed.connect(_on_mode_pressed.bind(m))

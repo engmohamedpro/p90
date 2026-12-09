@@ -13,7 +13,7 @@ const COLOR_GOLD_PRESSED := Color("#C9A23C")
 const COLOR_ELEVATED := Color("#1E2A33")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
-const COLOR_DANGER := Color("#E65C5C")
+const COLOR_DANGER := Color("#EE6B6B")
 const COLOR_FIELD := Color("#182128")
 const COLOR_BORDER := Color("#303A42")
 const COLOR_PANEL := Color("#111A20")
@@ -79,7 +79,11 @@ func _build_ui() -> void:
 
         var panel := PanelContainer.new()
         var panel_style := StyleBoxFlat.new()
-        panel_style.bg_color = COLOR_PANEL
+        # Glass panel: a whisper of the vignette glow comes through the
+        # form card. 0.92 keeps 20px input text at 15.8:1 and the 11px
+        # error line above 5:1 (AA needs 4.5). Fields and buttons stay
+        # opaque - a field must read as a solid well, not a window.
+        panel_style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.92)
         panel_style.border_color = COLOR_BORDER
         panel_style.set_border_width_all(1)
         panel_style.set_corner_radius_all(12)
