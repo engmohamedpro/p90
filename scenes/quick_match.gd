@@ -37,7 +37,8 @@ var _status_label: Label
 
 func _ready() -> void:
         theme = ThemeScript.build()
-        locale = "ar" if TranslationServer.get_locale().begins_with("ar") else "en"
+        locale = str(get_tree().get_meta("p90_locale", "ar" if TranslationServer.get_locale().begins_with("ar") else "en"))
+        layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
         _load_catalogue()
         _build_ui()
         _refresh()
