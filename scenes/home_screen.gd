@@ -61,7 +61,7 @@ func _build_ui() -> void:
 
         var root := VBoxContainer.new()
         root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        root.add_theme_constant_override("separation", 12)
+        root.add_theme_constant_override("separation", 10)
         add_child(root)
 
         root.add_child(_build_hud())
@@ -72,15 +72,15 @@ func _build_ui() -> void:
 
         var padded := MarginContainer.new()
         padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        padded.add_theme_constant_override("margin_left", 20)
-        padded.add_theme_constant_override("margin_right", 20)
+        padded.add_theme_constant_override("margin_left", 16)
+        padded.add_theme_constant_override("margin_right", 16)
         padded.add_theme_constant_override("margin_top", 2)
         padded.add_theme_constant_override("margin_bottom", 20 + _safe_bottom())
         scroll.add_child(padded)
 
         var content := VBoxContainer.new()
         content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        content.add_theme_constant_override("separation", 12)
+        content.add_theme_constant_override("separation", 9)
         padded.add_child(content)
 
         var header := HBoxContainer.new()
@@ -129,8 +129,8 @@ func _build_ui() -> void:
 
         grid = GridContainer.new()
         grid.columns = 2
-        grid.add_theme_constant_override("h_separation", 12)
-        grid.add_theme_constant_override("v_separation", 12)
+        grid.add_theme_constant_override("h_separation", 10)
+        grid.add_theme_constant_override("v_separation", 10)
         grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         content.add_child(grid)
 
@@ -399,7 +399,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         # content anchored to the floor of the card. Every text is
         # single-line ellipsis - a 126dp-wide label must never wrap into
         # a vertical one-word-per-line sliver or spill past the card.
-        button.custom_minimum_size = Vector2(0, 150)
+        button.custom_minimum_size = Vector2(0, 132)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         var style := StyleBoxFlat.new()
         # Glass fill, measured against the real photo: 0.82 lets the
@@ -408,7 +408,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.82)
         style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
         style.set_border_width_all(2 if playable else 1)
-        style.set_corner_radius_all(16)
+        style.set_corner_radius_all(14)
         Plus90Theme.apply_shadow(style, 14, 0.30)
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
@@ -441,10 +441,10 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
 
         var stack := VBoxContainer.new()
         stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        stack.offset_left = 14
-        stack.offset_right = -14
-        stack.offset_top = 12
-        stack.offset_bottom = -12
+        stack.offset_left = 12
+        stack.offset_right = -12
+        stack.offset_top = 10
+        stack.offset_bottom = -10
         stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
         button.add_child(stack)
 
@@ -476,7 +476,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
         top.add_child(spacer)
 
-        top.add_child(_label(_status_text(playable, locale), 10,
+        top.add_child(_label(_status_text(playable, locale), 11,
                         COLOR_GOLD if playable else COLOR_MUTED, false))
 
         # Editorial push: the title block sits on the floor of the card,
@@ -487,12 +487,12 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         push.mouse_filter = Control.MOUSE_FILTER_IGNORE
         stack.add_child(push)
 
-        var title_label := _label(title, 16, COLOR_TEXT, false)
+        var title_label := _label(title, 15, COLOR_TEXT, false)
         title_label.add_theme_font_override("font", Plus90Theme.font_display())
         title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
                         else HORIZONTAL_ALIGNMENT_LEFT
         stack.add_child(title_label)
-        var sub_label := _label(sub, 11, COLOR_MUTED, false)
+        var sub_label := _label(sub, 12, COLOR_MUTED, false)
         sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
                         else HORIZONTAL_ALIGNMENT_LEFT
         stack.add_child(sub_label)
@@ -508,7 +508,7 @@ func _status_text(playable: bool, locale: String) -> String:
 func _ghost_card(locale: String) -> Control:
         ## Fills the empty grid cell when the mode count is odd.
         var panel := PanelContainer.new()
-        panel.custom_minimum_size = Vector2(0, 150)
+        panel.custom_minimum_size = Vector2(0, 132)
         panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
         var style := StyleBoxFlat.new()
