@@ -10,6 +10,7 @@ const MAX_CONCURRENT_REQUESTS := 3
 var _textures: Dictionary = {}
 var _queued: Array[String] = []
 var _queued_set: Dictionary = {}
+var _in_flight: Dictionary = {}
 var _active := 0
 
 
@@ -36,7 +37,7 @@ func get_texture(url: String) -> Texture2D:
 
 
 func request_texture(url: String) -> void:
-	if url.is_empty() or _textures.has(url) or _queued_set.has(url):
+	if url.is_empty() or _textures.has(url) or _queued_set.has(url) or _in_flight.has(url):
 		return
 	if not url.begins_with("https://"):
 		return
@@ -49,6 +50,7 @@ func _start_next() -> void:
 	while _active < MAX_CONCURRENT_REQUESTS and not _queued.is_empty():
 		var url: String = _queued.pop_front()
 		_queued_set.erase(url)
+		_in_flight[url] = true
 		var http := HTTPRequest.new()
 		http.timeout = 12.0
 		http.max_redirects = 4
@@ -59,11 +61,13 @@ func _start_next() -> void:
 			_active += 1
 		else:
 			http.queue_free()
+			_in_flight.erase(url)
 			texture_ready.emit(url, null)
 
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, url: String, http: HTTPRequest) -> void:
 	_active = maxi(0, _active - 1)
+	_in_flight.erase(url)
 	var texture: Texture2D = null
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300 and not body.is_empty():
 		var loaded_image := Image.new()
