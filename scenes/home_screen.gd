@@ -152,16 +152,9 @@ func _build_toast() -> void:
         # the longest word, which collapses the pill into a tall sliver.
         toast.autowrap_mode = TextServer.AUTOWRAP_OFF
         toast_panel = PanelContainer.new()
-        var pill := StyleBoxFlat.new()
-        pill.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.85)
-        pill.border_color = COLOR_GLASS_EDGE
-        pill.set_border_width_all(1)
-        pill.set_corner_radius_all(20)
-        pill.content_margin_left = 14
-        pill.content_margin_right = 14
-        pill.content_margin_top = 8
-        pill.content_margin_bottom = 8
-        Plus90Theme.apply_shadow(pill, 10, 0.45)
+        var pill := Plus90Theme.glass_style(0.88, 20, 8)
+        pill.shadow_size = 10
+        pill.shadow_color.a = 0.45
         toast_panel.add_theme_stylebox_override("panel", pill)
         toast_panel.add_child(toast)
         toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -187,18 +180,10 @@ func _build_hud() -> Control:
         wrap.add_theme_constant_override("margin_top", 12 + _safe_top())
 
         var panel := PanelContainer.new()
-        var style := StyleBoxFlat.new()
-        # Glass: 0.85 over the already-dark top scrim keeps the muted XP
-        # numbers at 7.2:1 (AA needs 4.5) while the pitch breathes through.
-        style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.85)
-        style.border_color = COLOR_GLASS_EDGE
-        style.set_border_width_all(1)
-        style.set_corner_radius_all(14)
-        Plus90Theme.apply_shadow(style, 14, 0.35)
+        # Shared frosted surface; the right inset stays tighter for the coin HUD.
+        var style := Plus90Theme.glass_style(0.88, 14, 10)
         style.content_margin_left = 14
         style.content_margin_right = 10
-        style.content_margin_top = 10
-        style.content_margin_bottom = 10
         panel.add_theme_stylebox_override("panel", style)
         wrap.add_child(panel)
 
@@ -401,15 +386,12 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         # a vertical one-word-per-line sliver or spill past the card.
         button.custom_minimum_size = Vector2(0, 132)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        var style := StyleBoxFlat.new()
-        # Glass fill, measured against the real photo: 0.82 lets the
-        # floodlights bleed through while the muted 11px sub still holds
-        # 5.1:1 in the worst lit spot (WCAG AA needs 4.5).
-        style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.82)
+        # Shared glass material; playable mode gets a stronger gold rim.
+        var style := Plus90Theme.glass_style(0.86, 14, 12)
         style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
         style.set_border_width_all(2 if playable else 1)
-        style.set_corner_radius_all(14)
-        Plus90Theme.apply_shadow(style, 14, 0.30)
+        style.shadow_size = 14
+        style.shadow_color.a = 0.30
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:

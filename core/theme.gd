@@ -119,3 +119,19 @@ static func _box(bg: Color, border: Color) -> StyleBoxFlat:
         s.content_margin_top = 9
         s.content_margin_bottom = 9
         return s
+
+
+static func glass_style(alpha := 0.86, radius := 14, padding := 12) -> StyleBoxFlat:
+        ## Shared frosted-carbon surface for HUD panels, cards and overlays.
+        ## Keep content contrast independent from the photo behind it.
+        var s := StyleBoxFlat.new()
+        s.bg_color = Color(C.primary.r, C.primary.g, C.primary.b, alpha)
+        s.border_color = Color(0.29, 0.35, 0.40, GLASS["edge_alpha"])
+        s.set_border_width_all(1)
+        s.set_corner_radius_all(radius)
+        s.content_margin_left = padding
+        s.content_margin_right = padding
+        s.content_margin_top = padding
+        s.content_margin_bottom = padding
+        apply_shadow(s, 12, 0.34)
+        return s

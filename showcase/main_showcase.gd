@@ -96,16 +96,9 @@ func _ready() -> void:
                 card_stage.add_child(player_card)
 
                 var item_note := PanelContainer.new()
-                var note_style := StyleBoxFlat.new()
-                note_style.bg_color = Color(0.055, 0.08, 0.095, 0.94)
-                note_style.border_color = Color("#34414A")
-                note_style.set_border_width_all(1)
-                note_style.set_corner_radius_all(10)
-                Plus90Theme.apply_shadow(note_style, 8, 0.3)
-                note_style.content_margin_left = 14
-                note_style.content_margin_right = 14
-                note_style.content_margin_top = 12
-                note_style.content_margin_bottom = 12
+                var note_style := Plus90Theme.glass_style(0.88, 12, 12)
+                note_style.shadow_size = 8
+                note_style.shadow_color.a = 0.3
                 item_note.add_theme_stylebox_override("panel", note_style)
                 content.add_child(item_note)
 
