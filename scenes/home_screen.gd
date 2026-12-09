@@ -444,7 +444,8 @@ func _mode_card(mode: Dictionary, locale: String) -> Control:
         subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         stack.add_child(subtitle)
 
-        var status := _label("قريباً" if rtl else "COMING SOON", 10, COLOR_GOLD_LIGHT, false)
+        var status_text := ("اختار الفرق" if rtl else "SELECT TEAMS") if is_quick_match else ("قريباً" if rtl else "COMING SOON")
+        var status := _label(status_text, 10, COLOR_GOLD_LIGHT, false)
         status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         stack.add_child(status)
         return panel
