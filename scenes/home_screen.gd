@@ -338,14 +338,14 @@ func _refresh(locale: String) -> void:
 
         if locale == "ar":
                 eyebrow.text = "القائمة الرئيسية  /  02"
-                headline.text = "اختار طريقة لعبك."
-                intro.text = "كل وضع لعبة تجربة مختلفة في اللعبة الجميلة."
-                footer.text = "P90  •  كل مباراة ليها حكاية"
+                headline.text = "اختار أسلوب لعبك."
+                intro.text = "كل طور بيقدّم لك تجربة كروية مختلفة."
+                footer.text = "P90  •  كل ماتش وليه حكايته"
         else:
                 eyebrow.text = "MAIN MENU  /  02"
-                headline.text = "PICK YOUR GAME MODE."
-                intro.text = "Every mode is a different way to play the beautiful game."
-                footer.text = "P90  •  EVERY MATCH HAS A STORY"
+                headline.text = "CHOOSE HOW YOU PLAY."
+                intro.text = "Every mode brings a different way to experience football."
+                footer.text = "P90  •  EVERY MATCH HAS ITS STORY"
 
         _refresh_stats()
         _rebuild_cards(locale)
@@ -400,7 +400,7 @@ func _empty_card(locale: String) -> Control:
         var box := VBoxContainer.new()
         box.alignment = BoxContainer.ALIGNMENT_CENTER
         box.custom_minimum_size = Vector2(0, 140)
-        var head := _label("NO MODES YET" if locale == "en" else "مفيش أوضاع لسه",
+        var head := _label("NO GAME MODES AVAILABLE" if locale == "en" else "مفيش أطوار متاحة دلوقتي",
                         14, COLOR_MUTED)
         head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         box.add_child(head)
@@ -551,11 +551,11 @@ func _ghost_card(locale: String) -> Control:
         var plus := _label("+", 24, COLOR_GOLD)
         plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         box.add_child(plus)
-        var head := _label("MORE MODES" if locale == "en" else "أوضاع أخرى", 11, COLOR_GOLD)
+        var head := _label("MORE MODES" if locale == "en" else "أطوار إضافية", 11, COLOR_GOLD)
         head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         box.add_child(head)
         var note := _label("COMING WITH FUTURE UPDATES" if locale == "en"
-                        else "قادمة مع التحديثات الجاية", 9, COLOR_MUTED)
+                        else "هتتوفر في تحديث قادم", 9, COLOR_MUTED)
         note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         box.add_child(note)
         return panel

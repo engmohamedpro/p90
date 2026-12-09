@@ -367,28 +367,28 @@ func _show_overlay(mode: String) -> void:
         if locale == "ar":
                 if mode == "pause":
                         _overlay_title.text = "المباراة متوقفة"
-                        _overlay_body.text = "خد وقتك. تقدر تكمل أو ترجع لإدارة المباراة."
+                        _overlay_body.text = "استرح قليلًا، ثم عُد للمباراة وقتما تكون جاهزًا."
                         _primary_action.text = "استكمال المباراة"
                 elif mode == "tactics":
                         _overlay_title.text = "التكتيك"
-                        _overlay_body.text = "تغييرات الخطة والتعليمات هتتربط بمحرك المباراة في المرحلة الجاية."
+                        _overlay_body.text = "إعدادات الخطة والتعليمات هتتوفر عند ربطها بمحرك المباراة."
                         _primary_action.text = "تم"
                 else:
                         _overlay_title.text = "أحداث المباراة"
-                        _overlay_body.text = "لسه مفيش أحداث مسجلة."
+                        _overlay_body.text = "لا توجد أحداث مسجلة حتى الآن."
                         _primary_action.text = "تمام"
         else:
                 if mode == "pause":
                         _overlay_title.text = "MATCH PAUSED"
-                        _overlay_body.text = "Take a breath. Resume when you're ready."
+                        _overlay_body.text = "Pause here and return to the match when you’re ready."
                         _primary_action.text = "RESUME MATCH"
                 elif mode == "tactics":
                         _overlay_title.text = "TACTICS"
-                        _overlay_body.text = "Formation and instructions will connect to the match engine in the next phase."
+                        _overlay_body.text = "Formation and team instructions will be available when the match engine is connected."
                         _primary_action.text = "GOT IT"
                 else:
                         _overlay_title.text = "MATCH EVENTS"
-                        _overlay_body.text = "No match events have been recorded yet."
+                        _overlay_body.text = "There are no match events to show yet."
                         _primary_action.text = "GOT IT"
 
 

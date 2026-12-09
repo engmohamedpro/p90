@@ -5,40 +5,40 @@
       "badge": "01",
       "status": "coming_soon",
       "scene": "",
-      "title": { "en": "MANAGER MODE", "ar": "وضع المدير" },
-      "subtitle": { "en": "Run the whole club: transfers, tactics and finances.", "ar": "أدر النادي كله: صفقات وتكتيك ومالية." }
+      "title": { "en": "CLUB MANAGER", "ar": "إدارة النادي" },
+      "subtitle": { "en": "Lead your club through transfers, tactics and finances.", "ar": "أدر ناديك: أبرم الصفقات، وطوّر التكتيك، وتحكّم في الميزانية." }
     },
     {
       "id": "player",
       "badge": "02",
       "status": "coming_soon",
       "scene": "",
-      "title": { "en": "BECOME A PLAYER", "ar": "كن لاعباً" },
-      "subtitle": { "en": "Live the career of one footballer, on and off the pitch.", "ar": "عِش مسيرة لاعب واحد، داخل الملعب وخارجه." }
+      "title": { "en": "PLAYER CAREER", "ar": "مسيرة لاعب" },
+      "subtitle": { "en": "Build one player’s career on and off the pitch.", "ar": "عِش مشوار لاعبك من أول خطوة لحد القمة، جوه الملعب وبرّه." }
     },
     {
       "id": "career",
       "badge": "03",
       "status": "coming_soon",
       "scene": "",
-      "title": { "en": "CAREER MODE", "ar": "وضع المسيرة" },
-      "subtitle": { "en": "Take full control of an entire team and its destiny.", "ar": "تحكّم كامل في فريق كامل ومصيره." }
+      "title": { "en": "TEAM CAREER", "ar": "مسيرة الفريق" },
+      "subtitle": { "en": "Shape your team’s future, season after season.", "ar": "قد فريقك موسم ورا موسم، واصنع تاريخه." }
     },
     {
       "id": "friendly",
       "badge": "04",
       "status": "coming_soon",
       "scene": "",
-      "title": { "en": "FRIENDLY MATCH", "ar": "مباراة ودية" },
-      "subtitle": { "en": "Quick kick-off against the AI. No strings attached.", "ar": "بداية سريعة ضد الذكاء الاصطناعي. من غير التزامات." }
+      "title": { "en": "QUICK MATCH", "ar": "مباراة سريعة" },
+      "subtitle": { "en": "Jump into a match against the AI. Just football.", "ar": "ادخل الملعب فورًا في مواجهة ضد الذكاء الاصطناعي." }
     },
     {
       "id": "collection",
       "badge": "05",
       "status": "playable",
       "scene": "res://showcase/main_showcase.tscn",
-      "title": { "en": "COLLECTION", "ar": "المجموعة" },
-      "subtitle": { "en": "Browse the player items you already own.", "ar": "استعرض بطاقات اللاعبين اللي معاك." }
+      "title": { "en": "PLAYER COLLECTION", "ar": "مجموعة اللاعبين" },
+      "subtitle": { "en": "Explore the player cards in your collection.", "ar": "استعرض بطاقات اللاعبين اللي جمعتها." }
     }
   ]
 }
