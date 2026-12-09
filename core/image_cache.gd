@@ -71,7 +71,8 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	var texture: Texture2D = null
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300 and not body.is_empty():
 		var loaded_image := Image.new()
-		if loaded_image.load_from_buffer(body) == OK and not loaded_image.is_empty():
+		var load_error := _load_image_from_buffer(loaded_image, body)
+		if load_error == OK and not loaded_image.is_empty():
 			texture = ImageTexture.create_from_image(loaded_image)
 			loaded_image.save_png(_cache_path(url))
 	if texture != null:
@@ -86,3 +87,13 @@ func _cache_path(url: String) -> String:
 	context.start(HashingContext.HASH_SHA256)
 	context.update(url.to_utf8_buffer())
 	return CACHE_DIR.path_join(context.finish().hex_encode() + ".png")
+
+
+func _load_image_from_buffer(target: Image, body: PackedByteArray) -> Error:
+	if body.size() >= 8 and body[0] == 0x89 and body[1] == 0x50 and body[2] == 0x4E and body[3] == 0x47:
+		return target.load_png_from_buffer(body)
+	if body.size() >= 3 and body[0] == 0xFF and body[1] == 0xD8 and body[2] == 0xFF:
+		return target.load_jpg_from_buffer(body)
+	if body.size() >= 12 and body.slice(0, 4).get_string_from_ascii() == "RIFF" and body.slice(8, 12).get_string_from_ascii() == "WEBP":
+		return target.load_webp_from_buffer(body)
+	return ERR_FILE_UNRECOGNIZED
