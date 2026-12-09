@@ -21,7 +21,7 @@ const COLOR_GOLD_LIGHT := Color("#F5D678")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
 const COLOR_BORDER := Color("#303A42")
-const COLOR_GLASS_EDGE := Color("#3E4B55")
+const COLOR_GLASS_EDGE := Color("#4A5864")
 const COLOR_RULE := Color("#34414A")
 
 var loc: RefCounted
@@ -156,7 +156,7 @@ func _build_toast() -> void:
         pill.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.85)
         pill.border_color = COLOR_GLASS_EDGE
         pill.set_border_width_all(1)
-        pill.set_corner_radius_all(18)
+        pill.set_corner_radius_all(20)
         pill.content_margin_left = 14
         pill.content_margin_right = 14
         pill.content_margin_top = 8
@@ -193,8 +193,8 @@ func _build_hud() -> Control:
         style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.85)
         style.border_color = COLOR_GLASS_EDGE
         style.set_border_width_all(1)
-        style.skew = Vector2(3, 0)
-        Plus90Theme.apply_shadow(style, 12, 0.4)
+        style.set_corner_radius_all(14)
+        Plus90Theme.apply_shadow(style, 14, 0.35)
         style.content_margin_left = 14
         style.content_margin_right = 10
         style.content_margin_top = 10
@@ -317,6 +317,17 @@ func _refresh(locale: String) -> void:
         logout_button.text = "خروج" if locale == "ar" else "LOG OUT"
         layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" \
                         else Control.LAYOUT_DIRECTION_LTR
+        # Arabic reads right-to-left: anchor text to the RIGHT edge in AR
+        # so labels sit where the eye starts reading (F-pattern heuristic).
+        var rtl := locale == "ar"
+        var flip := HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
+        hud_username.horizontal_alignment = flip
+        hud_level.horizontal_alignment = flip
+        eyebrow.horizontal_alignment = flip
+        headline.horizontal_alignment = flip
+        intro.horizontal_alignment = flip
+        xp_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if rtl \
+                        else HORIZONTAL_ALIGNMENT_RIGHT
 
         var user := SupabaseAuth.get_username()
         if user.is_empty():
@@ -377,16 +388,18 @@ func _empty_card(locale: String) -> Control:
 
 func _mode_card(m: Dictionary, locale: String) -> Button:
         var playable := str(m.get("status", "coming_soon")) == "playable"
+        var rtl := locale == "ar"
         var titles: Dictionary = m.get("title", {})
         var subs: Dictionary = m.get("subtitle", {})
         var title := str(titles.get(locale, titles.get("en", "MODE")))
         var sub := str(subs.get(locale, subs.get("en", "")))
 
         var button := Button.new()
-        # Compact portrait tile: 132dp instead of the 210dp desktop slabs,
-        # so a 640dp phone shows the headline plus two full rows of modes
-        # before any scrolling.
-        button.custom_minimum_size = Vector2(0, 132)
+        # Premium glass tile: 150dp of air, 16dp radius, rim-light border,
+        # content anchored to the floor of the card. Every text is
+        # single-line ellipsis - a 126dp-wide label must never wrap into
+        # a vertical one-word-per-line sliver or spill past the card.
+        button.custom_minimum_size = Vector2(0, 150)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         var style := StyleBoxFlat.new()
         # Glass fill, measured against the real photo: 0.82 lets the
@@ -394,50 +407,46 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         # 5.1:1 in the worst lit spot (WCAG AA needs 4.5).
         style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.82)
         style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
-        style.set_border_width_all(1)
-        style.set_corner_radius_all(6)
-        style.skew = Vector2(4, 0)
-        Plus90Theme.apply_shadow(style, 10, 0.35)
+        style.set_border_width_all(2 if playable else 1)
+        style.set_corner_radius_all(16)
+        Plus90Theme.apply_shadow(style, 14, 0.30)
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:
                 hover.bg_color = Color(COLOR_ELEVATED.r, COLOR_ELEVATED.g,
                                 COLOR_ELEVATED.b, 0.88)
+                hover.border_color = COLOR_GOLD_LIGHT
         button.add_theme_stylebox_override("hover", hover)
         button.add_theme_stylebox_override("pressed", style)
         button.pressed.connect(_on_mode_pressed.bind(m))
-        button.mouse_entered.connect(func() -> void: _animate_card(button, 1.03))
+        button.mouse_entered.connect(func() -> void: _animate_card(button, 1.02))
         button.mouse_exited.connect(func() -> void: _animate_card(button, 1.0))
 
         var watermark := Label.new()
         watermark.text = str(m.get("badge", "--"))
         watermark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        watermark.offset_right = -12
+        if rtl:
+                watermark.offset_left = 12
+                watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+        else:
+                watermark.offset_right = -12
+                watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         watermark.offset_bottom = -4
-        watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-        watermark.add_theme_font_size_override("font_size", 44)
+        watermark.add_theme_font_size_override("font_size", 40)
         watermark.add_theme_font_override("font", Plus90Theme.font_display())
-        watermark.modulate = Color(1.0, 1.0, 1.0, 0.07)
+        watermark.modulate = Color(1.0, 1.0, 1.0, 0.06)
         watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
         button.add_child(watermark)
 
         var stack := VBoxContainer.new()
         stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        stack.offset_left = 12
-        stack.offset_right = -12
-        stack.offset_top = 10
-        stack.offset_bottom = -10
+        stack.offset_left = 14
+        stack.offset_right = -14
+        stack.offset_top = 12
+        stack.offset_bottom = -12
         stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        stack.add_theme_constant_override("separation", 6)
         button.add_child(stack)
-
-        if playable:
-                var strip := ColorRect.new()
-                strip.color = COLOR_GOLD
-                strip.custom_minimum_size.y = 3
-                strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-                stack.add_child(strip)
 
         var top := HBoxContainer.new()
         top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -448,13 +457,9 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
         var badge_style := StyleBoxFlat.new()
         badge_style.bg_color = COLOR_GOLD if playable else COLOR_ELEVATED
-        badge_style.border_color = COLOR_GOLD if playable else COLOR_BORDER
+        badge_style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
         badge_style.set_border_width_all(1)
-        badge_style.corner_radius_top_left = 0
-        badge_style.corner_radius_top_right = 4
-        badge_style.corner_radius_bottom_left = 4
-        badge_style.corner_radius_bottom_right = 0
-        badge_style.skew = Vector2(2, 0)
+        badge_style.set_corner_radius_all(8)
         badge.add_theme_stylebox_override("panel", badge_style)
         var badge_label := Label.new()
         badge_label.text = str(m.get("badge", "--"))
@@ -472,13 +477,24 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         top.add_child(spacer)
 
         top.add_child(_label(_status_text(playable, locale), 10,
-                        COLOR_GOLD if playable else COLOR_MUTED))
+                        COLOR_GOLD if playable else COLOR_MUTED, false))
 
-        var title_label := _label(title, 16, COLOR_TEXT)
+        # Editorial push: the title block sits on the floor of the card,
+        # so the glass has breathing room between the two content rows
+        # instead of a cramped top-to-bottom stack.
+        var push := Control.new()
+        push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        push.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        stack.add_child(push)
+
+        var title_label := _label(title, 16, COLOR_TEXT, false)
         title_label.add_theme_font_override("font", Plus90Theme.font_display())
+        title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
+                        else HORIZONTAL_ALIGNMENT_LEFT
         stack.add_child(title_label)
-        var sub_label := _label(sub, 11, COLOR_MUTED)
-        sub_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        var sub_label := _label(sub, 11, COLOR_MUTED, false)
+        sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
+                        else HORIZONTAL_ALIGNMENT_LEFT
         stack.add_child(sub_label)
         return button
 
@@ -492,14 +508,18 @@ func _status_text(playable: bool, locale: String) -> String:
 func _ghost_card(locale: String) -> Control:
         ## Fills the empty grid cell when the mode count is odd.
         var panel := PanelContainer.new()
-        panel.custom_minimum_size = Vector2(0, 132)
+        panel.custom_minimum_size = Vector2(0, 150)
         panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
         var style := StyleBoxFlat.new()
         style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.82)
         style.border_color = COLOR_GLASS_EDGE
         style.set_border_width_all(1)
-        style.skew = Vector2(4, 0)
+        style.set_corner_radius_all(16)
+        style.content_margin_left = 12
+        style.content_margin_right = 12
+        style.content_margin_top = 12
+        style.content_margin_bottom = 12
         panel.add_theme_stylebox_override("panel", style)
 
         var box := VBoxContainer.new()
@@ -612,10 +632,16 @@ func _safe_bottom() -> float:
 
 # ------------------------------------------------------------------- pieces
 
-func _label(value: String, size: int, color: Color) -> Label:
+func _label(value: String, size: int, color: Color, wrap := true) -> Label:
         var label := Label.new()
         label.text = value
         label.add_theme_font_size_override("font_size", size)
         label.add_theme_color_override("font_color", color)
-        label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        if wrap:
+                label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        else:
+                # Single line + ellipsis: a narrow card must never wrap
+                # words into a vertical one-word-per-line sliver.
+                label.autowrap_mode = TextServer.AUTOWRAP_OFF
+                label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         return label

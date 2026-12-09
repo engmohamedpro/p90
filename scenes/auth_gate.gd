@@ -16,7 +16,7 @@ const COLOR_MUTED := Color("#9AA8B2")
 const COLOR_DANGER := Color("#F58585")
 const COLOR_FIELD := Color("#182128")
 const COLOR_BORDER := Color("#303A42")
-const COLOR_GLASS_EDGE := Color("#3E4B55")
+const COLOR_GLASS_EDGE := Color("#4A5864")
 const COLOR_PANEL := Color("#111A20")
 const COLOR_RULE := Color("#34414A")
 
@@ -90,7 +90,7 @@ func _build_ui() -> void:
         panel_style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.78)
         panel_style.border_color = COLOR_GLASS_EDGE
         panel_style.set_border_width_all(1)
-        panel_style.set_corner_radius_all(14)
+        panel_style.set_corner_radius_all(16)
         Plus90Theme.apply_shadow(panel_style, 16, 0.45)
         panel.add_theme_stylebox_override("panel", panel_style)
         center.add_child(panel)
@@ -100,7 +100,7 @@ func _build_ui() -> void:
         # alone never delivers. Added before the form so it renders below.
         var sheen_grad := Gradient.new()
         sheen_grad.colors = PackedColorArray([
-                Color(1.0, 1.0, 1.0, 0.06),
+                Color(1.0, 1.0, 1.0, 0.07),
                 Color(1.0, 1.0, 1.0, 0.0),
         ])
         var sheen_tex := GradientTexture2D.new()
