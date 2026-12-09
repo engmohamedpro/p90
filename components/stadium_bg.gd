@@ -1,7 +1,7 @@
 extends Control
 class_name Plus90StadiumBg
 ## Cinematic full-bleed stadium backdrop shared by every screen.
-## Photo layer + tuned gradient scrim + radial vignette + slow drift.
+## Photo layer + tuned gradient scrim + radial vignette + gentle breathing zoom.
 ## The frame is DARK at top and bottom, BRIGHT in the middle (lit stands
 ## + pitch), so readability comes from per-screen scrim alphas, not from
 ## one flat shade. Alphas refer to the void color, matching the clear
@@ -10,12 +10,10 @@ class_name Plus90StadiumBg
 const TEXTURE_PATH := "res://assets/backgrounds/stadium_night.webp"
 const VOID := Color("#070B0F")  # keep in sync with Plus90Theme.C.void
 
-## Ken Burns whisper: 24s zoom in, 24s zoom out, sine so the loop point
-## is invisible. Scale only — no pan, no rotation; it must feel like a
-## photograph breathing, not a screensaver.
-const DRIFT_SCALE := 1.018
-const DRIFT_HALF_CYCLE := 24.0
-const GLOW_HALF_CYCLE := 16.0
+## One restrained Ken Burns cycle: slow zoom in, then slow zoom out.
+## Scale only — no pan, no rotation, and no pulsing glow competing with it.
+const DRIFT_SCALE := 1.03
+const DRIFT_HALF_CYCLE := 18.0
 
 
 static func mount(parent: Control, top := 0.55, mid := 0.40,
@@ -137,7 +135,7 @@ func _add_ambient_glow() -> void:
         _ambient_glow.stretch_mode = TextureRect.STRETCH_SCALE
         _ambient_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         _ambient_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _ambient_glow.modulate.a = 0.55
+        _ambient_glow.modulate.a = 0.62
         add_child(_ambient_glow)
 
 
@@ -150,9 +148,3 @@ func _start_drift() -> void:
         photo_tween.tween_property(_photo, "scale", Vector2.ONE,
                         DRIFT_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-        var glow_tween := create_tween()
-        glow_tween.set_loops()
-        glow_tween.tween_property(_ambient_glow, "modulate:a", 0.9,
-                        GLOW_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-        glow_tween.tween_property(_ambient_glow, "modulate:a", 0.48,
-                        GLOW_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
