@@ -426,11 +426,13 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         # The Button still receives taps; STOP here would trap the gesture on the child.
         button.mouse_filter = Control.MOUSE_FILTER_PASS
         # Shared glass material; playable mode gets a stronger gold rim.
-        var style := Plus90Theme.glass_style(0.86, 14, 12)
+        var style := Plus90Theme.glass_style(0.80, 12, 12)
+        # One quiet surface: keep the rim thin and the shadow shallow so
+        # the tile reads as a single card, not a stack of nested panels.
         style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
-        style.set_border_width_all(2 if playable else 1)
-        style.shadow_size = 14
-        style.shadow_color.a = 0.30
+        style.set_border_width_all(1)
+        style.shadow_size = 6
+        style.shadow_color.a = 0.20
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:
@@ -473,24 +475,15 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         top.mouse_filter = Control.MOUSE_FILTER_IGNORE
         stack.add_child(top)
 
-        var badge := PanelContainer.new()
-        badge.custom_minimum_size = Vector2(30, 30)
-        badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        var badge_style := StyleBoxFlat.new()
-        badge_style.bg_color = COLOR_GOLD if playable else COLOR_ELEVATED
-        badge_style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
-        badge_style.set_border_width_all(1)
-        badge_style.set_corner_radius_all(8)
-        badge.add_theme_stylebox_override("panel", badge_style)
-        var badge_label := Label.new()
-        badge_label.text = str(m.get("badge", "--"))
-        badge_label.add_theme_font_size_override("font_size", 13)
-        badge_label.add_theme_color_override("font_color", COLOR_BG if playable else COLOR_GOLD)
+        # The identifier is typography, not another miniature card.
+        # This removes the nested framed tile while preserving quick scanning.
+        var badge_label := _label(str(m.get("badge", "--")), 13, COLOR_GOLD, false)
+        badge_label.custom_minimum_size = Vector2(30, 30)
+        badge_label.add_theme_font_override("font", Plus90Theme.font_display())
         badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        badge.add_child(badge_label)
-        top.add_child(badge)
+        top.add_child(badge_label)
 
         var spacer := Control.new()
         spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
