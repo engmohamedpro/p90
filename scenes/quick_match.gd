@@ -102,6 +102,18 @@ func _build_ui() -> void:
 		_start_button.custom_minimum_size = Vector2(0, 54)
 		_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_start_button.add_theme_font_size_override("font_size", 16)
+		_start_button.add_theme_color_override("font_color", Color("#17140D"))
+		_start_button.add_theme_color_override("font_hover_color", Color("#17140D"))
+		var start_style := StyleBoxFlat.new()
+		start_style.bg_color = GOLD
+		start_style.set_corner_radius_all(12)
+		start_style.content_margin_top = 12
+		start_style.content_margin_bottom = 12
+		var start_hover := start_style.duplicate()
+		start_hover.bg_color = GOLD_LIGHT
+		_start_button.add_theme_stylebox_override("normal", start_style)
+		_start_button.add_theme_stylebox_override("hover", start_hover)
+		_start_button.add_theme_stylebox_override("pressed", start_style)
 		_start_button.visible = false
 		_start_button.pressed.connect(_start_match)
 		var footer := MarginContainer.new()
