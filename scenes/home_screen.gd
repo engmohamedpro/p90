@@ -23,6 +23,8 @@ var progression := Plus90Progression.new()
 var grid: GridContainer
 var language_button: Button
 var logout_button: Button
+var language_menu: PopupMenu
+var logout_confirm: ConfirmationDialog
 var headline: Label
 var intro: Label
 var footer: Label
@@ -77,16 +79,27 @@ func _build_ui() -> void:
         header.add_child(header_spacer)
 
         language_button = Button.new()
-        language_button.custom_minimum_size = Vector2(48, 48)
-        language_button.add_theme_font_size_override("font_size", 14)
-        language_button.pressed.connect(_toggle_language)
+        language_button.custom_minimum_size = Vector2(88, 42)
+        language_button.add_theme_font_size_override("font_size", 12)
+        language_button.tooltip_text = "Choose language"
+        language_button.pressed.connect(_show_language_menu)
+        _style_utility_button(language_button, false)
         header.add_child(language_button)
 
+        language_menu = PopupMenu.new()
+        language_menu.id_pressed.connect(_on_language_selected)
+        add_child(language_menu)
+
         logout_button = Button.new()
-        logout_button.custom_minimum_size = Vector2(72, 48)
-        logout_button.add_theme_font_size_override("font_size", 12)
-        logout_button.pressed.connect(SupabaseAuth.logout)
+        logout_button.custom_minimum_size = Vector2(104, 42)
+        logout_button.add_theme_font_size_override("font_size", 11)
+        logout_button.pressed.connect(_show_logout_confirmation)
+        _style_utility_button(logout_button, true)
         header.add_child(logout_button)
+
+        logout_confirm = ConfirmationDialog.new()
+        logout_confirm.confirmed.connect(SupabaseAuth.logout)
+        add_child(logout_confirm)
 
         # Player identity and progression directly follow the utility bar.
         root.add_child(_build_hud())
@@ -255,13 +268,39 @@ func _on_stats_loaded(_xp: int, _coins: int) -> void:
 
 # ------------------------------------------------------------------ language
 
-func _toggle_language() -> void:
-        loc.call("toggle")
+func _show_language_menu() -> void:
+        language_menu.clear()
+        var locales: Array = loc.call("get_available_locales")
+        var current := str(loc.get("locale"))
+        for index in range(locales.size()):
+                var code := str(locales[index])
+                var language_name := str(loc.call("get_language_name", code))
+                var label := language_name
+                if code == current:
+                        label = "✓  " + language_name
+                language_menu.add_item(label, index)
+                language_menu.set_item_metadata(index, code)
+        language_menu.position = Vector2i(language_button.get_screen_position())
+        language_menu.popup()
+
+
+func _on_language_selected(index: int) -> void:
+        if index < 0 or index >= language_menu.item_count:
+                return
+        loc.call("set_locale", str(language_menu.get_item_metadata(index)))
+
+
+func _show_logout_confirmation() -> void:
+        logout_confirm.popup_centered()
 
 
 func _refresh(locale: String) -> void:
-        language_button.text = "EN" if locale == "ar" else "ع"
-        logout_button.text = "خروج" if locale == "ar" else "LOG OUT"
+        language_button.text = str(locale).to_upper() + "  ▾"
+        logout_button.text = "تسجيل خروج" if locale == "ar" else "LOG OUT"
+        logout_confirm.title = "تسجيل الخروج" if locale == "ar" else "LOG OUT"
+        logout_confirm.dialog_text = "متأكد إنك عايز تسجل خروج؟" if locale == "ar" else "Are you sure you want to log out?"
+        logout_confirm.ok_button_text = "خروج" if locale == "ar" else "LOG OUT"
+        logout_confirm.cancel_button_text = "إلغاء" if locale == "ar" else "CANCEL"
         layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" \
                         else Control.LAYOUT_DIRECTION_LTR
         # Arabic reads right-to-left: anchor text to the RIGHT edge in AR
@@ -290,6 +329,35 @@ func _refresh(locale: String) -> void:
         _refresh_stats()
         _rebuild_cards(locale)
 
+
+
+
+func _style_utility_button(button: Button, destructive: bool) -> void:
+        var normal := StyleBoxFlat.new()
+        normal.bg_color = Color("#25191B") if destructive else Color("#111B22")
+        normal.border_color = Color("#704044") if destructive else Color("#34434D")
+        normal.set_border_width_all(1)
+        normal.set_corner_radius_all(10)
+        normal.content_margin_left = 10
+        normal.content_margin_right = 10
+        normal.content_margin_top = 7
+        normal.content_margin_bottom = 7
+
+        var hover := normal.duplicate() as StyleBoxFlat
+        hover.bg_color = Color("#382124") if destructive else Color("#1B2A33")
+        hover.border_color = Color("#A45A5F") if destructive else COLOR_GOLD
+
+        var pressed := normal.duplicate() as StyleBoxFlat
+        pressed.bg_color = Color("#1D1214") if destructive else Color("#0B1217")
+
+        button.add_theme_stylebox_override("normal", normal)
+        button.add_theme_stylebox_override("hover", hover)
+        button.add_theme_stylebox_override("pressed", pressed)
+        button.add_theme_stylebox_override("focus", hover)
+        button.add_theme_color_override("font_color", COLOR_TEXT)
+        button.add_theme_color_override("font_hover_color", COLOR_GOLD_LIGHT)
+        button.add_theme_color_override("font_pressed_color", COLOR_GOLD_LIGHT)
+        button.add_theme_color_override("font_focus_color", COLOR_TEXT)
 
 # -------------------------------------------------------------------- cards
 
