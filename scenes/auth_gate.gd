@@ -70,17 +70,8 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-        var background := TextureRect.new()
-        background.texture = load("res://assets/backgrounds/stadium.svg")
-        background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-        background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(background)
-
-        var shade := ColorRect.new()
-        shade.color = Color(0.015, 0.025, 0.032, 0.91)
-        shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(shade)
+        # Cinematic backdrop: photo + tuned scrim + vignette + slow drift.
+        Plus90StadiumBg.mount(self, 0.55, 0.42, 0.60, 0.34)
 
         var center := CenterContainer.new()
         center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -56,17 +56,8 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-        var background := TextureRect.new()
-        background.texture = load("res://assets/backgrounds/stadium.svg")
-        background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-        background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(background)
-
-        var shade := ColorRect.new()
-        shade.color = Color(0.015, 0.025, 0.032, 0.91)
-        shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(shade)
+        # Cinematic backdrop: light mid so the pitch glows behind the cards.
+        Plus90StadiumBg.mount(self, 0.62, 0.30, 0.52, 0.26)
 
         var root := VBoxContainer.new()
         root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
