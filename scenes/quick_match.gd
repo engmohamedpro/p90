@@ -221,7 +221,7 @@ func _item_button(item: Dictionary) -> Button:
 				crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				row.add_child(crest)
 		else:
-				var marker := _label(str(item.get("flag", "⚽" if active_step == 3 else "◆")), 20, GOLD_LIGHT)
+				var marker_text := "⚽" if active_step == 3 else "◆"\n\t\t\t\tif active_step == 1:\n\t\t\t\t\tvar flag_value := str(item.get("flag", ""))\n\t\t\t\t\tmarker_text = "🏳️" if flag_value.begins_with("http") else flag_value\n\t\t\t\tvar marker := _label(marker_text, 20, GOLD_LIGHT)
 				marker.custom_minimum_size.x = 30
 				marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
