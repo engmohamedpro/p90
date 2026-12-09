@@ -21,6 +21,7 @@ config/icon="res://assets/branding/p90_full.png"
 [autoload]
 
 SupabaseAuth="*res://core/supabase_auth.gd"
+DataManager="*res://core/data_manager.gd"
 
 [display]
 
