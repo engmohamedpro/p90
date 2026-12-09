@@ -46,6 +46,7 @@ var switch_button: Button
 var status_label: Label
 var welcome_label: Label
 var register_mode := false
+var logout_confirm: Plus90YesNoDialog
 
 
 func _ready() -> void:
@@ -185,8 +186,13 @@ func _build_ui() -> void:
         continue_button.pressed.connect(_go_next)
         welcome_box.add_child(continue_button)
         var logout_button := _action("LOG OUT", false)
-        logout_button.pressed.connect(SupabaseAuth.logout)
+        logout_button.pressed.connect(_show_logout_confirmation)
         welcome_box.add_child(logout_button)
+
+        logout_confirm = Plus90YesNoDialog.new()
+        logout_confirm.yes_selected.connect(SupabaseAuth.logout)
+        add_child(logout_confirm)
+        logout_confirm.configure("LOG OUT", "Are you sure you want to log out?", "YES", "NO")
 
 
 func _apply_responsive_layout() -> void:
@@ -279,6 +285,11 @@ func _on_logged_out() -> void:
         password_edit.text = ""
         form_box.visible = true
         welcome_box.visible = false
+
+
+func _show_logout_confirmation() -> void:
+        logout_confirm.configure("LOG OUT", "Are you sure you want to log out?", "YES", "NO")
+        logout_confirm.popup_centered()
 
 
 func _go_next() -> void:
