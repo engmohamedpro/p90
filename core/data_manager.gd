@@ -1,28 +1,28 @@
 extends Node
-## Shared offline data access. Compressed datasets are read once and cached in memory.
+## Shared offline catalogue. JSON files are parsed once and cached; teams load only
+## when a player opens a selected league. No network requests are made.
 
-const COUNTRIES_PATH := "res://data/shared/countries.json.gz"
-const MAX_DATA_BYTES := 4 * 1024 * 1024
+const COUNTRIES_PATH := "res://data/shared/countries.min.json"
+const COMPETITIONS_PATH := "res://data/shared/competitions.min.json"
+const TEAMS_PATH := "res://data/shared/teams.min.json"
 
 var _cache: Dictionary = {}
 var _quick_match_catalogue: Dictionary = {}
+var _teams_by_competition: Dictionary = {}
 
 
-func load_gzip_json(path: String) -> Variant:
+func load_json(path: String) -> Variant:
 	if _cache.has(path):
 		return _cache[path]
 	if not FileAccess.file_exists(path):
 		push_warning("P90 DataManager: dataset not found: " + path)
 		return null
-	var compressed := FileAccess.get_file_as_bytes(path)
-	if compressed.is_empty():
-		push_warning("P90 DataManager: dataset is empty: " + path)
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("P90 DataManager: could not open dataset: " + path)
 		return null
-	var decoded := compressed.decompress_dynamic(MAX_DATA_BYTES, FileAccess.COMPRESSION_GZIP)
-	if decoded.is_empty():
-		push_warning("P90 DataManager: could not decompress dataset: " + path)
-		return null
-	var parsed: Variant = JSON.parse_string(decoded.get_string_from_utf8())
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
 	if parsed == null:
 		push_warning("P90 DataManager: invalid JSON dataset: " + path)
 		return null
@@ -33,14 +33,31 @@ func load_gzip_json(path: String) -> Variant:
 func get_quick_match_catalogue() -> Dictionary:
 	if not _quick_match_catalogue.is_empty():
 		return _quick_match_catalogue.duplicate(true)
-	var raw: Variant = load_gzip_json(COUNTRIES_PATH)
-	if not raw is Array:
+
+	var countries: Variant = load_json(COUNTRIES_PATH)
+	var competitions: Variant = load_json(COMPETITIONS_PATH)
+	if not countries is Array or not competitions is Array:
 		return {"regions": []}
-	var regions_by_key: Dictionary = {}
-	for country_value in raw:
-		if not country_value is Dictionary:
+
+	var competitions_by_country: Dictionary = {}
+	for value in competitions:
+		if not value is Dictionary or str(value.get("type", "")) != "League":
 			continue
-		var country: Dictionary = country_value
+		var country_id := str(value.get("countryId", ""))
+		if not competitions_by_country.has(country_id):
+			competitions_by_country[country_id] = []
+		competitions_by_country[country_id].append({
+			"id": str(value.get("id", "")),
+			"name": str(value.get("name", "")),
+			"type": "League",
+			"group": str(value.get("group", ""))
+		})
+
+	var regions_by_key: Dictionary = {}
+	for value in countries:
+		if not value is Dictionary:
+			continue
+		var country: Dictionary = value
 		var region_key := str(country.get("continent", "other")).strip_edges().to_lower()
 		if region_key.is_empty():
 			region_key = "other"
@@ -50,39 +67,54 @@ func get_quick_match_catalogue() -> Dictionary:
 				"name": _region_name(region_key),
 				"countries": []
 			}
-		var leagues: Array = []
-		var competitions: Variant = country.get("competitions", [])
-		if competitions is Array:
-			for competition_value in competitions:
-				if not competition_value is Dictionary:
-					continue
-				var competition: Dictionary = competition_value
-				if str(competition.get("type", "")) != "League":
-					continue
-				leagues.append({
-					"id": competition.get("id", ""),
-					"name": competition.get("name", ""),
-					"type": "League"
-				})
 		regions_by_key[region_key]["countries"].append({
-			"id": country.get("id", ""),
-			"name": country.get("name", ""),
-			"flag": country.get("flag", ""),
-			"leagues": leagues
+			"id": str(country.get("id", "")),
+			"name": str(country.get("name", "")),
+			"flag": str(country.get("flag", "")),
+			"leagues": competitions_by_country.get(str(country.get("id", "")), [])
 		})
+
 	var regions: Array = []
-	for region_key in regions_by_key.keys():
-		regions.append(regions_by_key[region_key])
+	for key in regions_by_key.keys():
+		regions.append(regions_by_key[key])
 	regions.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return str(a.get("name", "")).casecmp_to(str(b.get("name", ""))) < 0
+		return str(a.get("id", "")).casecmp_to(str(b.get("id", ""))) < 0
 	)
 	_quick_match_catalogue = {"regions": regions}
 	return _quick_match_catalogue.duplicate(true)
 
 
+func get_teams_for_competition(competition_id: String) -> Array:
+	if _teams_by_competition.has(competition_id):
+		return _teams_by_competition[competition_id].duplicate(true)
+	var raw: Variant = load_json(TEAMS_PATH)
+	var result: Array = []
+	if raw is Array:
+		for value in raw:
+			if not value is Dictionary:
+				continue
+			var team: Dictionary = value
+			if str(team.get("competitionId", "")) != competition_id:
+				continue
+			result.append({
+				"id": str(team.get("id", "")),
+				"name": str(team.get("name", "")),
+				"logo": str(team.get("logo", "")),
+				"country_id": str(team.get("countryId", "")),
+				"competition_id": competition_id,
+				"market_value": str(team.get("marketValue", ""))
+			})
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("name", "")).casecmp_to(str(b.get("name", ""))) < 0
+	)
+	_teams_by_competition[competition_id] = result
+	return result.duplicate(true)
+
+
 func clear_cache() -> void:
 	_cache.clear()
 	_quick_match_catalogue.clear()
+	_teams_by_competition.clear()
 
 
 func _region_name(key: String) -> Dictionary:
