@@ -63,16 +63,8 @@ func _ready() -> void:
                 submit_button.disabled = true
                 _set_status("RESTORING SESSION...")
 
-        # Entrance: the panel breathes in instead of teleporting.
-        modulate.a = 0.0
-        pivot_offset = Vector2(180.0, 320.0)
-        scale = Vector2(0.97, 0.97)
-        var tw := create_tween()
-        tw.set_parallel(true)
-        tw.tween_property(self, "modulate:a", 1.0,
-                        Plus90Theme.MOTION["slow"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-        tw.tween_property(self, "scale", Vector2.ONE,
-                        Plus90Theme.MOTION["slow"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+        # Keep the screen and all UI perfectly still on entrance.
+        # The shared stadium background owns the only continuous zoom motion.
 
 
 func _build_ui() -> void:
