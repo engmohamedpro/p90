@@ -96,6 +96,10 @@ static func build() -> Theme:
         t.set_stylebox("normal", "Button", _box(C.surface, C.border))
         t.set_stylebox("hover", "Button", _box(C.elevated, C.gold))
         t.set_stylebox("pressed", "Button", _box(C.primary, C.gold))
+        # Visible keyboard/controller focus; don't rely on hover for access.
+        var focus := _box(C.surface, C.gold_light)
+        focus.set_border_width_all(2)
+        t.set_stylebox("focus", "Button", focus)
         return t
 
 

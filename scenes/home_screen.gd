@@ -109,13 +109,13 @@ func _build_ui() -> void:
         header.add_child(header_spacer)
 
         language_button = Button.new()
-        language_button.custom_minimum_size = Vector2(44, 44)
+        language_button.custom_minimum_size = Vector2(48, 48)
         language_button.add_theme_font_size_override("font_size", 14)
         language_button.pressed.connect(_toggle_language)
         header.add_child(language_button)
 
         logout_button = Button.new()
-        logout_button.custom_minimum_size = Vector2(68, 44)
+        logout_button.custom_minimum_size = Vector2(72, 48)
         logout_button.add_theme_font_size_override("font_size", 12)
         logout_button.pressed.connect(SupabaseAuth.logout)
         header.add_child(logout_button)
