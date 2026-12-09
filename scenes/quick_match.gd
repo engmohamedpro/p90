@@ -177,8 +177,10 @@ func _refresh() -> void:
                 child.queue_free()
         var items := _current_items()
         if items.is_empty():
+                _items_grid.columns = 1
                 _show_empty_state()
                 return
+        _items_grid.columns = 2
         for item in items:
                 if item is Dictionary:
                         _items_grid.add_child(_item_button(item))
@@ -202,23 +204,42 @@ func _item_button(item: Dictionary) -> Button:
         var button := Button.new()
         button.custom_minimum_size = Vector2(0, 76)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        button.alignment = HORIZONTAL_ALIGNMENT_LEFT
         button.add_theme_font_size_override("font_size", 13)
-        var name := _localized(item.get("name", item.get("title", {})))
-        var prefix := str(item.get("flag", ""))
-        if prefix.is_empty() and active_step == 3:
-                prefix = "⚽"
-        button.text = (prefix + "   " if not prefix.is_empty() else "") + name
-        button.pressed.connect(_select_item.bind(item))
-        var normal := ThemeScript.glass_style(0.91, 12, 12)
-        var hover := ThemeScript.glass_style(0.98, 12, 12)
+        var normal := ThemeScript.glass_style(0.91, 12, 10)
+        var hover := ThemeScript.glass_style(0.98, 12, 10)
         hover.border_color = GOLD
         button.add_theme_stylebox_override("normal", normal)
         button.add_theme_stylebox_override("hover", hover)
         button.add_theme_stylebox_override("pressed", hover)
         button.add_theme_stylebox_override("focus", hover)
-        return button
 
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 9)
+        row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        button.add_child(row)
+
+        var crest_path := str(item.get("crest", ""))
+        if active_step == 3 and not crest_path.is_empty() and ResourceLoader.exists(crest_path):
+                var crest := TextureRect.new()
+                crest.texture = load(crest_path)
+                crest.custom_minimum_size = Vector2(38, 38)
+                crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+                crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+                crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+                row.add_child(crest)
+        else:
+                var marker := _label(str(item.get("flag", "⚽" if active_step == 3 else "◆")), 20, GOLD_LIGHT)
+                marker.custom_minimum_size.x = 30
+                marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+                marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+                row.add_child(marker)
+
+        var name_label := _label(_localized(item.get("name", item.get("title", {}))), 12, TEXT)
+        name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        row.add_child(name_label)
+        button.pressed.connect(_select_item.bind(item))
+        return button
 
 func _select_item(item: Dictionary) -> void:
         var key: String = STEP_KEYS[active_step]
