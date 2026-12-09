@@ -5,6 +5,11 @@ signal locale_changed(locale: String)
 
 var locale: String = "en"
 
+var language_names := {
+		"en": "English",
+		"ar": "العربية"
+}
+
 var words := {
 		"en": {
 				"language": "العربية",
@@ -31,6 +36,25 @@ var words := {
 func translate_key(key: String) -> String:
 		return str(words.get(locale, words["en"]).get(key, key))
 
-func toggle() -> void:
-		locale = "ar" if locale == "en" else "en"
+func get_available_locales() -> Array[String]:
+		var available: Array[String] = []
+		for code in words.keys():
+				available.append(str(code))
+		available.sort()
+		return available
+
+
+func get_language_name(code: String) -> String:
+		return str(language_names.get(code, code.to_upper()))
+
+
+func set_locale(code: String) -> void:
+		if not words.has(code) or locale == code:
+				return
+		locale = code
 		locale_changed.emit(locale)
+
+
+func toggle() -> void:
+		# Backward-compatible alias; new UI uses the language picker.
+		set_locale("ar" if locale == "en" else "en")
