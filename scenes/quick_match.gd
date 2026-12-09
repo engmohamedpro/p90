@@ -189,7 +189,7 @@ func _current_items() -> Array:
 				2:
 						return _as_array(selected.country.get("leagues", []))
 				3:
-						return _as_array(selected.league.get("teams", []))
+						return DataManager.get_teams_for_competition(str(selected.league.get("id", "")))
 		return []
 
 
@@ -281,8 +281,8 @@ func _show_empty_state() -> void:
 		var ball := _label("⚽", 34, GOLD_LIGHT)
 		ball.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(ball)
-		var empty_title := "قاعدة الأندية لسه جاية" if locale == "ar" else "CLUB DATABASE COMING NEXT"
-		var empty_note := "بيانات الدول والدوريات اتحملت. هنضيف الأندية في الخطوة التالية." if locale == "ar" else "Countries and leagues are loaded. Club data will be added in the next step."
+		var empty_title := "مفيش أندية للدوري ده" if locale == "ar" else "NO CLUBS IN THIS LEAGUE"
+		var empty_note := "ملقيناش أندية مرتبطة بالدوري المختار في قاعدة البيانات." if locale == "ar" else "No clubs are linked to this league in the current dataset."
 		if active_step == 2:
 			empty_title = "مفيش دوريات متاحة" if locale == "ar" else "NO LEAGUES AVAILABLE"
 			empty_note = "الدولة دي مفيهاش مسابقات مصنفة كدوري في قاعدة البيانات." if locale == "ar" else "This country has no competitions classified as leagues in the dataset."
