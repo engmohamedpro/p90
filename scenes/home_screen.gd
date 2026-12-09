@@ -189,14 +189,13 @@ func _build_hud() -> Control:
         wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         wrap.add_theme_constant_override("margin_left", 16)
         wrap.add_theme_constant_override("margin_right", 16)
-        wrap.add_theme_constant_override("margin_top", 0)
+        wrap.add_theme_constant_override("margin_top", 2)
+        wrap.add_theme_constant_override("margin_bottom", 8)
 
-        # This is a status HUD, not an action: keep it unboxed so it
-        # reads as persistent player information rather than a tappable card.
-        wrap.add_theme_constant_override("margin_bottom", 5)
-
+        # Flat status strip: no PanelContainer, fill, border or shadow.
+        # It belongs to the page hierarchy, not the interactive mode tiles.
         var box := VBoxContainer.new()
-        box.add_theme_constant_override("separation", 5)
+        box.add_theme_constant_override("separation", 6)
         box.mouse_filter = Control.MOUSE_FILTER_IGNORE
         wrap.add_child(box)
 
@@ -208,7 +207,7 @@ func _build_hud() -> Control:
         # The username sits right beside it, so initials were redundant.
         var avatar := TextureRect.new()
         avatar.texture = load("res://assets/branding/shield_badge.webp")
-        avatar.custom_minimum_size = Vector2(36, 36)
+        avatar.custom_minimum_size = Vector2(30, 30)
         avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -224,6 +223,7 @@ func _build_hud() -> Control:
         row.add_child(who)
 
         hud_username = Label.new()
+        hud_username.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         hud_username.clip_text = true
         hud_username.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         hud_username.add_theme_font_size_override("font_size", 17)
@@ -235,9 +235,9 @@ func _build_hud() -> Control:
         hud_level.add_theme_font_size_override("font_size", 10)
         hud_level.add_theme_color_override("font_color", COLOR_GOLD)
         hud_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        who.add_child(hud_level)
 
-        # The username container is the only flexible item in this row.
-        # A second expanding spacer was stealing half of its available width.
+        # The identity block expands; currency stays anchored at the edge.
         coin_badge = Plus90CoinBadge.new()
         coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(coin_badge)
@@ -251,11 +251,8 @@ func _build_hud() -> Control:
         xp_row.add_theme_constant_override("separation", 8)
         box.add_child(xp_row)
 
-        # Progress is one compact scanline: level → bar → earned/required XP.
-        hud_level.custom_minimum_size = Vector2(58, 16)
-        hud_level.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-        xp_row.add_child(hud_level)
-
+        # Keep the progress line quiet: the level is already grouped with
+        # the player's name above, leaving the full row for XP progress.
         xp_bar = Plus90XpBar.new()
         # The bar is the flexible middle column: consume every pixel left
         # after the fixed level and XP-value labels have claimed their space.
