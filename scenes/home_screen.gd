@@ -13,14 +13,10 @@ const LocalizationScript = preload("res://core/localization.gd")
 
 const COLOR_BG := Color("#080D11")
 const COLOR_PANEL := Color("#111A20")
-const COLOR_ELEVATED := Color("#222D35")
 const COLOR_GOLD := Color("#E2B84B")
 const COLOR_GOLD_LIGHT := Color("#F5D678")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
-const COLOR_BORDER := Color("#303A42")
-const COLOR_GLASS_EDGE := Color("#4A5864")
-const COLOR_RULE := Color("#34414A")
 
 var loc: RefCounted
 var progression := Plus90Progression.new()
@@ -45,7 +41,6 @@ func _ready() -> void:
         loc = LocalizationScript.new()
         loc.connect("locale_changed", Callable(self, "_refresh"))
         _build_ui()
-        resized.connect(_on_viewport_resized)
         SupabaseAuth.logged_out.connect(_on_logged_out)
         SupabaseAuth.stats_loaded.connect(_on_stats_loaded)
         _refresh(str(loc.get("locale")))
@@ -336,207 +331,6 @@ func _rebuild_empty_state(locale: String) -> void:
         message.custom_minimum_size.y = 52
         message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         grid.add_child(message)
-
-
-func _grid_columns() -> int:
-        ## Portrait-first breakpoints: preserve readable card widths on compact phones,
-        ## then use the extra canvas on tablets without stretching two giant tiles.
-        var width := get_viewport_rect().size.x
-        if width < 340.0:
-                return 1
-        if width < 720.0:
-                return 2
-        return 3
-
-
-func _on_viewport_resized() -> void:
-        if grid == null:
-                return
-        var next_columns := _grid_columns()
-        if grid.columns != next_columns:
-                _rebuild_cards(str(loc.get("locale")))
-
-
-func _empty_card(locale: String) -> Control:
-        var box := VBoxContainer.new()
-        box.alignment = BoxContainer.ALIGNMENT_CENTER
-        box.custom_minimum_size = Vector2(0, 140)
-        var head := _label("NO GAME MODES AVAILABLE" if locale == "en" else "مفيش أطوار متاحة دلوقتي",
-                        14, COLOR_MUTED)
-        head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        box.add_child(head)
-        return box
-
-
-func _mode_card(m: Dictionary, locale: String) -> Button:
-        var playable := str(m.get("status", "coming_soon")) == "playable"
-        var rtl := locale == "ar"
-        var titles: Dictionary = m.get("title", {})
-        var subs: Dictionary = m.get("subtitle", {})
-        var title := str(titles.get(locale, titles.get("en", "MODE")))
-        var sub := str(subs.get(locale, subs.get("en", "")))
-
-        var button := Button.new()
-        button.custom_minimum_size = Vector2(0, 132)
-        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        # PASS lets ScrollContainer receive touch drags that begin on a tile.
-        button.mouse_filter = Control.MOUSE_FILTER_PASS
-
-        # Available and locked modes share the same quiet rim. Locked modes
-        # use a deeper surface so the centered Coming Soon message reads first.
-        var style := Plus90Theme.glass_style(0.80 if playable else 0.96, 12, 12)
-        style.bg_color = Color("#172129") if playable else Color("#0B1116")
-        style.border_color = COLOR_GLASS_EDGE if playable else COLOR_BORDER
-        style.set_border_width_all(1)
-        style.shadow_size = 6
-        style.shadow_color.a = 0.20
-        button.add_theme_stylebox_override("normal", style)
-        var hover: StyleBoxFlat = style.duplicate()
-        if playable:
-                hover.bg_color = Color("#222D35")
-        else:
-                hover.bg_color = Color("#111A20")
-        button.add_theme_stylebox_override("hover", hover)
-        button.add_theme_stylebox_override("pressed", style)
-        button.pressed.connect(_on_mode_pressed.bind(m))
-        if playable:
-                button.mouse_entered.connect(func() -> void: _animate_card(button, 1.02))
-                button.mouse_exited.connect(func() -> void: _animate_card(button, 1.0))
-
-        var watermark := Label.new()
-        watermark.text = str(m.get("badge", "--"))
-        watermark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        if rtl:
-                watermark.offset_left = 12
-                watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-        else:
-                watermark.offset_right = -12
-                watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        watermark.offset_bottom = -4
-        watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-        watermark.add_theme_font_size_override("font_size", 40)
-        watermark.add_theme_font_override("font", Plus90Theme.font_display())
-        watermark.modulate = Color(1.0, 1.0, 1.0, 0.045 if not playable else 0.06)
-        watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        button.add_child(watermark)
-
-        var stack := VBoxContainer.new()
-        stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        stack.offset_left = 12
-        stack.offset_right = -12
-        stack.offset_top = 10
-        stack.offset_bottom = -10
-        stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        stack.add_theme_constant_override("separation", 5)
-        button.add_child(stack)
-
-        if playable:
-                var top := HBoxContainer.new()
-                top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-                stack.add_child(top)
-
-                var badge_label := _label(str(m.get("badge", "--")), 13, COLOR_GOLD, false)
-                badge_label.custom_minimum_size = Vector2(30, 30)
-                badge_label.add_theme_font_override("font", Plus90Theme.font_display())
-                badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-                badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-                badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-                top.add_child(badge_label)
-
-                var spacer := Control.new()
-                spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-                spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-                top.add_child(spacer)
-                top.add_child(_label(_status_text(true, locale), 11, COLOR_MUTED, false))
-
-                var push := Control.new()
-                push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-                push.mouse_filter = Control.MOUSE_FILTER_IGNORE
-                stack.add_child(push)
-
-                var title_label := _label(title, 15, COLOR_TEXT, false)
-                title_label.add_theme_font_override("font", Plus90Theme.font_display())
-                title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
-                stack.add_child(title_label)
-                var sub_label := _label(sub, 12, COLOR_MUTED, false)
-                sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
-                stack.add_child(sub_label)
-        else:
-                # Locked modes are deliberately non-interactive in appearance:
-                # title, description and status are grouped in the visual center.
-                stack.alignment = BoxContainer.ALIGNMENT_CENTER
-                var title_label := _label(title, 15, COLOR_TEXT, false)
-                title_label.add_theme_font_override("font", Plus90Theme.font_display())
-                title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-                stack.add_child(title_label)
-
-                var sub_label := _label(sub, 10, COLOR_MUTED, false)
-                sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-                stack.add_child(sub_label)
-
-                var status := _label(_status_text(false, locale), 11, COLOR_GOLD_LIGHT, false)
-                status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-                status.add_theme_constant_override("margin_top", 3)
-                stack.add_child(status)
-        return button
-
-func _status_text(playable: bool, locale: String) -> String:
-        if locale == "ar":
-                return "متاح" if playable else "قريباً"
-        return "PLAYABLE" if playable else "COMING SOON"
-
-
-func _ghost_card(locale: String) -> Control:
-        ## The final tile is the same dark, centered treatment as locked modes.
-        var panel := PanelContainer.new()
-        panel.custom_minimum_size = Vector2(0, 132)
-        panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-        var style := StyleBoxFlat.new()
-        style.bg_color = Color("#0B1116")
-        style.border_color = COLOR_BORDER
-        style.set_border_width_all(1)
-        style.set_corner_radius_all(16)
-        style.content_margin_left = 12
-        style.content_margin_right = 12
-        style.content_margin_top = 12
-        style.content_margin_bottom = 12
-        panel.add_theme_stylebox_override("panel", style)
-
-        var box := VBoxContainer.new()
-        box.alignment = BoxContainer.ALIGNMENT_CENTER
-        box.add_theme_constant_override("separation", 6)
-        box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        panel.add_child(box)
-
-        var head := _label("MORE MODES" if locale == "en" else "أطوار إضافية", 14, COLOR_TEXT, false)
-        head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        head.add_theme_font_override("font", Plus90Theme.font_display())
-        box.add_child(head)
-
-        var note := _label("COMING SOON" if locale == "en" else "قريبًا", 11, COLOR_GOLD_LIGHT, false)
-        note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        box.add_child(note)
-        return panel
-
-func _animate_card(button: Button, target: float) -> void:
-        ## Hover feedback: a whisper of lift, never a jump.
-        button.pivot_offset = button.size * 0.5
-        var tw := button.create_tween()
-        tw.tween_property(button, "scale", Vector2(target, target),
-                        Plus90Theme.MOTION["fast"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-
-func _on_mode_pressed(m: Dictionary) -> void:
-        if str(m.get("status", "coming_soon")) != "playable":
-                _toast(str(loc.call("translate_key", "mode_locked")))
-                return
-        var scene := str(m.get("scene", ""))
-        if scene.is_empty() or not ResourceLoader.exists(scene):
-                _toast(str(loc.call("translate_key", "mode_unavailable")))
-                return
-        get_tree().change_scene_to_file.call_deferred(scene)
 
 
 func _toast(message: String) -> void:
