@@ -32,12 +32,14 @@ var _away_button: Button
 var _home_summary: Label
 var _away_summary: Label
 var _status_label: Label
+var _image_nodes: Dictionary = {}
 
 
 func _ready() -> void:
 		theme = ThemeScript.build()
 		locale = str(get_tree().get_meta("p90_locale", "ar" if TranslationServer.get_locale().begins_with("ar") else "en"))
 		layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
+		ImageCache.texture_ready.connect(_on_image_texture_ready)
 		_load_catalogue()
 		_build_ui()
 		_refresh()
@@ -216,21 +218,22 @@ func _item_button(item: Dictionary) -> Button:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(row)
 
-		var crest_path := str(item.get("crest", ""))
-		if active_step == 3 and not crest_path.is_empty() and ResourceLoader.exists(crest_path):
-				var crest := TextureRect.new()
-				crest.texture = load(crest_path)
-				crest.custom_minimum_size = Vector2(38, 38)
-				crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				row.add_child(crest)
+		if active_step == 1:
+				_add_remote_image(row, str(item.get("flag", "")), Vector2(38, 26), "🏳️")
+		elif active_step == 3:
+				var local_crest := str(item.get("crest", ""))
+				if not local_crest.is_empty() and ResourceLoader.exists(local_crest):
+						var crest := TextureRect.new()
+						crest.texture = load(local_crest)
+						crest.custom_minimum_size = Vector2(38, 38)
+						crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+						crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+						crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+						row.add_child(crest)
+				else:
+						_add_remote_image(row, str(item.get("logo", "")), Vector2(38, 38), "⚽")
 		else:
-				var marker_text := "⚽" if active_step == 3 else "◆"
-				if active_step == 1:
-					var flag_value: String = str(item.get("flag", ""))
-					marker_text = "🏳️" if flag_value.begins_with("http") else flag_value
-				var marker := _label(marker_text, 20, GOLD_LIGHT)
+				var marker := _label("◆", 20, GOLD_LIGHT)
 				marker.custom_minimum_size.x = 30
 				marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -244,6 +247,52 @@ func _item_button(item: Dictionary) -> Button:
 		row.add_child(name_label)
 		button.pressed.connect(_select_item.bind(item))
 		return button
+
+func _add_remote_image(row: HBoxContainer, url: String, image_size: Vector2, fallback_text: String) -> void:
+	var frame := Control.new()
+	frame.custom_minimum_size = image_size
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(frame)
+
+	var fallback := _label(fallback_text, 20, GOLD_LIGHT)
+	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	frame.add_child(fallback)
+
+	var image := TextureRect.new()
+	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.visible = false
+	frame.add_child(image)
+
+	if url.is_empty():
+		return
+	var cached: Texture2D = ImageCache.get_texture(url)
+	if cached != null:
+		image.texture = cached
+		image.visible = true
+		fallback.visible = false
+		return
+	if not _image_nodes.has(url):
+		_image_nodes[url] = []
+	_image_nodes[url].append({"image": image, "fallback": fallback})
+
+
+func _on_image_texture_ready(url: String, texture: Texture2D) -> void:
+	if texture == null or not _image_nodes.has(url):
+		return
+	for entry in _image_nodes[url]:
+		var image: TextureRect = entry.get("image")
+		var fallback: Label = entry.get("fallback")
+		if is_instance_valid(image) and is_instance_valid(fallback):
+			image.texture = texture
+			image.visible = true
+			fallback.visible = false
+	_image_nodes.erase(url)
+
 
 func _select_item(item: Dictionary) -> void:
 		var key: String = STEP_KEYS[active_step]
