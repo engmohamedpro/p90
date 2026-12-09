@@ -50,6 +50,7 @@ func _ready() -> void:
         loc.connect("locale_changed", Callable(self, "_refresh"))
         modes = _load_modes()
         _build_ui()
+        resized.connect(_on_viewport_resized)
         SupabaseAuth.logged_out.connect(_on_logged_out)
         SupabaseAuth.stats_loaded.connect(_on_stats_loaded)
         _refresh(str(loc.get("locale")))
@@ -344,7 +345,7 @@ func _rebuild_cards(locale: String) -> void:
                 grid.columns = 1
                 grid.add_child(_empty_card(locale))
                 return
-        grid.columns = 2
+        grid.columns = _grid_columns()
         var delay := 0.0
         for m in modes:
                 if m is Dictionary:
@@ -356,8 +357,27 @@ func _rebuild_cards(locale: String) -> void:
                         tw.tween_property(card, "modulate:a", 1.0,
                                         Plus90Theme.MOTION["base"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
                         delay += Plus90Theme.MOTION["stagger"]
-        if grid.get_child_count() % 2 == 1:
+        while grid.get_child_count() % grid.columns != 0:
                 grid.add_child(_ghost_card(locale))
+
+
+func _grid_columns() -> int:
+        ## Portrait-first breakpoints: preserve readable card widths on compact phones,
+        ## then use the extra canvas on tablets without stretching two giant tiles.
+        var width := get_viewport_rect().size.x
+        if width < 340.0:
+                return 1
+        if width < 720.0:
+                return 2
+        return 3
+
+
+func _on_viewport_resized() -> void:
+        if grid == null:
+                return
+        var next_columns := _grid_columns()
+        if grid.columns != next_columns:
+                _rebuild_cards(str(loc.get("locale")))
 
 
 func _empty_card(locale: String) -> Control:

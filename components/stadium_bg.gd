@@ -10,12 +10,12 @@ class_name Plus90StadiumBg
 const TEXTURE_PATH := "res://assets/backgrounds/stadium_night.webp"
 const VOID := Color("#070B0F")  # keep in sync with Plus90Theme.C.void
 
-## Ken Burns whisper: 12s zoom in, 12s zoom out, sine so the loop point
+## Ken Burns whisper: 24s zoom in, 24s zoom out, sine so the loop point
 ## is invisible. Scale only — no pan, no rotation; it must feel like a
 ## photograph breathing, not a screensaver.
-const DRIFT_SCALE := 1.028
-const DRIFT_HALF_CYCLE := 18.0
-const GLOW_HALF_CYCLE := 11.0
+const DRIFT_SCALE := 1.018
+const DRIFT_HALF_CYCLE := 24.0
+const GLOW_HALF_CYCLE := 16.0
 
 
 static func mount(parent: Control, top := 0.55, mid := 0.40,

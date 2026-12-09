@@ -36,6 +36,7 @@ const ERROR_TEXT := {
 var form_box: VBoxContainer
 var welcome_box: VBoxContainer
 var auth_panel: PanelContainer
+var auth_center: CenterContainer
 var email_edit: LineEdit
 var username_edit: LineEdit
 var password_edit: LineEdit
@@ -49,6 +50,8 @@ var register_mode := false
 func _ready() -> void:
         theme = ThemeScript.build()
         _build_ui()
+        resized.connect(_apply_responsive_layout)
+        _apply_responsive_layout()
         SupabaseAuth.registered.connect(_on_registered)
         SupabaseAuth.logged_in.connect(_on_logged_in)
         SupabaseAuth.logged_out.connect(_on_logged_out)
@@ -76,9 +79,9 @@ func _build_ui() -> void:
         # stage behind it to stay readable while the lights bleed through.
         Plus90StadiumBg.mount(self, 0.55, 0.50, 0.63, 0.34)
 
-        var center := CenterContainer.new()
-        center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(center)
+        auth_center = CenterContainer.new()
+        auth_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        add_child(auth_center)
 
         var panel := PanelContainer.new()
         var panel_style := StyleBoxFlat.new()
@@ -93,7 +96,7 @@ func _build_ui() -> void:
         panel_style.set_corner_radius_all(16)
         Plus90Theme.apply_shadow(panel_style, 16, 0.45)
         panel.add_theme_stylebox_override("panel", panel_style)
-        center.add_child(panel)
+        auth_center.add_child(panel)
         auth_panel = panel
 
         # Glass sheen: a faint top light wash - the frosted cue that alpha
@@ -184,6 +187,27 @@ func _build_ui() -> void:
         welcome_box.add_child(logout_button)
 
 
+func _apply_responsive_layout() -> void:
+        ## Keep the auth surface legible on phones and deliberately capped on tablets.
+        ## Safe-area insets protect the card from camera cutouts and gesture bars.
+        if auth_center == null or auth_panel == null:
+                return
+        var viewport_size := get_viewport_rect().size
+        auth_panel.custom_minimum_size.x = minf(maxf(0.0, viewport_size.x - 32.0), 440.0)
+        var safe := DisplayServer.get_display_safe_area()
+        var window := get_window()
+        var scale_factor := 1.0
+        if window != null and window.content_scale_factor > 0.0:
+                scale_factor = window.content_scale_factor
+        var safe_top := float(maxi(0, safe.position.y)) / scale_factor
+        var window_height := DisplayServer.window_get_size().y
+        var safe_bottom := float(maxi(0, window_height - safe.end.y)) / scale_factor
+        auth_center.offset_left = 16.0
+        auth_center.offset_right = -16.0
+        auth_center.offset_top = 16.0 + safe_top
+        auth_center.offset_bottom = -(16.0 + safe_bottom)
+
+
 # ------------------------------------------------------------------ UI state
 
 func _toggle_mode() -> void:
@@ -208,8 +232,8 @@ func _set_status(text: String) -> void:
 func _on_submit() -> void:
         if SupabaseAuth.is_busy():
                 return
-        _set_status("")
         submit_button.disabled = true
+        _set_status("CREATING ACCOUNT..." if register_mode else "CONNECTING...")
         if register_mode:
                 SupabaseAuth.register(email_edit.text, password_edit.text, username_edit.text)
         else:
