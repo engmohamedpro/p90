@@ -22,6 +22,7 @@ config/icon="res://assets/branding/p90_full.png"
 
 SupabaseAuth="*res://core/supabase_auth.gd"
 DataManager="*res://core/data_manager.gd"
+ImageCache="*res://core/image_cache.gd"
 
 [display]
 
