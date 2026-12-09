@@ -15,5 +15,14 @@
   "TEXT_SECONDARY": "#AAB4BC",
   "TEXT_MUTED": "#74818A",
   "DANGER": "#E65C5C",
-  "NOTES": "FIFA/eFootball-inspired: dark carbon + gold premium accents, angular slanted panels (StyleBoxFlat.skew), Rajdhani display type with Noto Sans Arabic fallback."
+  "NOTES": "Premium dark stadium glass: compact rounded surfaces, restrained gold rim-light, Rajdhani display with Noto Sans Arabic fallback; slow ambient motion, no shake.",
+  "GLASS_CARD": "rgba(17,26,32,0.84)",
+  "GLASS_PANEL": "rgba(17,26,32,0.88)",
+  "GLASS_EDGE": "#4A5864",
+  "RADIUS_CARD": 14,
+  "TYPE_CAPTION": 11,
+  "TYPE_SECONDARY": 12,
+  "TYPE_BODY": 14,
+  "TYPE_TITLE": 22,
+  "TYPE_DISPLAY": 28
 }
