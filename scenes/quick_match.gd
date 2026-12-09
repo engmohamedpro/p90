@@ -37,7 +37,8 @@ var _image_nodes: Dictionary = {}
 
 
 func _ready() -> void:
-		theme = ThemeScript.build()
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	theme = ThemeScript.build()
 		locale = str(get_tree().get_meta("p90_locale", "ar" if TranslationServer.get_locale().begins_with("ar") else "en"))
 		layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
 		ImageCache.texture_ready.connect(_on_image_texture_ready)
@@ -512,7 +513,13 @@ func _label(value: String, size: int, color: Color) -> Label:
 
 
 func _go_home() -> void:
-		get_tree().change_scene_to_file("res://scenes/home_screen.tscn")
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+	get_tree().change_scene_to_file("res://scenes/home_screen.tscn")
+
+
+func _exit_tree() -> void:
+	# Any route out of Quick Match returns the device to the game's portrait flow.
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
 
 
 func _safe_top() -> float:
