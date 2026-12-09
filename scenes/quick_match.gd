@@ -1,11 +1,10 @@
 extends Control
-## Quick Match team picker. Data is supplied locally through data/football_teams.json.
+## Quick Match picker backed by the shared offline football catalogue.
 ## No network/Supabase requests are needed to browse the football catalogue.
 
 signal teams_selected(home_team: Dictionary, away_team: Dictionary)
 
 const ThemeScript = preload("res://core/theme.gd")
-const DATA_PATH := "res://data/football_teams.json"
 const GOLD := Color("#E2B84B")
 const GOLD_LIGHT := Color("#F5D678")
 const TEXT := Color("#F4F6F7")
@@ -45,15 +44,7 @@ func _ready() -> void:
 
 
 func _load_catalogue() -> void:
-		if not FileAccess.file_exists(DATA_PATH):
-				catalogue = {"regions": []}
-				return
-		var file := FileAccess.open(DATA_PATH, FileAccess.READ)
-		if file == null:
-				catalogue = {"regions": []}
-				return
-		var parsed: Variant = JSON.parse_string(file.get_as_text())
-		catalogue = parsed if parsed is Dictionary else {"regions": []}
+	catalogue = DataManager.get_quick_match_catalogue()
 
 
 func _build_ui() -> void:
@@ -290,11 +281,16 @@ func _show_empty_state() -> void:
 		var ball := _label("⚽", 34, GOLD_LIGHT)
 		ball.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(ball)
-		var title := _label("قاعدة الفرق لسه جاية" if locale == "ar" else "TEAM DATABASE COMING NEXT", 15, TEXT)
+		var empty_title := "قاعدة الأندية لسه جاية" if locale == "ar" else "CLUB DATABASE COMING NEXT"
+		var empty_note := "بيانات الدول والدوريات اتحملت. هنضيف الأندية في الخطوة التالية." if locale == "ar" else "Countries and leagues are loaded. Club data will be added in the next step."
+		if active_step == 2:
+			empty_title = "مفيش دوريات متاحة" if locale == "ar" else "NO LEAGUES AVAILABLE"
+			empty_note = "الدولة دي مفيهاش مسابقات مصنفة كدوري في قاعدة البيانات." if locale == "ar" else "This country has no competitions classified as leagues in the dataset."
+		var title := _label(empty_title, 15, TEXT)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_font_override("font", ThemeScript.font_display())
 		box.add_child(title)
-		var note := _label("واجهة الاختيار جاهزة. أول ما تبعت بيانات المناطق والدوريات والأندية هنربطها هنا." if locale == "ar" else "The picker is ready. Add the region, country, league and club data to populate this screen.", 11, MUTED)
+		var note := _label(empty_note, 11, MUTED)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		box.add_child(note)
