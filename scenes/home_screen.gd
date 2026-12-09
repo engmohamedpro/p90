@@ -24,7 +24,7 @@ var grid: GridContainer
 var language_button: Button
 var logout_button: Button
 var language_menu: PopupMenu
-var logout_confirm: ConfirmationDialog
+var logout_confirm: Plus90YesNoDialog
 var headline: Label
 var intro: Label
 var footer: Label
@@ -97,8 +97,8 @@ func _build_ui() -> void:
         _style_utility_button(logout_button, true)
         header.add_child(logout_button)
 
-        logout_confirm = ConfirmationDialog.new()
-        logout_confirm.confirmed.connect(SupabaseAuth.logout)
+        logout_confirm = Plus90YesNoDialog.new()
+        logout_confirm.yes_selected.connect(SupabaseAuth.logout)
         add_child(logout_confirm)
 
         # Player identity and progression directly follow the utility bar.
@@ -297,10 +297,12 @@ func _show_logout_confirmation() -> void:
 func _refresh(locale: String) -> void:
         language_button.text = str(locale).to_upper() + "  ▾"
         logout_button.text = "تسجيل خروج" if locale == "ar" else "LOG OUT"
-        logout_confirm.title = "تسجيل الخروج" if locale == "ar" else "LOG OUT"
-        logout_confirm.dialog_text = "متأكد إنك عايز تسجل خروج؟" if locale == "ar" else "Are you sure you want to log out?"
-        logout_confirm.ok_button_text = "خروج" if locale == "ar" else "LOG OUT"
-        logout_confirm.cancel_button_text = "إلغاء" if locale == "ar" else "CANCEL"
+        logout_confirm.configure(
+                "تسجيل الخروج" if locale == "ar" else "LOG OUT",
+                "متأكد إنك عايز تسجل خروج؟" if locale == "ar" else "Are you sure you want to log out?",
+                "خروج" if locale == "ar" else "YES",
+                "إلغاء" if locale == "ar" else "NO"
+        )
         layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" \
                         else Control.LAYOUT_DIRECTION_LTR
         # Arabic reads right-to-left: anchor text to the RIGHT edge in AR
