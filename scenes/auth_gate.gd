@@ -84,17 +84,11 @@ func _build_ui() -> void:
         add_child(auth_center)
 
         var panel := PanelContainer.new()
-        var panel_style := StyleBoxFlat.new()
-        # Real glass, measured against the brightest pixels of the actual
-        # photo: 0.78 keeps the 26px welcome at 12.0:1, the gold eyebrow
-        # at 7.0:1 and the muted 11px status at 5.4:1 (AA needs 4.5) even
-        # with a floodlight parked right behind the card. Fields and
-        # buttons stay opaque - a field reads as a solid well, not a window.
-        panel_style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.78)
-        panel_style.border_color = COLOR_GLASS_EDGE
-        panel_style.set_border_width_all(1)
-        panel_style.set_corner_radius_all(16)
-        Plus90Theme.apply_shadow(panel_style, 16, 0.45)
+        # Use the same shared glass material as Home mode cards and HUD
+        # surfaces. Keep the auth-specific 0.78 opacity for readable copy
+        # over stadium floodlights; the material, edge and elevation stay
+        # owned by the design system rather than drifting per screen.
+        var panel_style := Plus90Theme.glass_style(0.78, 14, 18)
         panel.add_theme_stylebox_override("panel", panel_style)
         auth_center.add_child(panel)
         auth_panel = panel
