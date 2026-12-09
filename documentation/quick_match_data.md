@@ -1,56 +1,33 @@
-# Shared football catalogue
+# Shared offline football catalogue
 
-The shared offline Data Manager is registered as the `DataManager` autoload in `project.godot`.
+`DataManager` is registered as an autoload in `project.godot`. It reads local JSON files only; catalogue browsing does not call Supabase.
 
-## Countries and competitions
+## Source files and schema
 
-Source file: `res://data/shared/countries.json.gz`
+| File | Records | Fields |
+|---|---:|---|
+| `data/shared/countries.min.json` | 124 | `id`, `name`, `flag`, `continent` |
+| `data/shared/competitions.min.json` | 618 | `id`, `name`, `type`, `group`, `url`, `countryId`, `country` |
+| `data/shared/teams.min.json` | 6,272 | `id`, `name`, `logo`, `countryId`, `competitionId`, `marketValue` |
 
-The file is a GZIP-compressed UTF-8 JSON array. The Data Manager decompresses and parses it on first access, then caches the parsed source and the Quick Match view in memory. No Supabase request is made.
+These files are minified JSON, not GZIP files. Their `.min.json` suffix means whitespace-minified JSON; they are still plain UTF-8 text.
 
-Each country record uses:
-- `id`
-- `name`
-- `flag`
-- `continent`
-- `competitions` (array)
+## Quick Match data flow
 
-Competition records use `id`, `name`, `type`, `group`, and `url`.
+1. Load countries and competitions when the Quick Match catalogue is requested.
+2. Group competitions by `countryId`, and expose only records whose `type == "League"`.
+3. Group countries by their source `continent` key.
+4. Load the teams dataset only when a player opens the Team step for a selected league.
+5. Filter clubs by exact `competitionId`, sort by club name, and cache that league's result.
 
-Quick Match maps the source continents into its region step, then filters each country's competitions using the exact condition `type == "League"`. Cup, Playoffs, Super Cup, and other competition types are intentionally excluded from this flow.
+The teams file is therefore not parsed during the initial region/country/league browsing. Once opened, the parsed source is cached in memory and each league's filtered list is cached separately. No Supabase requests or background polling are used.
 
-## Quick Match selection shape
+## Data validation snapshot
 
-The Data Manager adapts the source catalogue to the picker shape:
+The current files contain 124 unique countries, 618 unique competitions (473 classified as leagues), and 6,272 unique teams. All competition country IDs resolve to a country, all team competition IDs resolve to a competition, and all 124 countries have at least one competition. Thirty-one league records currently have no teams linked; those leagues will show an empty state rather than a broken selection.
 
-```json
-{
-  "regions": [
-    {
-      "id": "europa",
-      "name": { "en": "Europe", "ar": "أوروبا" },
-      "countries": [
-        {
-          "id": "country-id",
-          "name": "Country name",
-          "flag": "🏳️",
-          "leagues": [
-            {
-              "id": "league-id",
-              "name": "League name",
-              "type": "League",
-              "teams": []
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
+Country flag fields are remote image URLs. The current offline picker deliberately shows a neutral flag marker instead of printing the URL or making an image request. Team logo URLs are retained in the data but are not downloaded by the picker.
 
-The teams array remains empty until the club dataset is added. The picker supports two independent selections (your team and opponent), resets downstream selections when an upstream choice changes, and lets the player revisit completed steps.
+## Future compression
 
-## Adding future datasets
-
-Use `DataManager.load_gzip_json(path)` for additional compressed JSON datasets. It caches parsed results by resource path. Keep shared, mode-independent data under `data/shared/`; keep mode-specific datasets under `data/modes/` and load them only when that mode is entered.
+If the catalogue grows, store the same JSON payloads as actual `.json.gz` files and switch the loader to GZIP decompression. Do not merely rename a plain JSON file to `.gz`. GZIP reduces download/package size, but parsed JSON still occupies memory after loading.
