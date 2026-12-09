@@ -411,6 +411,9 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         # a vertical one-word-per-line sliver or spill past the card.
         button.custom_minimum_size = Vector2(0, 132)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        # Let the parent ScrollContainer observe touch drags that begin on a mode card.
+        # The Button still receives taps; STOP here would trap the gesture on the child.
+        button.mouse_filter = Control.MOUSE_FILTER_PASS
         # Shared glass material; playable mode gets a stronger gold rim.
         var style := Plus90Theme.glass_style(0.86, 14, 12)
         style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
