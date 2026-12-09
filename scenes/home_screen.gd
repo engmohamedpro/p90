@@ -1,14 +1,12 @@
 extends Control
 ## P90 home screen — the main menu shown right after login.
-## Lists every game mode as a card. Modes live in data/game_modes.json:
-## adding a mode later is a JSON edit, not a code change.
+## Shows the player HUD and the currently empty game-mode area.
 ##
 ## The player HUD (avatar, level, XP bar, coins) is sticky at the top and is
 ## fed by ONE round trip that already happens on every login: the sync_profile
 ## RPC ticks last_login AND returns {xp, coins}. This screen itself makes zero
 ## additional Supabase calls; logout is the only other network action.
 
-const MODES_PATH := "res://data/game_modes.json"
 const AUTH_SCENE := "res://scenes/auth_gate.tscn"
 
 const LocalizationScript = preload("res://core/localization.gd")
@@ -26,11 +24,9 @@ const COLOR_RULE := Color("#34414A")
 
 var loc: RefCounted
 var progression := Plus90Progression.new()
-var modes: Array = []
 var grid: GridContainer
 var language_button: Button
 var logout_button: Button
-var eyebrow: Label
 var headline: Label
 var intro: Label
 var toast: Label
@@ -48,7 +44,6 @@ func _ready() -> void:
         theme = Plus90Theme.build()
         loc = LocalizationScript.new()
         loc.connect("locale_changed", Callable(self, "_refresh"))
-        modes = _load_modes()
         _build_ui()
         resized.connect(_on_viewport_resized)
         SupabaseAuth.logged_out.connect(_on_logged_out)
@@ -117,22 +112,15 @@ func _build_ui() -> void:
         padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         padded.add_theme_constant_override("margin_left", 16)
         padded.add_theme_constant_override("margin_right", 16)
-        padded.add_theme_constant_override("margin_top", 2)
+        padded.add_theme_constant_override("margin_top", 0)
         padded.add_theme_constant_override("margin_bottom", 20 + _safe_bottom())
         scroll.add_child(padded)
 
         var content := VBoxContainer.new()
         content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        content.add_theme_constant_override("separation", 9)
+        content.add_theme_constant_override("separation", 5)
         padded.add_child(content)
 
-        var rule := ColorRect.new()
-        rule.custom_minimum_size.y = 1
-        rule.color = COLOR_RULE
-        content.add_child(rule)
-
-        eyebrow = _label("", 10, COLOR_GOLD)
-        content.add_child(eyebrow)
         headline = _label("", 26, COLOR_TEXT)
         headline.add_theme_font_override("font", Plus90Theme.font_display())
         content.add_child(headline)
@@ -313,7 +301,6 @@ func _refresh(locale: String) -> void:
         var rtl := locale == "ar"
         var flip := HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
         hud_username.horizontal_alignment = flip
-        eyebrow.horizontal_alignment = flip
         headline.horizontal_alignment = flip
         intro.horizontal_alignment = flip
         # XP values keep a consistent left-to-right reading order.
@@ -324,44 +311,31 @@ func _refresh(locale: String) -> void:
         hud_username.text = user.to_upper()
 
         if locale == "ar":
-                eyebrow.text = "القائمة الرئيسية  /  02"
                 headline.text = "اختار أسلوب لعبك."
-                intro.text = "كل طور بيقدّم لك تجربة كروية مختلفة."
+                intro.text = "مفيش أطوار متاحة حاليًا. استنّى التحديثات الجاية."
                 footer.text = "P90  •  كل ماتش وليه حكايته"
         else:
-                eyebrow.text = "MAIN MENU  /  02"
                 headline.text = "CHOOSE HOW YOU PLAY."
-                intro.text = "Every mode brings a different way to experience football."
+                intro.text = "No game modes are available yet. Stay tuned for future updates."
                 footer.text = "P90  •  EVERY MATCH HAS ITS STORY"
 
         _refresh_stats()
-        _rebuild_cards(locale)
+        _rebuild_empty_state(locale)
 
 
 # -------------------------------------------------------------------- cards
 
-func _rebuild_cards(locale: String) -> void:
+func _rebuild_empty_state(locale: String) -> void:
         for child in grid.get_children():
-                child.free()
-        if modes.is_empty():
-                # Empty state: a silent void reads as broken; say something.
-                grid.columns = 1
-                grid.add_child(_empty_card(locale))
-                return
-        grid.columns = _grid_columns()
-        var delay := 0.0
-        for m in modes:
-                if m is Dictionary:
-                        var card := _mode_card(m, locale)
-                        card.modulate.a = 0.0
-                        grid.add_child(card)
-                        var tw := card.create_tween()
-                        tw.tween_interval(delay)
-                        tw.tween_property(card, "modulate:a", 1.0,
-                                        Plus90Theme.MOTION["base"]).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-                        delay += Plus90Theme.MOTION["stagger"]
-        while grid.get_child_count() % grid.columns != 0:
-                grid.add_child(_ghost_card(locale))
+                child.queue_free()
+        grid.columns = 1
+        var message := _label(
+                "مفيش أطوار متاحة دلوقتي" if locale == "ar" else "NO GAME MODES AVAILABLE",
+                13, COLOR_MUTED)
+        message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        message.custom_minimum_size.y = 52
+        message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        grid.add_child(message)
 
 
 func _grid_columns() -> int:
@@ -584,34 +558,6 @@ func _on_logged_out() -> void:
 
 
 # ------------------------------------------------------------------- data
-
-func _load_modes() -> Array:
-        # load() follows import remaps in exported builds; FileAccess covers raw files.
-        var parsed: Variant = null
-        var res: Variant = load(MODES_PATH)
-        if res is JSON:
-                parsed = res.data
-        else:
-                var f := FileAccess.open(MODES_PATH, FileAccess.READ)
-                if f != null:
-                        parsed = JSON.parse_string(f.get_as_text())
-                        f.close()
-        if parsed is Dictionary and parsed.get("modes") is Array:
-                var playable: Array = []
-                var rest: Array = []
-                for m in parsed["modes"]:
-                        if m is Dictionary:
-                                if str(m.get("status", "")) == "playable":
-                                        playable.append(m)
-                                else:
-                                        rest.append(m)
-                # Playable modes float to the top: the only cards a player
-                # can actually enter must never be buried under a wall of
-                # "coming soon" slabs at the bottom of a portrait grid.
-                return playable + rest
-        push_error("P90 HomeScreen: could not read " + MODES_PATH)
-        return []
-
 
 # ---------------------------------------------------------------- safe area
 
