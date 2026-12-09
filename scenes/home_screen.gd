@@ -267,8 +267,9 @@ func _build_hud() -> Control:
         # Numeric XP data stays LTR and horizontal in both interface languages.
         xp_row.layout_direction = Control.LAYOUT_DIRECTION_LTR
         xp_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        xp_row.size_flags_vertical = Control.SIZE_FILL
         xp_row.custom_minimum_size.y = 16
-        xp_row.add_theme_constant_override("separation", 6)
+        xp_row.add_theme_constant_override("separation", 8)
         box.add_child(xp_row)
 
         # Progress is one compact scanline: level → bar → earned/required XP.
@@ -277,9 +278,12 @@ func _build_hud() -> Control:
         xp_row.add_child(hud_level)
 
         xp_bar = Plus90XpBar.new()
+        # The bar is the flexible middle column: consume every pixel left
+        # after the fixed level and XP-value labels have claimed their space.
         xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        xp_bar.custom_minimum_size = Vector2(36, 14)
+        xp_bar.size_flags_stretch_ratio = 1.0
+        xp_bar.custom_minimum_size = Vector2(0, 14)
         xp_row.add_child(xp_bar)
 
         xp_value = Label.new()
