@@ -191,33 +191,14 @@ func _build_hud() -> Control:
         wrap.add_theme_constant_override("margin_right", 16)
         wrap.add_theme_constant_override("margin_top", 0)
 
-        var panel := PanelContainer.new()
-        # Shared frosted surface; the right inset stays tighter for the coin HUD.
-        var style := Plus90Theme.glass_style(0.88, 14, 10)
-        style.content_margin_left = 10
-        style.content_margin_right = 8
-        style.content_margin_top = 7
-        style.content_margin_bottom = 7
-        panel.add_theme_stylebox_override("panel", style)
-        wrap.add_child(panel)
-
-        var grad := Gradient.new()
-        grad.set_color(0, Color(1.0, 1.0, 1.0, 0.05))
-        grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-        var grad_tex := GradientTexture2D.new()
-        grad_tex.gradient = grad
-        grad_tex.fill_from = Vector2(0, 0)
-        grad_tex.fill_to = Vector2(0, 1)
-        var sheen := TextureRect.new()
-        sheen.texture = grad_tex
-        sheen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        sheen.stretch_mode = TextureRect.STRETCH_SCALE
-        sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        panel.add_child(sheen)
+        # This is a status HUD, not an action: keep it unboxed so it
+        # reads as persistent player information rather than a tappable card.
+        wrap.add_theme_constant_override("margin_bottom", 5)
 
         var box := VBoxContainer.new()
         box.add_theme_constant_override("separation", 5)
-        panel.add_child(box)
+        box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        wrap.add_child(box)
 
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", 10)
