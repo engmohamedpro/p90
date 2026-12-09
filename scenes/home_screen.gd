@@ -256,22 +256,34 @@ func _build_hud() -> Control:
         row.add_child(coin_badge)
 
         var xp_row := HBoxContainer.new()
+        # Numeric XP data stays LTR and horizontal in both interface languages.
+        xp_row.layout_direction = Control.LAYOUT_DIRECTION_LTR
+        xp_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        xp_row.custom_minimum_size.y = 18
         xp_row.add_theme_constant_override("separation", 8)
         box.add_child(xp_row)
 
-        xp_row.add_child(_label("XP", 10, COLOR_GOLD))
+        var xp_caption := _label("XP", 10, COLOR_GOLD, false)
+        xp_caption.custom_minimum_size = Vector2(24, 18)
+        xp_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        xp_row.add_child(xp_caption)
 
         xp_bar = Plus90XpBar.new()
         xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        xp_bar.custom_minimum_size = Vector2(36, 14)
         xp_row.add_child(xp_bar)
 
         xp_value = Label.new()
-        xp_value.add_theme_font_size_override("font_size", 12)
+        xp_value.add_theme_font_size_override("font_size", 11)
         xp_value.add_theme_color_override("font_color", COLOR_MUTED)
         xp_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        xp_value.custom_minimum_size.x = 44
+        xp_value.custom_minimum_size = Vector2(72, 18)
+        xp_value.size_flags_horizontal = Control.SIZE_SHRINK_END
         xp_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        xp_value.autowrap_mode = TextServer.AUTOWRAP_OFF
+        xp_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        xp_value.layout_direction = Control.LAYOUT_DIRECTION_LTR
         xp_row.add_child(xp_value)
 
         return wrap
@@ -317,8 +329,7 @@ func _refresh(locale: String) -> void:
         eyebrow.horizontal_alignment = flip
         headline.horizontal_alignment = flip
         intro.horizontal_alignment = flip
-        xp_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if rtl \
-                        else HORIZONTAL_ALIGNMENT_RIGHT
+        # XP values keep a consistent left-to-right reading order.
 
         var user := SupabaseAuth.get_username()
         if user.is_empty():
