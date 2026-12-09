@@ -1,6 +1,6 @@
 extends Control
 ## Quick Match picker backed by the shared offline football catalogue.
-## No network/Supabase requests are needed to browse the football catalogue.
+## Catalogue data is local; flags and crests load over HTTPS and are cached on-device.
 
 signal teams_selected(home_team: Dictionary, away_team: Dictionary)
 
