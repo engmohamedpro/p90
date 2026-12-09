@@ -158,7 +158,7 @@ func _refresh() -> void:
         _style_side_button(_away_button, active_side == "away")
         _home_summary.text = ("فريقك: " if locale == "ar" else "YOUR TEAM  ·  ") + _team_path("home")
         _away_summary.text = ("الخصم: " if locale == "ar" else "OPPONENT  ·  ") + _team_path("away")
-        var both_ready := not picks.home.team.is_empty() and not picks.away.team.is_empty()
+        var both_ready: bool = not picks.home.team.is_empty() and not picks.away.team.is_empty()
         _status_label.text = ("الفريقان جاهزان" if locale == "ar" else "TEAMS READY") if both_ready else (("اختيار " if locale == "ar" else "STEP ") + str(active_step + 1) + (" من 4" if locale == "ar" else " / 4"))
 
         for child in _step_row.get_children():
