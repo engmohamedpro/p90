@@ -62,9 +62,46 @@ func _build_ui() -> void:
 
         var root := VBoxContainer.new()
         root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        root.add_theme_constant_override("separation", 10)
+        root.add_theme_constant_override("separation", 6)
         add_child(root)
 
+        # Keep the utility bar first and fixed above the scrollable content.
+        var header_wrap := MarginContainer.new()
+        header_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        header_wrap.add_theme_constant_override("margin_left", 16)
+        header_wrap.add_theme_constant_override("margin_right", 16)
+        header_wrap.add_theme_constant_override("margin_top", 8 + _safe_top())
+        root.add_child(header_wrap)
+
+        var header := HBoxContainer.new()
+        header.add_theme_constant_override("separation", 10)
+        header_wrap.add_child(header)
+
+        var logo := TextureRect.new()
+        logo.texture = load("res://assets/branding/p90_logo.png")
+        logo.custom_minimum_size = Vector2(84, 28)
+        logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        header.add_child(logo)
+
+        var header_spacer := Control.new()
+        header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        header.add_child(header_spacer)
+
+        language_button = Button.new()
+        language_button.custom_minimum_size = Vector2(48, 48)
+        language_button.add_theme_font_size_override("font_size", 14)
+        language_button.pressed.connect(_toggle_language)
+        header.add_child(language_button)
+
+        logout_button = Button.new()
+        logout_button.custom_minimum_size = Vector2(72, 48)
+        logout_button.add_theme_font_size_override("font_size", 12)
+        logout_button.pressed.connect(SupabaseAuth.logout)
+        header.add_child(logout_button)
+
+        # Player identity and progression directly follow the utility bar.
         root.add_child(_build_hud())
 
         var scroll := ScrollContainer.new()
@@ -88,37 +125,6 @@ func _build_ui() -> void:
         content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         content.add_theme_constant_override("separation", 9)
         padded.add_child(content)
-
-        var header := HBoxContainer.new()
-        header.add_theme_constant_override("separation", 10)
-        content.add_child(header)
-
-        var logo := TextureRect.new()
-        logo.texture = load("res://assets/branding/p90_logo.png")
-        logo.custom_minimum_size = Vector2(84, 28)
-        logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        header.add_child(logo)
-
-        # App bar pattern: brand left, actions right. The taglines that
-        # used to sit here were squeezed to ~58dp and wrapped into four
-        # ragged lines on a 360dp screen; the footer carries the brand line.
-        var header_spacer := Control.new()
-        header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        header.add_child(header_spacer)
-
-        language_button = Button.new()
-        language_button.custom_minimum_size = Vector2(48, 48)
-        language_button.add_theme_font_size_override("font_size", 14)
-        language_button.pressed.connect(_toggle_language)
-        header.add_child(language_button)
-
-        logout_button = Button.new()
-        logout_button.custom_minimum_size = Vector2(72, 48)
-        logout_button.add_theme_font_size_override("font_size", 12)
-        logout_button.pressed.connect(SupabaseAuth.logout)
-        header.add_child(logout_button)
 
         var rule := ColorRect.new()
         rule.custom_minimum_size.y = 1
@@ -183,7 +189,7 @@ func _build_hud() -> Control:
         wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         wrap.add_theme_constant_override("margin_left", 16)
         wrap.add_theme_constant_override("margin_right", 16)
-        wrap.add_theme_constant_override("margin_top", 8 + _safe_top())
+        wrap.add_theme_constant_override("margin_top", 0)
 
         var panel := PanelContainer.new()
         # Shared frosted surface; the right inset stays tighter for the coin HUD.
