@@ -35,7 +35,9 @@ var eyebrow: Label
 var headline: Label
 var intro: Label
 var toast: Label
+var toast_panel: PanelContainer
 var _toast_tween: Tween
+var footer: Label
 var hud_username: Label
 var hud_level: Label
 var xp_bar: Plus90XpBar
@@ -83,7 +85,6 @@ func _build_ui() -> void:
         padded.add_child(content)
 
         var header := HBoxContainer.new()
-        header.alignment = BoxContainer.ALIGNMENT_CENTER
         header.add_theme_constant_override("separation", 10)
         content.add_child(header)
 
@@ -95,13 +96,12 @@ func _build_ui() -> void:
         logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         header.add_child(logo)
 
-        var brand_stack := VBoxContainer.new()
-        brand_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        brand_stack.add_theme_constant_override("separation", 0)
-        header.add_child(brand_stack)
-        brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 10, COLOR_MUTED))
-        var tagline := _label("EVERY MATCH HAS A STORY", 10, COLOR_MUTED)
-        brand_stack.add_child(tagline)
+        # App bar pattern: brand left, actions right. The taglines that
+        # used to sit here were squeezed to ~58dp and wrapped into four
+        # ragged lines on a 360dp screen; the footer carries the brand line.
+        var header_spacer := Control.new()
+        header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        header.add_child(header_spacer)
 
         language_button = Button.new()
         language_button.custom_minimum_size = Vector2(56, 44)
@@ -133,14 +133,45 @@ func _build_ui() -> void:
         grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         content.add_child(grid)
 
-        toast = _label("", 11, COLOR_GOLD)
-        toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        toast.custom_minimum_size.y = 30
-        content.add_child(toast)
-
-        var footer := _label("P90  •  EVERY MATCH HAS A STORY", 10, COLOR_MUTED)
+        footer = _label("", 10, COLOR_MUTED)
         footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         content.add_child(footer)
+
+        _build_toast()
+
+
+func _build_toast() -> void:
+        ## Feedback pill floating at the bottom of the SCREEN, not the end
+        ## of the scroll content: a locked-mode tap at the top of a 1000dp
+        ## list used to fire a toast nobody could see. Lives above the
+        ## gesture-nav safe area and fades like the old inline label did.
+        toast = _label("", 12, COLOR_GOLD)
+        toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        # Single-line pill: an autowrapped label reports its min width as
+        # the longest word, which collapses the pill into a tall sliver.
+        toast.autowrap_mode = TextServer.AUTOWRAP_OFF
+        toast_panel = PanelContainer.new()
+        var pill := StyleBoxFlat.new()
+        pill.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.92)
+        pill.border_color = COLOR_BORDER
+        pill.set_border_width_all(1)
+        pill.set_corner_radius_all(4)
+        pill.content_margin_left = 14
+        pill.content_margin_right = 14
+        pill.content_margin_top = 8
+        pill.content_margin_bottom = 8
+        Plus90Theme.apply_shadow(pill, 10, 0.45)
+        toast_panel.add_theme_stylebox_override("panel", pill)
+        toast_panel.add_child(toast)
+        toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+        toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+        toast_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+        var lift := 12.0 + _safe_bottom()
+        toast_panel.offset_top = -lift - 44.0
+        toast_panel.offset_bottom = -lift
+        toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        toast_panel.modulate.a = 0.0
+        add_child(toast_panel)
 
 
 # ----------------------------------------------------------------- player HUD
@@ -202,11 +233,16 @@ func _build_hud() -> Control:
         row.add_child(avatar)
 
         var who := VBoxContainer.new()
+        # EXPAND + clipped username: a long name must never shove the coin
+        # badge off the right edge of a 360dp portrait screen.
+        who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         who.add_theme_constant_override("separation", 1)
         row.add_child(who)
 
         hud_username = Label.new()
+        hud_username.clip_text = true
+        hud_username.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         hud_username.add_theme_font_size_override("font_size", 22)
         hud_username.add_theme_font_override("font", Plus90Theme.font_display())
         hud_username.add_theme_color_override("font_color", COLOR_TEXT)
@@ -288,10 +324,12 @@ func _refresh(locale: String) -> void:
                 eyebrow.text = "القائمة الرئيسية  /  02"
                 headline.text = "اختار\nطريقة لعبك."
                 intro.text = "كل وضع لعبة تجربة مختلفة في اللعبة الجميلة."
+                footer.text = "P90  •  كل مباراة ليها حكاية"
         else:
                 eyebrow.text = "MAIN MENU  /  02"
                 headline.text = "PICK YOUR\nGAME MODE."
                 intro.text = "Every mode is a different way to play the beautiful game."
+                footer.text = "P90  •  EVERY MATCH HAS A STORY"
 
         _refresh_stats()
         _rebuild_cards(locale)
@@ -423,7 +461,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
         top.add_child(spacer)
 
-        top.add_child(_label("PLAYABLE" if playable else "COMING SOON", 10,
+        top.add_child(_label(_status_text(playable, locale), 10,
                         COLOR_GOLD if playable else COLOR_MUTED))
 
         var title_label := _label(title, 20, COLOR_TEXT)
@@ -432,9 +470,21 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         var sub_label := _label(sub, 12, COLOR_MUTED)
         sub_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
         stack.add_child(sub_label)
-        stack.add_child(_label("TAP TO ENTER" if playable else "IN DEVELOPMENT", 10,
+        stack.add_child(_label(_enter_text(playable, locale), 10,
                         COLOR_GOLD if playable else COLOR_MUTED))
         return button
+
+
+func _status_text(playable: bool, locale: String) -> String:
+        if locale == "ar":
+                return "متاح" if playable else "قريباً"
+        return "PLAYABLE" if playable else "COMING SOON"
+
+
+func _enter_text(playable: bool, locale: String) -> String:
+        if locale == "ar":
+                return "اضغط للدخول" if playable else "قيد التطوير"
+        return "TAP TO ENTER" if playable else "IN DEVELOPMENT"
 
 
 func _ghost_card(locale: String) -> Control:
@@ -491,10 +541,10 @@ func _toast(message: String) -> void:
         if _toast_tween != null and _toast_tween.is_valid():
                 _toast_tween.kill()
         toast.text = message
-        toast.modulate.a = 1.0
-        _toast_tween = toast.create_tween()
+        toast_panel.modulate.a = 1.0
+        _toast_tween = toast_panel.create_tween()
         _toast_tween.tween_interval(1.8)
-        _toast_tween.tween_property(toast, "modulate:a", 0.0,
+        _toast_tween.tween_property(toast_panel, "modulate:a", 0.0,
                         Plus90Theme.MOTION["slow"])
         _toast_tween.tween_callback(func() -> void: toast.text = "")
 
