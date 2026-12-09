@@ -14,7 +14,7 @@ func _init() -> void:
 
         var icon := TextureRect.new()
         icon.texture = load(COIN_PATH)
-        icon.custom_minimum_size = Vector2(30, 30)
+        icon.custom_minimum_size = Vector2(24, 24)
         icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -22,7 +22,7 @@ func _init() -> void:
         add_child(icon)
 
         count_label = Label.new()
-        count_label.add_theme_font_size_override("font_size", 21)
+        count_label.add_theme_font_size_override("font_size", 16)
         count_label.add_theme_color_override("font_color", COLOR_COUNT)
         count_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE

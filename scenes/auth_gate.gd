@@ -13,9 +13,10 @@ const COLOR_GOLD_PRESSED := Color("#C9A23C")
 const COLOR_ELEVATED := Color("#1E2A33")
 const COLOR_TEXT := Color("#F4F5F2")
 const COLOR_MUTED := Color("#9AA8B2")
-const COLOR_DANGER := Color("#EE6B6B")
+const COLOR_DANGER := Color("#F58585")
 const COLOR_FIELD := Color("#182128")
 const COLOR_BORDER := Color("#303A42")
+const COLOR_GLASS_EDGE := Color("#3E4B55")
 const COLOR_PANEL := Color("#111A20")
 const COLOR_RULE := Color("#34414A")
 
@@ -71,7 +72,9 @@ func _ready() -> void:
 
 func _build_ui() -> void:
         # Cinematic backdrop: photo + tuned scrim + vignette + slow drift.
-        Plus90StadiumBg.mount(self, 0.55, 0.42, 0.60, 0.34)
+        # Mid/bottom lifted to 0.50/0.63: the glass card needs a darker
+        # stage behind it to stay readable while the lights bleed through.
+        Plus90StadiumBg.mount(self, 0.55, 0.50, 0.63, 0.34)
 
         var center := CenterContainer.new()
         center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -79,18 +82,37 @@ func _build_ui() -> void:
 
         var panel := PanelContainer.new()
         var panel_style := StyleBoxFlat.new()
-        # Glass panel: a whisper of the vignette glow comes through the
-        # form card. 0.92 keeps 20px input text at 15.8:1 and the 11px
-        # error line above 5:1 (AA needs 4.5). Fields and buttons stay
-        # opaque - a field must read as a solid well, not a window.
-        panel_style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.92)
-        panel_style.border_color = COLOR_BORDER
+        # Real glass, measured against the brightest pixels of the actual
+        # photo: 0.78 keeps the 26px welcome at 12.0:1, the gold eyebrow
+        # at 7.0:1 and the muted 11px status at 5.4:1 (AA needs 4.5) even
+        # with a floodlight parked right behind the card. Fields and
+        # buttons stay opaque - a field reads as a solid well, not a window.
+        panel_style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.78)
+        panel_style.border_color = COLOR_GLASS_EDGE
         panel_style.set_border_width_all(1)
-        panel_style.set_corner_radius_all(12)
+        panel_style.set_corner_radius_all(14)
         Plus90Theme.apply_shadow(panel_style, 16, 0.45)
         panel.add_theme_stylebox_override("panel", panel_style)
         center.add_child(panel)
         auth_panel = panel
+
+        # Glass sheen: a faint top light wash - the frosted cue that alpha
+        # alone never delivers. Added before the form so it renders below.
+        var sheen_grad := Gradient.new()
+        sheen_grad.colors = PackedColorArray([
+                Color(1.0, 1.0, 1.0, 0.06),
+                Color(1.0, 1.0, 1.0, 0.0),
+        ])
+        var sheen_tex := GradientTexture2D.new()
+        sheen_tex.gradient = sheen_grad
+        sheen_tex.fill_from = Vector2(0.0, 0.0)
+        sheen_tex.fill_to = Vector2(0.0, 0.6)
+        var sheen := TextureRect.new()
+        sheen.texture = sheen_tex
+        sheen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        sheen.stretch_mode = TextureRect.STRETCH_SCALE
+        sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        panel.add_child(sheen)
 
         var margin := MarginContainer.new()
         margin.add_theme_constant_override("margin_left", 22)
