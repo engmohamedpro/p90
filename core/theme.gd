@@ -26,10 +26,28 @@ const C := {
 ## Hover feels instant (fast), entrances ease out (slow),
 ## card grids arrive on a stagger.
 const MOTION := {
-        "fast": 0.12,
-        "base": 0.20,
-        "slow": 0.35,
-        "stagger": 0.05,
+        "fast": 0.14,
+        "base": 0.22,
+        "slow": 0.42,
+        "stagger": 0.045,
+}
+
+## Shared type scale (Godot design units, tuned for portrait mobile).
+const TYPE := {
+        "caption": 11,
+        "secondary": 12,
+        "body": 14,
+        "body_emphasis": 16,
+        "title": 22,
+        "display": 28,
+}
+
+## Glass surfaces: dark enough for readable text over stadium photography.
+const GLASS := {
+        "card_alpha": 0.84,
+        "panel_alpha": 0.88,
+        "edge_alpha": 0.72,
+        "radius": 14,
 }
 
 const FONT_DISPLAY_PATH := "res://assets/fonts/Rajdhani-Bold.ttf"
@@ -94,11 +112,10 @@ static func _box(bg: Color, border: Color) -> StyleBoxFlat:
         s.bg_color = bg
         s.border_color = border
         s.set_border_width_all(1)
-        s.set_corner_radius_all(8)
-        s.skew = Vector2(3, 0)
+        s.set_corner_radius_all(12)
         apply_shadow(s, 8)
-        s.content_margin_left = 16
-        s.content_margin_right = 16
-        s.content_margin_top = 10
-        s.content_margin_bottom = 10
+        s.content_margin_left = 14
+        s.content_margin_right = 14
+        s.content_margin_top = 9
+        s.content_margin_bottom = 9
         return s
