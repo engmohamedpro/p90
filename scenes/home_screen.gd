@@ -38,6 +38,8 @@ var coin_badge: Plus90CoinBadge
 func _ready() -> void:
         theme = Plus90Theme.build()
         loc = LocalizationScript.new()
+        if get_tree().has_meta("p90_locale"):
+                loc.set("locale", str(get_tree().get_meta("p90_locale")))
         loc.connect("locale_changed", Callable(self, "_refresh"))
         _build_ui()
         SupabaseAuth.logged_out.connect(_on_logged_out)
@@ -295,6 +297,7 @@ func _show_logout_confirmation() -> void:
 
 
 func _refresh(locale: String) -> void:
+        get_tree().set_meta("p90_locale", locale)
         language_button.text = str(locale).to_upper() + "  ▾"
         logout_button.text = "تسجيل خروج" if locale == "ar" else "LOG OUT"
         logout_confirm.configure(
