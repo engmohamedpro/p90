@@ -181,12 +181,6 @@ func _build_hud() -> Control:
         hud_username.add_theme_color_override("font_color", COLOR_TEXT)
         who.add_child(hud_username)
 
-        hud_level = Label.new()
-        hud_level.add_theme_font_size_override("font_size", 10)
-        hud_level.add_theme_color_override("font_color", COLOR_GOLD)
-        hud_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        who.add_child(hud_level)
-
         # The identity block expands; currency stays anchored at the edge.
         coin_badge = Plus90CoinBadge.new()
         coin_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -201,8 +195,18 @@ func _build_hud() -> Control:
         xp_row.add_theme_constant_override("separation", 8)
         box.add_child(xp_row)
 
-        # Keep the progress line quiet: the level is already grouped with
-        # the player's name above, leaving the full row for XP progress.
+        # One progression line, in a stable order in both locales:
+        # level -> flexible progress bar -> current / required XP.
+        hud_level = Label.new()
+        hud_level.add_theme_font_size_override("font_size", 10)
+        hud_level.add_theme_color_override("font_color", COLOR_GOLD)
+        hud_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        hud_level.custom_minimum_size = Vector2(62, 16)
+        hud_level.size_flags_horizontal = Control.SIZE_SHRINK_END
+        hud_level.autowrap_mode = TextServer.AUTOWRAP_OFF
+        hud_level.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        xp_row.add_child(hud_level)
+
         xp_bar = Plus90XpBar.new()
         # The bar is the flexible middle column: consume every pixel left
         # after the fixed level and XP-value labels have claimed their space.
