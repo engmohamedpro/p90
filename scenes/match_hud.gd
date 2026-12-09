@@ -4,6 +4,11 @@ extends Control
 
 const ThemeScript = preload("res://core/theme.gd")
 
+signal pause_requested
+signal resume_requested
+signal tactics_requested
+signal events_requested
+
 const GOLD := Color("#E2B84B")
 const GOLD_LIGHT := Color("#F5D678")
 const TEXT := Color("#F4F6F7")
@@ -51,7 +56,7 @@ func _build_hud() -> void:
         mouse_filter = Control.MOUSE_FILTER_PASS
 
         var safe := DisplayServer.get_display_safe_area()
-        var scale := maxf(0.75, get_viewport().content_scale_factor)
+        var scale := maxf(0.75, get_window().content_scale_factor)
         var top_inset := maxf(10.0, float(safe.position.y) / scale)
         var side_inset := 14.0
 
@@ -339,14 +344,17 @@ func set_locale(language: String) -> void:
 
 
 func _open_pause() -> void:
+        pause_requested.emit()
         _show_overlay("pause")
 
 
 func _open_tactics() -> void:
+        tactics_requested.emit()
         _show_overlay("tactics")
 
 
 func _open_events() -> void:
+        events_requested.emit()
         _show_overlay("events")
 
 
@@ -382,6 +390,8 @@ func _show_overlay(mode: String) -> void:
 
 
 func _on_overlay_primary() -> void:
+        if _overlay_mode == "pause":
+                resume_requested.emit()
         _close_overlay()
 
 
