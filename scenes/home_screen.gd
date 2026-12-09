@@ -386,21 +386,44 @@ func _mode_card(mode: Dictionary, locale: String) -> Control:
         var title_text := str(titles.get(locale, titles.get("en", "GAME MODE")))
         var subtitle_text := str(subtitles.get(locale, subtitles.get("en", "")))
 
-        var panel := PanelContainer.new()
+        var is_quick_match := str(mode.get("id", "")) == "friendly"
+        var panel: Control
+        if is_quick_match:
+                var action := Button.new()
+                action.pressed.connect(_open_quick_match)
+                var normal := StyleBoxFlat.new()
+                normal.bg_color = Color("#101820")
+                normal.border_color = Color("#6D5928")
+                normal.set_border_width_all(1)
+                normal.set_corner_radius_all(14)
+                normal.content_margin_left = 12
+                normal.content_margin_right = 12
+                normal.content_margin_top = 12
+                normal.content_margin_bottom = 12
+                var hover := normal.duplicate() as StyleBoxFlat
+                hover.bg_color = Color("#192630")
+                hover.border_color = COLOR_GOLD
+                action.add_theme_stylebox_override("normal", normal)
+                action.add_theme_stylebox_override("hover", hover)
+                action.add_theme_stylebox_override("pressed", normal)
+                action.add_theme_stylebox_override("focus", hover)
+                panel = action
+        else:
+                var card := PanelContainer.new()
+                var style := StyleBoxFlat.new()
+                style.bg_color = Color("#101820")
+                style.border_color = Color("#34414A")
+                style.set_border_width_all(1)
+                style.set_corner_radius_all(14)
+                style.content_margin_left = 12
+                style.content_margin_right = 12
+                style.content_margin_top = 12
+                style.content_margin_bottom = 12
+                card.add_theme_stylebox_override("panel", style)
+                panel = card
+
         panel.custom_minimum_size = Vector2(0, 142)
         panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-        var style := StyleBoxFlat.new()
-        style.bg_color = Color("#101820")
-        style.border_color = Color("#34414A")
-        style.set_border_width_all(1)
-        style.set_corner_radius_all(14)
-        style.content_margin_left = 12
-        style.content_margin_right = 12
-        style.content_margin_top = 12
-        style.content_margin_bottom = 12
-        panel.add_theme_stylebox_override("panel", style)
 
         var stack := VBoxContainer.new()
         stack.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -422,6 +445,10 @@ func _mode_card(mode: Dictionary, locale: String) -> Control:
         status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         stack.add_child(status)
         return panel
+
+
+func _open_quick_match() -> void:
+        get_tree().change_scene_to_file("res://scenes/quick_match.tscn")
 
 
 func _more_modes_card(locale: String) -> Control:
