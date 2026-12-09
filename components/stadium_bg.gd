@@ -12,8 +12,8 @@ const VOID := Color("#070B0F")  # keep in sync with Plus90Theme.C.void
 
 ## One restrained Ken Burns cycle: slow zoom in, then slow zoom out.
 ## Scale only — no pan, no rotation, and no pulsing glow competing with it.
-const DRIFT_SCALE := 1.03
-const DRIFT_HALF_CYCLE := 18.0
+const DRIFT_SCALE := 1.055
+const DRIFT_HALF_CYCLE := 24.0
 
 
 static func mount(parent: Control, top := 0.55, mid := 0.40,
@@ -59,7 +59,8 @@ func _ready() -> void:
         _add_ambient_glow()
 
         if _drift:
-                _start_drift()
+                # Wait one layout frame so the photo has its final viewport size.
+                _start_drift.call_deferred()
 
 
 func _on_photo_resized() -> void:
@@ -140,7 +141,11 @@ func _add_ambient_glow() -> void:
 
 
 func _start_drift() -> void:
+        if not is_instance_valid(_photo):
+                return
+        # A centered pivot prevents any apparent lateral movement while scaling.
         _photo.pivot_offset = _photo.size * 0.5
+        _photo.scale = Vector2.ONE
         var photo_tween := create_tween()
         photo_tween.set_loops()
         photo_tween.tween_property(_photo, "scale", Vector2(DRIFT_SCALE, DRIFT_SCALE),
