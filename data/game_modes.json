@@ -1,0 +1,32 @@
+{
+  "modes": [
+    {
+      "id": "manager",
+      "badge": "01",
+      "status": "coming_soon",
+      "title": { "en": "CLUB MANAGER", "ar": "إدارة النادي" },
+      "subtitle": { "en": "Lead your club through transfers, tactics and finances.", "ar": "أدر ناديك: أبرم الصفقات، وطوّر التكتيك، وتحكّم في الميزانية." }
+    },
+    {
+      "id": "player",
+      "badge": "02",
+      "status": "coming_soon",
+      "title": { "en": "PLAYER CAREER", "ar": "مسيرة لاعب" },
+      "subtitle": { "en": "Build one player's career on and off the pitch.", "ar": "عِش مشوار لاعبك من أول خطوة لحد القمة، جوه الملعب وبرّه." }
+    },
+    {
+      "id": "career",
+      "badge": "03",
+      "status": "coming_soon",
+      "title": { "en": "TEAM CAREER", "ar": "مسيرة الفريق" },
+      "subtitle": { "en": "Shape your team's future, season after season.", "ar": "قد فريقك موسم ورا موسم، واصنع تاريخه." }
+    },
+    {
+      "id": "friendly",
+      "badge": "04",
+      "status": "coming_soon",
+      "title": { "en": "QUICK MATCH", "ar": "مباراة سريعة" },
+      "subtitle": { "en": "Jump into a match against the AI. Just football.", "ar": "ادخل الملعب فورًا في مواجهة ضد الذكاء الاصطناعي." }
+    }
+  ]
+}
