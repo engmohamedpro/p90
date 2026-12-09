@@ -23,6 +23,11 @@ func _ready() -> void:
                 Plus90StadiumBg.mount(self, 0.58, 0.32, 0.52, 0.30)
 
                 var scroll := ScrollContainer.new()
+                # Hide scrollbar visuals without disabling the scroll viewport.
+                # ScrollContainer keeps native touch-drag scrolling over its content.
+                scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+                scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+                scroll.scroll_deadzone = 8
                 scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
                 scroll.offset_left = 20
                 scroll.offset_right = -20

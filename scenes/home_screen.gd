@@ -68,6 +68,11 @@ func _build_ui() -> void:
         root.add_child(_build_hud())
 
         var scroll := ScrollContainer.new()
+        # Hide scrollbar visuals without disabling the scroll viewport.
+        # ScrollContainer keeps native touch-drag scrolling over its content.
+        scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+        scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+        scroll.scroll_deadzone = 8
         scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
         root.add_child(scroll)
 
