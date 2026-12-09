@@ -423,34 +423,31 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         var sub := str(subs.get(locale, subs.get("en", "")))
 
         var button := Button.new()
-        # Premium glass tile: 150dp of air, 16dp radius, rim-light border,
-        # content anchored to the floor of the card. Every text is
-        # single-line ellipsis - a 126dp-wide label must never wrap into
-        # a vertical one-word-per-line sliver or spill past the card.
         button.custom_minimum_size = Vector2(0, 132)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        # Let the parent ScrollContainer observe touch drags that begin on a mode card.
-        # The Button still receives taps; STOP here would trap the gesture on the child.
+        # PASS lets ScrollContainer receive touch drags that begin on a tile.
         button.mouse_filter = Control.MOUSE_FILTER_PASS
-        # Shared glass material; playable mode gets a stronger gold rim.
-        var style := Plus90Theme.glass_style(0.80, 12, 12)
-        # One quiet surface: keep the rim thin and the shadow shallow so
-        # the tile reads as a single card, not a stack of nested panels.
-        style.border_color = COLOR_GOLD if playable else COLOR_GLASS_EDGE
+
+        # Available and locked modes share the same quiet rim. Locked modes
+        # use a deeper surface so the centered Coming Soon message reads first.
+        var style := Plus90Theme.glass_style(0.80 if playable else 0.96, 12, 12)
+        style.bg_color = Color("#172129") if playable else Color("#0B1116")
+        style.border_color = COLOR_GLASS_EDGE if playable else COLOR_BORDER
         style.set_border_width_all(1)
         style.shadow_size = 6
         style.shadow_color.a = 0.20
         button.add_theme_stylebox_override("normal", style)
         var hover: StyleBoxFlat = style.duplicate()
         if playable:
-                hover.bg_color = Color(COLOR_ELEVATED.r, COLOR_ELEVATED.g,
-                                COLOR_ELEVATED.b, 0.88)
-                hover.border_color = COLOR_GOLD_LIGHT
+                hover.bg_color = Color("#222D35")
+        else:
+                hover.bg_color = Color("#111A20")
         button.add_theme_stylebox_override("hover", hover)
         button.add_theme_stylebox_override("pressed", style)
         button.pressed.connect(_on_mode_pressed.bind(m))
-        button.mouse_entered.connect(func() -> void: _animate_card(button, 1.02))
-        button.mouse_exited.connect(func() -> void: _animate_card(button, 1.0))
+        if playable:
+                button.mouse_entered.connect(func() -> void: _animate_card(button, 1.02))
+                button.mouse_exited.connect(func() -> void: _animate_card(button, 1.0))
 
         var watermark := Label.new()
         watermark.text = str(m.get("badge", "--"))
@@ -465,7 +462,7 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
         watermark.add_theme_font_size_override("font_size", 40)
         watermark.add_theme_font_override("font", Plus90Theme.font_display())
-        watermark.modulate = Color(1.0, 1.0, 1.0, 0.06)
+        watermark.modulate = Color(1.0, 1.0, 1.0, 0.045 if not playable else 0.06)
         watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
         button.add_child(watermark)
 
@@ -476,49 +473,58 @@ func _mode_card(m: Dictionary, locale: String) -> Button:
         stack.offset_top = 10
         stack.offset_bottom = -10
         stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        stack.add_theme_constant_override("separation", 5)
         button.add_child(stack)
 
-        var top := HBoxContainer.new()
-        top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        stack.add_child(top)
+        if playable:
+                var top := HBoxContainer.new()
+                top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+                stack.add_child(top)
 
-        # The identifier is typography, not another miniature card.
-        # This removes the nested framed tile while preserving quick scanning.
-        var badge_label := _label(str(m.get("badge", "--")), 13, COLOR_GOLD, false)
-        badge_label.custom_minimum_size = Vector2(30, 30)
-        badge_label.add_theme_font_override("font", Plus90Theme.font_display())
-        badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        top.add_child(badge_label)
+                var badge_label := _label(str(m.get("badge", "--")), 13, COLOR_GOLD, false)
+                badge_label.custom_minimum_size = Vector2(30, 30)
+                badge_label.add_theme_font_override("font", Plus90Theme.font_display())
+                badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+                badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+                badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+                top.add_child(badge_label)
 
-        var spacer := Control.new()
-        spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        top.add_child(spacer)
+                var spacer := Control.new()
+                spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+                spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+                top.add_child(spacer)
+                top.add_child(_label(_status_text(true, locale), 11, COLOR_MUTED, false))
 
-        top.add_child(_label(_status_text(playable, locale), 11,
-                        COLOR_GOLD if playable else COLOR_MUTED, false))
+                var push := Control.new()
+                push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+                push.mouse_filter = Control.MOUSE_FILTER_IGNORE
+                stack.add_child(push)
 
-        # Editorial push: the title block sits on the floor of the card,
-        # so the glass has breathing room between the two content rows
-        # instead of a cramped top-to-bottom stack.
-        var push := Control.new()
-        push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-        push.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        stack.add_child(push)
+                var title_label := _label(title, 15, COLOR_TEXT, false)
+                title_label.add_theme_font_override("font", Plus90Theme.font_display())
+                title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
+                stack.add_child(title_label)
+                var sub_label := _label(sub, 12, COLOR_MUTED, false)
+                sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
+                stack.add_child(sub_label)
+        else:
+                # Locked modes are deliberately non-interactive in appearance:
+                # title, description and status are grouped in the visual center.
+                stack.alignment = BoxContainer.ALIGNMENT_CENTER
+                var title_label := _label(title, 15, COLOR_TEXT, false)
+                title_label.add_theme_font_override("font", Plus90Theme.font_display())
+                title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+                stack.add_child(title_label)
 
-        var title_label := _label(title, 15, COLOR_TEXT, false)
-        title_label.add_theme_font_override("font", Plus90Theme.font_display())
-        title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
-                        else HORIZONTAL_ALIGNMENT_LEFT
-        stack.add_child(title_label)
-        var sub_label := _label(sub, 12, COLOR_MUTED, false)
-        sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if rtl \
-                        else HORIZONTAL_ALIGNMENT_LEFT
-        stack.add_child(sub_label)
+                var sub_label := _label(sub, 10, COLOR_MUTED, false)
+                sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+                stack.add_child(sub_label)
+
+                var status := _label(_status_text(false, locale), 11, COLOR_GOLD_LIGHT, false)
+                status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+                status.add_theme_constant_override("margin_top", 3)
+                stack.add_child(status)
         return button
-
 
 func _status_text(playable: bool, locale: String) -> String:
         if locale == "ar":
@@ -527,14 +533,15 @@ func _status_text(playable: bool, locale: String) -> String:
 
 
 func _ghost_card(locale: String) -> Control:
-        ## Fills the empty grid cell when the mode count is odd.
+        ## The final tile is the same dark, centered treatment as locked modes.
         var panel := PanelContainer.new()
         panel.custom_minimum_size = Vector2(0, 132)
         panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
         var style := StyleBoxFlat.new()
-        style.bg_color = Color(COLOR_PANEL.r, COLOR_PANEL.g, COLOR_PANEL.b, 0.82)
-        style.border_color = COLOR_GLASS_EDGE
+        style.bg_color = Color("#0B1116")
+        style.border_color = COLOR_BORDER
         style.set_border_width_all(1)
         style.set_corner_radius_all(16)
         style.content_margin_left = 12
@@ -545,21 +552,19 @@ func _ghost_card(locale: String) -> Control:
 
         var box := VBoxContainer.new()
         box.alignment = BoxContainer.ALIGNMENT_CENTER
-        box.add_theme_constant_override("separation", 4)
+        box.add_theme_constant_override("separation", 6)
         box.mouse_filter = Control.MOUSE_FILTER_IGNORE
         panel.add_child(box)
-        var plus := _label("+", 24, COLOR_GOLD)
-        plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        box.add_child(plus)
-        var head := _label("MORE MODES" if locale == "en" else "أطوار إضافية", 11, COLOR_GOLD)
+
+        var head := _label("MORE MODES" if locale == "en" else "أطوار إضافية", 14, COLOR_TEXT, false)
         head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        head.add_theme_font_override("font", Plus90Theme.font_display())
         box.add_child(head)
-        var note := _label("COMING WITH FUTURE UPDATES" if locale == "en"
-                        else "هتتوفر في تحديث قادم", 9, COLOR_MUTED)
+
+        var note := _label("COMING SOON" if locale == "en" else "قريبًا", 11, COLOR_GOLD_LIGHT, false)
         note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         box.add_child(note)
         return panel
-
 
 func _animate_card(button: Button, target: float) -> void:
         ## Hover feedback: a whisper of lift, never a jump.
