@@ -13,8 +13,9 @@ const VOID := Color("#070B0F")  # keep in sync with Plus90Theme.C.void
 ## Ken Burns whisper: 12s zoom in, 12s zoom out, sine so the loop point
 ## is invisible. Scale only — no pan, no rotation; it must feel like a
 ## photograph breathing, not a screensaver.
-const DRIFT_SCALE := 1.05
-const DRIFT_HALF_CYCLE := 12.0
+const DRIFT_SCALE := 1.028
+const DRIFT_HALF_CYCLE := 18.0
+const GLOW_HALF_CYCLE := 11.0
 
 
 static func mount(parent: Control, top := 0.55, mid := 0.40,
@@ -38,6 +39,7 @@ var _bottom := 0.55
 var _vignette := 0.30
 var _drift := true
 var _photo: TextureRect
+var _ambient_glow: TextureRect
 
 
 func _ready() -> void:
@@ -56,6 +58,7 @@ func _ready() -> void:
 
         _add_scrim(_top, _mid, _bottom)
         _add_vignette(_vignette)
+        _add_ambient_glow()
 
         if _drift:
                 _start_drift()
@@ -113,11 +116,43 @@ func _add_gradient_layer(grad: Gradient, from: Vector2, to: Vector2,
         add_child(layer)
 
 
+func _add_ambient_glow() -> void:
+        ## Soft, low-contrast radial light. It changes opacity only: no jitter,
+        ## no moving UI, and no high-frequency motion competing with content.
+        var grad := Gradient.new()
+        grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+        grad.colors = PackedColorArray([
+                Color(0.78, 0.58, 0.22, 0.13),
+                Color(0.18, 0.34, 0.28, 0.055),
+                Color(0.0, 0.0, 0.0, 0.0),
+        ])
+        var tex := GradientTexture2D.new()
+        tex.gradient = grad
+        tex.fill = GradientTexture2D.FILL_RADIAL
+        tex.fill_from = Vector2(0.48, 0.48)
+        tex.fill_to = Vector2(1.0, 1.0)
+        _ambient_glow = TextureRect.new()
+        _ambient_glow.texture = tex
+        _ambient_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        _ambient_glow.stretch_mode = TextureRect.STRETCH_SCALE
+        _ambient_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        _ambient_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _ambient_glow.modulate.a = 0.55
+        add_child(_ambient_glow)
+
+
 func _start_drift() -> void:
         _photo.pivot_offset = _photo.size * 0.5
-        var tw := create_tween()
-        tw.set_loops()
-        tw.tween_property(_photo, "scale", Vector2(DRIFT_SCALE, DRIFT_SCALE),
+        var photo_tween := create_tween()
+        photo_tween.set_loops()
+        photo_tween.tween_property(_photo, "scale", Vector2(DRIFT_SCALE, DRIFT_SCALE),
                         DRIFT_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-        tw.tween_property(_photo, "scale", Vector2.ONE,
+        photo_tween.tween_property(_photo, "scale", Vector2.ONE,
                         DRIFT_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+        var glow_tween := create_tween()
+        glow_tween.set_loops()
+        glow_tween.tween_property(_ambient_glow, "modulate:a", 0.9,
+                        GLOW_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+        glow_tween.tween_property(_ambient_glow, "modulate:a", 0.48,
+                        GLOW_HALF_CYCLE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
