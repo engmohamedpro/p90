@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cb3imj0b3l0u5"
-path="res://.godot/imported/coin_gold.svg-811054b78b4e17065fb4a449100f4628.ctex"
+uid="uid://dlq7x2m8v4k9a"
+path="res://.godot/imported/coin_emblem.webp-0875117b755cc8a50ec961319c6b01cd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/branding/coin_gold.svg"
-dest_files=["res://.godot/imported/coin_gold.svg-811054b78b4e17065fb4a449100f4628.ctex"]
+source_file="res://assets/branding/coin_emblem.webp"
+dest_files=["res://.godot/imported/coin_emblem.webp-0875117b755cc8a50ec961319c6b01cd.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

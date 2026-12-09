@@ -36,7 +36,6 @@ var headline: Label
 var intro: Label
 var toast: Label
 var _toast_tween: Tween
-var avatar_label: Label
 var hud_username: Label
 var hud_level: Label
 var xp_bar: Plus90XpBar
@@ -191,25 +190,16 @@ func _build_hud() -> Control:
         row.add_theme_constant_override("separation", 14)
         box.add_child(row)
 
-        var avatar := PanelContainer.new()
+        # Crest slot: polished shield badge until real club crests arrive.
+        # The username sits right beside it, so initials were redundant.
+        var avatar := TextureRect.new()
+        avatar.texture = load("res://assets/branding/shield_badge.webp")
         avatar.custom_minimum_size = Vector2(52, 52)
-        var avatar_style := StyleBoxFlat.new()
-        avatar_style.bg_color = COLOR_ELEVATED
-        avatar_style.border_color = COLOR_GOLD
-        avatar_style.set_border_width_all(2)
-        avatar_style.corner_radius_top_left = 26
-        avatar_style.corner_radius_top_right = 26
-        avatar_style.corner_radius_bottom_left = 26
-        avatar_style.corner_radius_bottom_right = 26
-        avatar.add_theme_stylebox_override("panel", avatar_style)
+        avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
         row.add_child(avatar)
-
-        avatar_label = Label.new()
-        avatar_label.add_theme_font_size_override("font_size", 17)
-        avatar_label.add_theme_color_override("font_color", COLOR_GOLD)
-        avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        avatar.add_child(avatar_label)
 
         var who := VBoxContainer.new()
         who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -271,18 +261,10 @@ func _refresh_stats() -> void:
                 xp_value.text = "MAX"
         else:
                 xp_value.text = "%d / %d" % [int(p.get("into", 0)), int(p.get("need", 1))]
-        avatar_label.text = _initials(SupabaseAuth.get_username())
 
 
 func _on_stats_loaded(_xp: int, _coins: int) -> void:
         _refresh_stats()
-
-
-func _initials(name: String) -> String:
-        var clean := name.strip_edges()
-        if clean.is_empty():
-                return "P9"
-        return clean.substr(0, 2).to_upper()
 
 
 # ------------------------------------------------------------------ language

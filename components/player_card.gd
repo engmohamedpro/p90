@@ -54,6 +54,16 @@ func _ready() -> void:
         art.custom_minimum_size = Vector2(0, 232)
         art_panel.add_child(art)
 
+        # Brushed carbon texture behind the player art: the flat PANEL
+        # fill was the cheapest-looking surface on the card.
+        var texture_layer := TextureRect.new()
+        texture_layer.texture = load("res://assets/player_cards/card_texture.webp")
+        texture_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        texture_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        texture_layer.stretch_mode = TextureRect.STRETCH_SCALE
+        texture_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        art.add_child(texture_layer)
+
         var accent := ColorRect.new()
         accent.color = Color(0.85, 0.68, 0.39, 0.12)
         accent.position = Vector2(art.custom_minimum_size.x * 0.5, 0)
