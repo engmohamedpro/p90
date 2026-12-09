@@ -26,8 +26,17 @@ The teams file is therefore not parsed during the initial region/country/league 
 
 The current files contain 124 unique countries, 618 unique competitions (473 classified as leagues), and 6,272 unique teams. All competition country IDs resolve to a country, all team competition IDs resolve to a competition, and all 124 countries have at least one competition. Thirty-one league records currently have no teams linked; those leagues will show an empty state rather than a broken selection.
 
-Country flag fields are remote image URLs. The current offline picker deliberately shows a neutral flag marker instead of printing the URL or making an image request. Team logo URLs are retained in the data but are not downloaded by the picker.
+Country flag fields and team logo fields are HTTPS image URLs. Quick Match now displays them through the `ImageCache` autoload. Downloads are throttled to three concurrent requests, duplicate in-flight URLs are de-duplicated, and successfully decoded images are cached under `user://p90_image_cache` for later sessions. Failed or unavailable images keep a readable flag/football fallback. The image cache uses ordinary HTTPS requests only; it does not call Supabase. The first visit to a country/team list therefore needs an internet connection, while previously cached images can load offline.
 
 ## Future compression
 
 If the catalogue grows, store the same JSON payloads as actual `.json.gz` files and switch the loader to GZIP decompression. Do not merely rename a plain JSON file to `.gz`. GZIP reduces download/package size, but parsed JSON still occupies memory after loading.
+
+
+## Remote image behavior
+
+- Country flags are shown at approximately 38 × 26 logical pixels; team crests at 38 × 38.
+- Only images needed by the currently displayed picker list are requested.
+- At most three image requests run at once, and repeated URLs share one in-flight request.
+- PNG/JPEG/WebP response bytes are decoded by Godot and saved as local PNG cache entries keyed by the source URL hash.
+- If the host blocks hotlinking, the device is offline, or a URL is invalid, the picker keeps its fallback icon rather than blocking team selection.
