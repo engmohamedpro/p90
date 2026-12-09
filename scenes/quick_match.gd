@@ -32,6 +32,7 @@ var _away_button: Button
 var _home_summary: Label
 var _away_summary: Label
 var _status_label: Label
+var _start_button: Button
 var _image_nodes: Dictionary = {}
 
 
@@ -96,6 +97,21 @@ func _build_ui() -> void:
 		margin.add_theme_constant_override("margin_bottom", 18 + _safe_bottom())
 		scroll.add_child(margin)
 
+		_start_button = Button.new()
+		_start_button.text = "ابدأ المباراة" if locale == "ar" else "START MATCH"
+		_start_button.custom_minimum_size = Vector2(0, 54)
+		_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_start_button.add_theme_font_size_override("font_size", 16)
+		_start_button.visible = false
+		_start_button.pressed.connect(_start_match)
+		var footer := MarginContainer.new()
+		footer.add_theme_constant_override("margin_left", 16)
+		footer.add_theme_constant_override("margin_right", 16)
+		footer.add_theme_constant_override("margin_top", 8)
+		footer.add_theme_constant_override("margin_bottom", 12 + _safe_bottom())
+		root.add_child(footer)
+		footer.add_child(_start_button)
+
 		_content = VBoxContainer.new()
 		_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_content.add_theme_constant_override("separation", 12)
@@ -113,16 +129,33 @@ func _build_ui() -> void:
 		_away_button.pressed.connect(func(): _switch_side("away"))
 		sides.add_child(_away_button)
 
-		var summary_panel := PanelContainer.new()
-		summary_panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.90, 14, 12))
-		_content.add_child(summary_panel)
-		var summary := VBoxContainer.new()
-		summary.add_theme_constant_override("separation", 5)
-		summary_panel.add_child(summary)
-		_home_summary = _label("", 12, TEXT)
-		summary.add_child(_home_summary)
-		_away_summary = _label("", 12, MUTED)
-		summary.add_child(_away_summary)
+		var matchup_panel := PanelContainer.new()
+		matchup_panel.custom_minimum_size.y = 104
+		matchup_panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.94, 16, 14))
+		_content.add_child(matchup_panel)
+		var matchup := HBoxContainer.new()
+		matchup.alignment = BoxContainer.ALIGNMENT_CENTER
+		matchup.add_theme_constant_override("separation", 8)
+		matchup_panel.add_child(matchup)
+		var home_box := VBoxContainer.new()
+		home_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		home_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		matchup.add_child(home_box)
+		_home_summary = _label("", 13, TEXT)
+		_home_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_home_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		home_box.add_child(_home_summary)
+		var versus := _label("VS", 18, GOLD_LIGHT)
+		versus.add_theme_font_override("font", ThemeScript.font_display())
+		matchup.add_child(versus)
+		var away_box := VBoxContainer.new()
+		away_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		away_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		matchup.add_child(away_box)
+		_away_summary = _label("", 13, MUTED)
+		_away_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_away_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		away_box.add_child(_away_summary)
 
 		var section := HBoxContainer.new()
 		_content.add_child(section)
@@ -149,10 +182,11 @@ func _refresh() -> void:
 		_away_button.text = ("✓  " if not picks.away.team.is_empty() else "") + ("الخصم" if locale == "ar" else "OPPONENT")
 		_style_side_button(_home_button, active_side == "home")
 		_style_side_button(_away_button, active_side == "away")
-		_home_summary.text = ("فريقك: " if locale == "ar" else "YOUR TEAM  ·  ") + _team_path("home")
-		_away_summary.text = ("الخصم: " if locale == "ar" else "OPPONENT  ·  ") + _team_path("away")
+		_home_summary.text = _team_path("home")
+		_away_summary.text = _team_path("away")
 		var both_ready: bool = not picks.home.team.is_empty() and not picks.away.team.is_empty()
-		_status_label.text = ("الفريقان جاهزان" if locale == "ar" else "TEAMS READY") if both_ready else (("اختيار " if locale == "ar" else "STEP ") + str(active_step + 1) + (" من 4" if locale == "ar" else " / 4"))
+		_start_button.visible = both_ready
+		_status_label.text = ("المواجهة جاهزة" if locale == "ar" else "MATCHUP READY") if both_ready else (("اختيار " if locale == "ar" else "STEP ") + str(active_step + 1) + (" من 4" if locale == "ar" else " / 4"))
 
 		for child in _step_row.get_children():
 				child.queue_free()
@@ -438,3 +472,9 @@ func _safe_bottom() -> float:
 		var win_h := DisplayServer.window_get_size().y
 		var bottom_px := win_h - DisplayServer.get_display_safe_area().end.y
 		return float(maxi(0, bottom_px)) / win.content_scale_factor
+
+
+func _start_match() -> void:
+	if picks.home.team.is_empty() or picks.away.team.is_empty():
+		return
+	teams_selected.emit(picks.home.team, picks.away.team)
