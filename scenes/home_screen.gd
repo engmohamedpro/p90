@@ -25,9 +25,6 @@ var language_button: Button
 var logout_button: Button
 var headline: Label
 var intro: Label
-var toast: Label
-var toast_panel: PanelContainer
-var _toast_tween: Tween
 var footer: Label
 var hud_username: Label
 var hud_level: Label
@@ -123,9 +120,7 @@ func _build_ui() -> void:
         content.add_child(intro)
 
         grid = GridContainer.new()
-        grid.columns = 2
-        grid.add_theme_constant_override("h_separation", 10)
-        grid.add_theme_constant_override("v_separation", 10)
+        grid.columns = 1
         grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         content.add_child(grid)
 
@@ -133,34 +128,6 @@ func _build_ui() -> void:
         footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         content.add_child(footer)
 
-        _build_toast()
-
-
-func _build_toast() -> void:
-        ## Feedback pill floating at the bottom of the SCREEN, not the end
-        ## of the scroll content: a locked-mode tap at the top of a 1000dp
-        ## list used to fire a toast nobody could see. Lives above the
-        ## gesture-nav safe area and fades like the old inline label did.
-        toast = _label("", 12, COLOR_GOLD)
-        toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        # Single-line pill: an autowrapped label reports its min width as
-        # the longest word, which collapses the pill into a tall sliver.
-        toast.autowrap_mode = TextServer.AUTOWRAP_OFF
-        toast_panel = PanelContainer.new()
-        var pill := Plus90Theme.glass_style(0.88, 20, 8)
-        pill.shadow_size = 10
-        pill.shadow_color.a = 0.45
-        toast_panel.add_theme_stylebox_override("panel", pill)
-        toast_panel.add_child(toast)
-        toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-        toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-        toast_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-        var lift := 12.0 + _safe_bottom()
-        toast_panel.offset_top = -lift - 44.0
-        toast_panel.offset_bottom = -lift
-        toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        toast_panel.modulate.a = 0.0
-        add_child(toast_panel)
 
 
 # ----------------------------------------------------------------- player HUD
@@ -331,18 +298,6 @@ func _rebuild_empty_state(locale: String) -> void:
         message.custom_minimum_size.y = 52
         message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         grid.add_child(message)
-
-
-func _toast(message: String) -> void:
-        if _toast_tween != null and _toast_tween.is_valid():
-                _toast_tween.kill()
-        toast.text = message
-        toast_panel.modulate.a = 1.0
-        _toast_tween = toast_panel.create_tween()
-        _toast_tween.tween_interval(1.8)
-        _toast_tween.tween_property(toast_panel, "modulate:a", 0.0,
-                        Plus90Theme.MOTION["slow"])
-        _toast_tween.tween_callback(func() -> void: toast.text = "")
 
 
 # -------------------------------------------------------------------- logout
