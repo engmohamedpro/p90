@@ -406,10 +406,6 @@ func _mode_card(mode: Dictionary, locale: String) -> Control:
         stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
         panel.add_child(stack)
 
-        var number := _label(str(mode.get("badge", "")), 10, COLOR_GOLD, false)
-        number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        stack.add_child(number)
-
         var title := _label(title_text, 15, COLOR_TEXT, false)
         title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         title.add_theme_font_override("font", Plus90Theme.font_display())
