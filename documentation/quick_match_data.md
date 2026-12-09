@@ -1,32 +1,45 @@
-# Quick Match catalogue format
+# Shared football catalogue
 
-Quick Match reads `res://data/football_teams.json` locally. Browsing the catalogue does not call Supabase.
+The shared offline Data Manager is registered as the `DataManager` autoload in `project.godot`.
 
-The root object contains a `regions` array. Each level nests the next level:
+## Countries and competitions
+
+Source file: `res://data/shared/countries.json.gz`
+
+The file is a GZIP-compressed UTF-8 JSON array. The Data Manager decompresses and parses it on first access, then caches the parsed source and the Quick Match view in memory. No Supabase request is made.
+
+Each country record uses:
+- `id`
+- `name`
+- `flag`
+- `continent`
+- `competitions` (array)
+
+Competition records use `id`, `name`, `type`, `group`, and `url`.
+
+Quick Match maps the source continents into its region step, then filters each country's competitions using the exact condition `type == "League"`. Cup, Playoffs, Super Cup, and other competition types are intentionally excluded from this flow.
+
+## Quick Match selection shape
+
+The Data Manager adapts the source catalogue to the picker shape:
 
 ```json
 {
-  "schema_version": 1,
   "regions": [
     {
-      "id": "europe",
+      "id": "europa",
       "name": { "en": "Europe", "ar": "أوروبا" },
       "countries": [
         {
-          "id": "england",
-          "name": { "en": "England", "ar": "إنجلترا" },
-          "flag": "🏴",
+          "id": "country-id",
+          "name": "Country name",
+          "flag": "🏳️",
           "leagues": [
             {
-              "id": "premier-league",
-              "name": { "en": "Premier League", "ar": "الدوري الإنجليزي" },
-              "teams": [
-                {
-                  "id": "club-id",
-                  "name": { "en": "Club Name", "ar": "اسم النادي" },
-                  "crest": "res://assets/clubs/club-id.webp"
-                }
-              ]
+              "id": "league-id",
+              "name": "League name",
+              "type": "League",
+              "teams": []
             }
           ]
         }
@@ -36,12 +49,8 @@ The root object contains a `regions` array. Each level nests the next level:
 }
 ```
 
-## Fields
+The teams array remains empty until the club dataset is added. The picker supports two independent selections (your team and opponent), resets downstream selections when an upstream choice changes, and lets the player revisit completed steps.
 
-- `id`: stable unique identifier within its parent.
-- `name`: localized object with `en` and `ar`; a plain string is also accepted.
-- `flag`: optional country flag/marker shown on country cards.
-- `crest`: optional project-relative texture path shown on team cards. Keep crests optimized WebP/PNG assets inside the project.
-- `countries`, `leagues`, `teams`: child arrays for the next selection step.
+## Adding future datasets
 
-The picker supports two independent selections (your team and opponent), resets downstream selections when an upstream choice changes, and lets the player revisit completed steps. The current committed catalogue is intentionally empty until the real dataset is supplied.
+Use `DataManager.load_gzip_json(path)` for additional compressed JSON datasets. It caches parsed results by resource path. Keep shared, mode-independent data under `data/shared/`; keep mode-specific datasets under `data/modes/` and load them only when that mode is entered.
