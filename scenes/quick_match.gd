@@ -47,12 +47,12 @@ var _image_nodes: Dictionary = {}
 func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	theme = ThemeScript.build()
-		locale = str(get_tree().get_meta("p90_locale", "ar" if TranslationServer.get_locale().begins_with("ar") else "en"))
-		layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
-		ImageCache.texture_ready.connect(_on_image_texture_ready)
-		_load_catalogue()
-		_build_ui()
-		_refresh()
+	locale = str(get_tree().get_meta("p90_locale", "ar" if TranslationServer.get_locale().begins_with("ar") else "en"))
+	layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
+	ImageCache.texture_ready.connect(_on_image_texture_ready)
+	_load_catalogue()
+	_build_ui()
+	_refresh()
 
 
 func _load_catalogue() -> void:
