@@ -168,7 +168,7 @@ func _refresh() -> void:
                 step_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
                 step_button.custom_minimum_size.y = 38
                 step_button.add_theme_font_size_override("font_size", 9)
-                var chosen := not picks[active_side][STEP_KEYS[i]].is_empty()
+                var chosen: bool = not picks[active_side][STEP_KEYS[i]].is_empty()
                 step_button.text = ("✓ " if chosen else "") + (["المنطقة", "الدولة", "الدوري", "الفريق"][i] if locale == "ar" else STEPS[i])
                 step_button.disabled = i > _furthest_step()
                 step_button.pressed.connect(_set_step.bind(i))
