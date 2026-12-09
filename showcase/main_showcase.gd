@@ -31,8 +31,8 @@ func _ready() -> void:
                 scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
                 scroll.offset_left = 20
                 scroll.offset_right = -20
-                scroll.offset_top = 24
-                scroll.offset_bottom = -20
+                scroll.offset_top = 12 + _safe_top()
+                scroll.offset_bottom = -(12 + _safe_bottom())
                 add_child(scroll)
 
                 var content := VBoxContainer.new()
@@ -61,12 +61,12 @@ func _ready() -> void:
                 brand_stack.add_child(_label("FOOTBALL TACTICS & PACKS", 10, COLOR_MUTED))
 
                 back_button = Button.new()
-                back_button.custom_minimum_size = Vector2(72, 44)
+                back_button.custom_minimum_size = Vector2(72, 48)
                 back_button.pressed.connect(_go_home)
                 header.add_child(back_button)
 
                 language_button = Button.new()
-                language_button.custom_minimum_size = Vector2(56, 44)
+                language_button.custom_minimum_size = Vector2(56, 48)
                 language_button.pressed.connect(_toggle_language)
                 header.add_child(language_button)
 
@@ -130,6 +130,20 @@ func _ready() -> void:
 
                 _refresh(str(loc.get("locale")))
 
+func _safe_top() -> float:
+                var window := get_window()
+                if window == null or window.content_scale_factor <= 0.0:
+                        return 0.0
+                return float(maxi(0, DisplayServer.get_display_safe_area().position.y)) / window.content_scale_factor
+
+func _safe_bottom() -> float:
+                var window := get_window()
+                if window == null or window.content_scale_factor <= 0.0:
+                        return 0.0
+                var safe := DisplayServer.get_display_safe_area()
+                var bottom_px := DisplayServer.window_get_size().y - safe.end.y
+                return float(maxi(0, bottom_px)) / window.content_scale_factor
+
 func _tr(key: String) -> String:
                 return str(loc.call("translate_key", key))
 
@@ -151,7 +165,7 @@ func _add_action(parent: HBoxContainer, caption: String, primary: bool) -> void:
                 var button := Button.new()
                 button.text = caption
                 button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-                button.custom_minimum_size.y = 48
+                button.custom_minimum_size.y = 50
                 var style := StyleBoxFlat.new()
                 style.bg_color = COLOR_GOLD if primary else COLOR_PANEL
                 style.border_color = COLOR_GOLD if primary else Color("#34414A")

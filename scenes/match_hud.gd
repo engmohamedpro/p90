@@ -245,7 +245,10 @@ func _build_overlay() -> void:
         _overlay_layer.add_child(center)
 
         _overlay_card = PanelContainer.new()
-        _overlay_card.custom_minimum_size = Vector2(280, 0)
+        # Fit the overlay to narrow phones instead of forcing a 280dp card
+        # into a viewport that may only have ~232dp after side gutters.
+        _overlay_card.custom_minimum_size = Vector2(
+                minf(320.0, maxf(200.0, get_viewport_rect().size.x - 48.0)), 0.0)
         _overlay_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         _overlay_card.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.99, 18, 20))
         center.add_child(_overlay_card)
@@ -287,7 +290,7 @@ func _label(value: String, size: int, color: Color) -> Label:
 func _action_button(value: String, primary: bool) -> Button:
         var result := Button.new()
         result.text = value
-        result.custom_minimum_size.y = 44
+        result.custom_minimum_size.y = 48
         result.add_theme_font_size_override("font_size", 11)
         var normal := StyleBoxFlat.new()
         normal.bg_color = GOLD if primary else Color("#26343D")

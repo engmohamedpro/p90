@@ -37,6 +37,7 @@ var form_box: VBoxContainer
 var welcome_box: VBoxContainer
 var auth_panel: PanelContainer
 var auth_center: CenterContainer
+var auth_scroll: ScrollContainer
 var email_edit: LineEdit
 var username_edit: LineEdit
 var password_edit: LineEdit
@@ -51,6 +52,7 @@ func _ready() -> void:
         theme = ThemeScript.build()
         _build_ui()
         resized.connect(_apply_responsive_layout)
+        get_viewport().size_changed.connect(_apply_responsive_layout)
         _apply_responsive_layout()
         SupabaseAuth.registered.connect(_on_registered)
         SupabaseAuth.logged_in.connect(_on_logged_in)
@@ -79,9 +81,20 @@ func _build_ui() -> void:
         # stage behind it to stay readable while the lights bleed through.
         Plus90StadiumBg.mount(self, 0.55, 0.50, 0.63, 0.34)
 
+        # A scrollable auth stage prevents the keyboard from trapping the
+        # password field or hiding the primary action on short phones.
+        auth_scroll = ScrollContainer.new()
+        auth_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        auth_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+        auth_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+        auth_scroll.scroll_deadzone = 8
+        auth_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        auth_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        add_child(auth_scroll)
+
         auth_center = CenterContainer.new()
-        auth_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        add_child(auth_center)
+        auth_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        auth_scroll.add_child(auth_center)
 
         var panel := PanelContainer.new()
         # Use the same shared glass material as Home mode cards and HUD
@@ -141,11 +154,14 @@ func _build_ui() -> void:
         stack.add_child(form_box)
         form_box.add_child(_label("SIGN IN TO SYNC YOUR COLLECTION", 10, COLOR_GOLD))
         email_edit = _field("EMAIL")
+        email_edit.focus_entered.connect(_ensure_field_visible.bind(email_edit))
         form_box.add_child(email_edit)
         username_edit = _field("USERNAME")
+        username_edit.focus_entered.connect(_ensure_field_visible.bind(username_edit))
         username_edit.visible = false
         form_box.add_child(username_edit)
         password_edit = _field("PASSWORD")
+        password_edit.focus_entered.connect(_ensure_field_visible.bind(password_edit))
         password_edit.secret = true
         password_edit.text_submitted.connect(func(_text: String) -> void: _on_submit())
         form_box.add_child(password_edit)
@@ -196,13 +212,22 @@ func _apply_responsive_layout() -> void:
         var safe_top := float(maxi(0, safe.position.y)) / scale_factor
         var window_height := DisplayServer.window_get_size().y
         var safe_bottom := float(maxi(0, window_height - safe.end.y)) / scale_factor
-        auth_center.offset_left = 16.0
-        auth_center.offset_right = -16.0
-        auth_center.offset_top = 16.0 + safe_top
-        auth_center.offset_bottom = -(16.0 + safe_bottom)
+        auth_scroll.offset_left = 12.0
+        auth_scroll.offset_right = -12.0
+        auth_scroll.offset_top = 12.0 + safe_top
+        auth_scroll.offset_bottom = -(12.0 + safe_bottom)
+        # Keep the card centered when there's room; if the keyboard reduces
+        # the viewport, its natural height becomes scrollable instead.
+        auth_center.custom_minimum_size = Vector2(0.0, maxf(0.0, auth_scroll.size.y))
 
 
 # ------------------------------------------------------------------ UI state
+
+func _ensure_field_visible(field: Control) -> void:
+        # Defer until the virtual keyboard and focus layout have settled.
+        if is_instance_valid(auth_scroll) and is_instance_valid(field):
+                auth_scroll.call_deferred("ensure_control_visible", field)
+
 
 func _toggle_mode() -> void:
         register_mode = not register_mode
@@ -295,7 +320,7 @@ func _label(value: String, size: int, color: Color) -> Label:
 func _field(placeholder: String) -> LineEdit:
         var edit := LineEdit.new()
         edit.placeholder_text = placeholder
-        edit.custom_minimum_size = Vector2(0, 48)
+        edit.custom_minimum_size = Vector2(0, 50)
         edit.add_theme_font_size_override("font_size", 16)
         edit.add_theme_color_override("font_color", COLOR_TEXT)
         edit.add_theme_color_override("font_placeholder_color", COLOR_MUTED)
@@ -319,7 +344,7 @@ func _field(placeholder: String) -> LineEdit:
 func _action(caption: String, primary: bool) -> Button:
         var button := Button.new()
         button.text = caption
-        button.custom_minimum_size = Vector2(0, 48)
+        button.custom_minimum_size = Vector2(0, 50)
         var style := StyleBoxFlat.new()
         style.bg_color = COLOR_GOLD if primary else COLOR_FIELD
         style.border_color = COLOR_GOLD if primary else COLOR_BORDER

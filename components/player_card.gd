@@ -14,7 +14,10 @@ const MUTED := Color("#9AA8B2")
 const WHITE := Color("#F4F5F2")
 
 func _ready() -> void:
-        custom_minimum_size = Vector2(260, 400)
+        # Keep the collectible card inside the usable width on compact
+        # portrait devices; preserve the original 260dp presentation elsewhere.
+        var available_width := maxf(208.0, get_viewport_rect().size.x - 56.0)
+        custom_minimum_size = Vector2(minf(260.0, available_width), 400.0)
         size_flags_horizontal = Control.SIZE_SHRINK_CENTER
         var frame := StyleBoxFlat.new()
         frame.bg_color = INK
