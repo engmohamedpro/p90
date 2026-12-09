@@ -224,7 +224,8 @@ func _item_button(item: Dictionary) -> Button:
 				var marker_text := "⚽" if active_step == 3 else "◆"
 				if active_step == 1:
 					var flag_value: String = str(item.get("flag", ""))
-					marker_text = "🏳️" if flag_value.begins_with("http") else flag_value\n\t\t\t\tvar marker := _label(marker_text, 20, GOLD_LIGHT)
+					marker_text = "🏳️" if flag_value.begins_with("http") else flag_value
+				var marker := _label(marker_text, 20, GOLD_LIGHT)
 				marker.custom_minimum_size.x = 30
 				marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
