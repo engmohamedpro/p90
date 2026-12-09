@@ -115,15 +115,15 @@ func _build_ui() -> void:
         panel.add_child(sheen)
 
         var margin := MarginContainer.new()
-        margin.add_theme_constant_override("margin_left", 22)
-        margin.add_theme_constant_override("margin_right", 22)
-        margin.add_theme_constant_override("margin_top", 22)
-        margin.add_theme_constant_override("margin_bottom", 22)
+        margin.add_theme_constant_override("margin_left", 18)
+        margin.add_theme_constant_override("margin_right", 18)
+        margin.add_theme_constant_override("margin_top", 18)
+        margin.add_theme_constant_override("margin_bottom", 18)
         panel.add_child(margin)
 
         var stack := VBoxContainer.new()
         stack.add_theme_constant_override("separation", 12)
-        stack.custom_minimum_size = Vector2(288, 0)
+        stack.custom_minimum_size = Vector2(0, 0)
         margin.add_child(stack)
 
         var logo := TextureRect.new()
@@ -140,7 +140,7 @@ func _build_ui() -> void:
         stack.add_child(rule)
 
         form_box = VBoxContainer.new()
-        form_box.add_theme_constant_override("separation", 12)
+        form_box.add_theme_constant_override("separation", 10)
         stack.add_child(form_box)
         form_box.add_child(_label("SIGN IN TO SYNC YOUR COLLECTION", 10, COLOR_GOLD))
         email_edit = _field("EMAIL")
@@ -220,7 +220,7 @@ func _on_auth_failed(code: String) -> void:
         submit_button.disabled = false
         status_label.add_theme_color_override("font_color", COLOR_DANGER)
         status_label.text = ERROR_TEXT.get(code, ERROR_TEXT["server_error"])
-        _shake()
+        _error_feedback()
 
 
 func _on_registered(_user: Dictionary) -> void:
@@ -250,17 +250,17 @@ func _go_next() -> void:
         get_tree().change_scene_to_file.call_deferred(NEXT_SCENE)
 
 
-func _shake() -> void:
-        ## Error affordance: the panel flinches, the player instantly
-        ## knows something got rejected — before reading a word.
-        if auth_panel == null:
+func _error_feedback() -> void:
+        ## Keep the form still; color + focus communicate the error without
+        ## a positional shake that can feel noisy or trigger motion sensitivity.
+        if status_label == null:
                 return
-        var base_x := auth_panel.position.x
+        status_label.modulate.a = 0.65
         var tw := create_tween()
-        for _i in 3:
-                tw.tween_property(auth_panel, "position:x", base_x + 7.0, 0.04)
-                tw.tween_property(auth_panel, "position:x", base_x - 7.0, 0.04)
-        tw.tween_property(auth_panel, "position:x", base_x, 0.04)
+        tw.tween_property(status_label, "modulate:a", 1.0, 0.24) \
+                .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+        if password_edit != null and not password_edit.text.is_empty():
+                password_edit.grab_focus()
 
 
 # -------------------------------------------------------------------- pieces
@@ -277,8 +277,8 @@ func _label(value: String, size: int, color: Color) -> Label:
 func _field(placeholder: String) -> LineEdit:
         var edit := LineEdit.new()
         edit.placeholder_text = placeholder
-        edit.custom_minimum_size = Vector2(0, 52)
-        edit.add_theme_font_size_override("font_size", 20)
+        edit.custom_minimum_size = Vector2(0, 48)
+        edit.add_theme_font_size_override("font_size", 16)
         edit.add_theme_color_override("font_color", COLOR_TEXT)
         edit.add_theme_color_override("font_placeholder_color", COLOR_MUTED)
         var style := StyleBoxFlat.new()
@@ -301,7 +301,7 @@ func _field(placeholder: String) -> LineEdit:
 func _action(caption: String, primary: bool) -> Button:
         var button := Button.new()
         button.text = caption
-        button.custom_minimum_size = Vector2(0, 52)
+        button.custom_minimum_size = Vector2(0, 48)
         var style := StyleBoxFlat.new()
         style.bg_color = COLOR_GOLD if primary else COLOR_FIELD
         style.border_color = COLOR_GOLD if primary else COLOR_BORDER
