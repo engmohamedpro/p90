@@ -2,16 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dst1um9n7cwq3"
-path="res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.ctex"
+uid="uid://dst1unan7cwq3"
+path.s3tc="res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.s3tc.ctex"
+path.etc2="res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.etc2.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/backgrounds/stadium_night.webp"
-dest_files=["res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.ctex"]
+dest_files=["res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.s3tc.ctex", "res://.godot/imported/stadium_night.webp-aaf677902cf08b0408f6689a3cb929b4.etc2.ctex"]
 
 [params]
 
