@@ -207,6 +207,11 @@ func _item_button(item: Dictionary) -> Button:
 		button.add_theme_stylebox_override("focus", hover)
 
 		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -10
+		row.offset_top = 4
+		row.offset_bottom = -4
 		row.add_theme_constant_override("separation", 9)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(row)
@@ -233,6 +238,8 @@ func _item_button(item: Dictionary) -> Button:
 
 		var name_label := _label(_localized(item.get("name", item.get("title", {}))), 12, TEXT)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(name_label)
 		button.pressed.connect(_select_item.bind(item))
@@ -297,6 +304,7 @@ func _show_empty_state() -> void:
 		var note := _label(empty_note, 11, MUTED)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(note)
 
 
@@ -356,7 +364,10 @@ func _label(value: String, size: int, color: Color) -> Label:
 		label.text = value
 		label.add_theme_font_size_override("font_size", size)
 		label.add_theme_color_override("font_color", color)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# Picker labels are single-line by default. Long explanatory copy opts
+		# into wrapping explicitly so short names never collapse vertically.
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		return label
 
 
