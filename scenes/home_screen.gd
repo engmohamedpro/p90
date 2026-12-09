@@ -181,15 +181,17 @@ func _build_hud() -> Control:
         ## segmented XP progress on the second. FIFA/eFootball HUD pattern.
         var wrap := MarginContainer.new()
         wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        wrap.add_theme_constant_override("margin_left", 20)
-        wrap.add_theme_constant_override("margin_right", 20)
-        wrap.add_theme_constant_override("margin_top", 12 + _safe_top())
+        wrap.add_theme_constant_override("margin_left", 16)
+        wrap.add_theme_constant_override("margin_right", 16)
+        wrap.add_theme_constant_override("margin_top", 8 + _safe_top())
 
         var panel := PanelContainer.new()
         # Shared frosted surface; the right inset stays tighter for the coin HUD.
         var style := Plus90Theme.glass_style(0.88, 14, 10)
-        style.content_margin_left = 14
-        style.content_margin_right = 10
+        style.content_margin_left = 10
+        style.content_margin_right = 8
+        style.content_margin_top = 7
+        style.content_margin_bottom = 7
         panel.add_theme_stylebox_override("panel", style)
         wrap.add_child(panel)
 
@@ -208,7 +210,7 @@ func _build_hud() -> Control:
         panel.add_child(sheen)
 
         var box := VBoxContainer.new()
-        box.add_theme_constant_override("separation", 8)
+        box.add_theme_constant_override("separation", 5)
         panel.add_child(box)
 
         var row := HBoxContainer.new()
@@ -219,7 +221,7 @@ func _build_hud() -> Control:
         # The username sits right beside it, so initials were redundant.
         var avatar := TextureRect.new()
         avatar.texture = load("res://assets/branding/shield_badge.webp")
-        avatar.custom_minimum_size = Vector2(40, 40)
+        avatar.custom_minimum_size = Vector2(36, 36)
         avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -231,7 +233,7 @@ func _build_hud() -> Control:
         # badge off the right edge of a 360dp portrait screen.
         who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        who.add_theme_constant_override("separation", 1)
+        who.add_theme_constant_override("separation", 0)
         row.add_child(who)
 
         hud_username = Label.new()
@@ -243,9 +245,9 @@ func _build_hud() -> Control:
         who.add_child(hud_username)
 
         hud_level = Label.new()
-        hud_level.add_theme_font_size_override("font_size", 11)
+        hud_level.add_theme_font_size_override("font_size", 10)
         hud_level.add_theme_color_override("font_color", COLOR_GOLD)
-        who.add_child(hud_level)
+        hud_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
         var spacer := Control.new()
         spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -259,14 +261,14 @@ func _build_hud() -> Control:
         # Numeric XP data stays LTR and horizontal in both interface languages.
         xp_row.layout_direction = Control.LAYOUT_DIRECTION_LTR
         xp_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        xp_row.custom_minimum_size.y = 18
-        xp_row.add_theme_constant_override("separation", 8)
+        xp_row.custom_minimum_size.y = 16
+        xp_row.add_theme_constant_override("separation", 6)
         box.add_child(xp_row)
 
-        var xp_caption := _label("XP", 10, COLOR_GOLD, false)
-        xp_caption.custom_minimum_size = Vector2(24, 18)
-        xp_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        xp_row.add_child(xp_caption)
+        # Progress is one compact scanline: level → bar → earned/required XP.
+        hud_level.custom_minimum_size = Vector2(58, 16)
+        hud_level.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+        xp_row.add_child(hud_level)
 
         xp_bar = Plus90XpBar.new()
         xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -275,10 +277,10 @@ func _build_hud() -> Control:
         xp_row.add_child(xp_bar)
 
         xp_value = Label.new()
-        xp_value.add_theme_font_size_override("font_size", 11)
+        xp_value.add_theme_font_size_override("font_size", 10)
         xp_value.add_theme_color_override("font_color", COLOR_MUTED)
         xp_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        xp_value.custom_minimum_size = Vector2(72, 18)
+        xp_value.custom_minimum_size = Vector2(78, 16)
         xp_value.size_flags_horizontal = Control.SIZE_SHRINK_END
         xp_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         xp_value.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -300,9 +302,9 @@ func _refresh_stats() -> void:
         xp_bar.set_progress(float(p.get("ratio", 0.0)), bool(p.get("maxed", false)))
         hud_level.text = "%s %d" % [str(loc.call("translate_key", "level")), int(p.get("level", 1))]
         if bool(p.get("maxed", false)):
-                xp_value.text = "MAX"
+                xp_value.text = "MAX XP"
         else:
-                xp_value.text = "%d / %d" % [int(p.get("into", 0)), int(p.get("need", 1))]
+                xp_value.text = "%d/%d XP" % [int(p.get("into", 0)), int(p.get("need", 1))]
 
 
 func _on_stats_loaded(_xp: int, _coins: int) -> void:
@@ -325,7 +327,6 @@ func _refresh(locale: String) -> void:
         var rtl := locale == "ar"
         var flip := HORIZONTAL_ALIGNMENT_RIGHT if rtl else HORIZONTAL_ALIGNMENT_LEFT
         hud_username.horizontal_alignment = flip
-        hud_level.horizontal_alignment = flip
         eyebrow.horizontal_alignment = flip
         headline.horizontal_alignment = flip
         intro.horizontal_alignment = flip
