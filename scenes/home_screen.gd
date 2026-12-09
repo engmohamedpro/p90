@@ -120,7 +120,9 @@ func _build_ui() -> void:
         content.add_child(intro)
 
         grid = GridContainer.new()
-        grid.columns = 1
+        grid.columns = 2
+        grid.add_theme_constant_override("h_separation", 10)
+        grid.add_theme_constant_override("v_separation", 10)
         grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         content.add_child(grid)
 
@@ -278,30 +280,113 @@ func _refresh(locale: String) -> void:
 
         if locale == "ar":
                 headline.text = "اختار أسلوب لعبك."
-                intro.text = "مفيش أطوار متاحة حاليًا. استنّى التحديثات الجاية."
+                intro.text = "أطوار لعب جديدة جاية قريب."
                 footer.text = "P90  •  كل ماتش وليه حكايته"
         else:
                 headline.text = "CHOOSE HOW YOU PLAY."
-                intro.text = "No game modes are available yet. Stay tuned for future updates."
+                intro.text = "New game modes are coming soon."
                 footer.text = "P90  •  EVERY MATCH HAS ITS STORY"
 
         _refresh_stats()
-        _rebuild_empty_state(locale)
+        _rebuild_cards(locale)
 
 
 # -------------------------------------------------------------------- cards
 
-func _rebuild_empty_state(locale: String) -> void:
+func _rebuild_cards(locale: String) -> void:
         for child in grid.get_children():
                 child.queue_free()
-        grid.columns = 1
-        var message := _label(
-                "مفيش أطوار متاحة دلوقتي" if locale == "ar" else "NO GAME MODES AVAILABLE",
-                13, COLOR_MUTED)
-        message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        message.custom_minimum_size.y = 52
-        message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        grid.add_child(message)
+        grid.columns = 1 if get_viewport_rect().size.x < 340.0 else 2
+
+        var file := FileAccess.open("res://data/game_modes.json", FileAccess.READ)
+        if file != null:
+                var parsed: Variant = JSON.parse_string(file.get_as_text())
+                if parsed is Dictionary:
+                        var modes: Array = parsed.get("modes", [])
+                        for mode in modes:
+                                if mode is Dictionary and str(mode.get("status", "")) == "coming_soon":
+                                        grid.add_child(_mode_card(mode, locale))
+        grid.add_child(_more_modes_card(locale))
+
+
+func _mode_card(mode: Dictionary, locale: String) -> Control:
+        var rtl := locale == "ar"
+        var titles: Dictionary = mode.get("title", {})
+        var subtitles: Dictionary = mode.get("subtitle", {})
+        var title_text := str(titles.get(locale, titles.get("en", "GAME MODE")))
+        var subtitle_text := str(subtitles.get(locale, subtitles.get("en", "")))
+
+        var panel := PanelContainer.new()
+        panel.custom_minimum_size = Vector2(0, 142)
+        panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color("#101820")
+        style.border_color = Color("#34414A")
+        style.set_border_width_all(1)
+        style.set_corner_radius_all(14)
+        style.content_margin_left = 12
+        style.content_margin_right = 12
+        style.content_margin_top = 12
+        style.content_margin_bottom = 12
+        panel.add_theme_stylebox_override("panel", style)
+
+        var stack := VBoxContainer.new()
+        stack.alignment = BoxContainer.ALIGNMENT_CENTER
+        stack.add_theme_constant_override("separation", 7)
+        stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        panel.add_child(stack)
+
+        var number := _label(str(mode.get("badge", "")), 10, COLOR_GOLD, false)
+        number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        stack.add_child(number)
+
+        var title := _label(title_text, 15, COLOR_TEXT, false)
+        title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        title.add_theme_font_override("font", Plus90Theme.font_display())
+        stack.add_child(title)
+
+        var subtitle := _label(subtitle_text, 10, COLOR_MUTED)
+        subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        stack.add_child(subtitle)
+
+        var status := _label("قريباً" if rtl else "COMING SOON", 10, COLOR_GOLD_LIGHT, false)
+        status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        stack.add_child(status)
+        return panel
+
+
+func _more_modes_card(locale: String) -> Control:
+        var panel := PanelContainer.new()
+        panel.custom_minimum_size = Vector2(0, 142)
+        panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color("#0B1116")
+        style.border_color = Color("#303A42")
+        style.set_border_width_all(1)
+        style.set_corner_radius_all(14)
+        style.set_border_width_all(1)
+        panel.add_theme_stylebox_override("panel", style)
+
+        var stack := VBoxContainer.new()
+        stack.alignment = BoxContainer.ALIGNMENT_CENTER
+        stack.add_theme_constant_override("separation", 7)
+        stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        panel.add_child(stack)
+
+        var title := _label("أطوار أكتر" if locale == "ar" else "MORE MODES", 14, COLOR_TEXT, false)
+        title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        title.add_theme_font_override("font", Plus90Theme.font_display())
+        stack.add_child(title)
+
+        var note := _label("قريباً" if locale == "ar" else "COMING SOON", 10, COLOR_GOLD_LIGHT, false)
+        note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        stack.add_child(note)
+        return panel
 
 
 # -------------------------------------------------------------------- logout
