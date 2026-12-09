@@ -353,7 +353,7 @@ func _current_items() -> Array:
 
 func _item_button(item: Dictionary) -> Button:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 88)
+		button.custom_minimum_size = Vector2(0, 58)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size", 13)
 		var normal := ThemeScript.glass_style(0.91, 12, 10)
@@ -486,7 +486,7 @@ func _furthest_step() -> int:
 
 func _show_empty_state() -> void:
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size.y = 214
+		panel.custom_minimum_size.y = 62
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.92, 16, 18))
 		_items_grid.add_child(panel)
