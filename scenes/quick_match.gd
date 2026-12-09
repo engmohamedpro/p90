@@ -51,142 +51,187 @@ func _load_catalogue() -> void:
 
 
 func _build_ui() -> void:
-		Plus90StadiumBg.mount(self, 0.70, 0.42, 0.68, 0.30)
-		var root := VBoxContainer.new()
-		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		root.add_theme_constant_override("separation", 0)
-		add_child(root)
+	Plus90StadiumBg.mount(self, 0.76, 0.38, 0.72, 0.34)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	add_child(root)
 
-		var header_margin := MarginContainer.new()
-		header_margin.add_theme_constant_override("margin_left", 16)
-		header_margin.add_theme_constant_override("margin_right", 16)
-		header_margin.add_theme_constant_override("margin_top", 12 + _safe_top())
-		header_margin.add_theme_constant_override("margin_bottom", 12)
-		root.add_child(header_margin)
+	# Compact top bar: brand on one side, mode title on the other.
+	var header_margin := MarginContainer.new()
+	header_margin.add_theme_constant_override("margin_left", 28)
+	header_margin.add_theme_constant_override("margin_right", 28)
+	header_margin.add_theme_constant_override("margin_top", 12 + _safe_top())
+	header_margin.add_theme_constant_override("margin_bottom", 10)
+	root.add_child(header_margin)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	header_margin.add_child(header)
+	var back := Button.new()
+	back.text = "›" if locale == "ar" else "‹"
+	back.custom_minimum_size = Vector2(48, 42)
+	back.add_theme_font_size_override("font_size", 26)
+	back.pressed.connect(_go_home)
+	header.add_child(back)
+	var brand := VBoxContainer.new()
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand.add_theme_constant_override("separation", 0)
+	header.add_child(brand)
+	brand.add_child(_label("P90  /  MATCH CENTER", 10, GOLD))
+	var heading := _label("اختيار المواجهة" if locale == "ar" else "QUICK MATCH", 22, TEXT)
+	heading.add_theme_font_override("font", ThemeScript.font_display())
+	brand.add_child(heading)
+	var mode_tag := _label("LOCAL PLAY  •  EXHIBITION" if locale == "en" else "مباراة ودية  •  لعب محلي", 10, MUTED)
+	mode_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(mode_tag)
 
-		var header := HBoxContainer.new()
-		header.add_theme_constant_override("separation", 10)
-		header_margin.add_child(header)
-		var back := Button.new()
-		back.text = "›" if locale == "ar" else "‹"
-		back.custom_minimum_size = Vector2(44, 42)
-		back.add_theme_font_size_override("font_size", 25)
-		back.pressed.connect(_go_home)
-		header.add_child(back)
+	# Landscape split: browse on the left, persistent matchup on the right.
+	var main_margin := MarginContainer.new()
+	main_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_margin.add_theme_constant_override("margin_left", 28)
+	main_margin.add_theme_constant_override("margin_right", 28)
+	main_margin.add_theme_constant_override("margin_top", 4)
+	main_margin.add_theme_constant_override("margin_bottom", 8)
+	root.add_child(main_margin)
+	var main := HBoxContainer.new()
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_theme_constant_override("separation", 18)
+	main_margin.add_child(main)
 
-		var heading := VBoxContainer.new()
-		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		heading.add_theme_constant_override("separation", 0)
-		header.add_child(heading)
-		var eyebrow := _label("P90  /  QUICK MATCH", 10, GOLD)
-		heading.add_child(eyebrow)
-		var title := _label("اختيار الفرق" if locale == "ar" else "CHOOSE YOUR TEAMS", 19, TEXT)
-		title.add_theme_font_override("font", ThemeScript.font_display())
-		heading.add_child(title)
+	var browse_panel := PanelContainer.new()
+	browse_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browse_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	browse_panel.size_flags_stretch_ratio = 1.55
+	browse_panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.94, 16, 16))
+	main.add_child(browse_panel)
+	var browse_scroll := ScrollContainer.new()
+	browse_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browse_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	browse_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	browse_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	browse_panel.add_child(browse_scroll)
+	var browse_margin := MarginContainer.new()
+	browse_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browse_margin.add_theme_constant_override("margin_left", 4)
+	browse_margin.add_theme_constant_override("margin_right", 4)
+	browse_margin.add_theme_constant_override("margin_top", 2)
+	browse_margin.add_theme_constant_override("margin_bottom", 6)
+	browse_scroll.add_child(browse_margin)
 
-		var scroll := ScrollContainer.new()
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-		root.add_child(scroll)
+	_content = VBoxContainer.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 12)
+	browse_margin.add_child(_content)
 
-		var margin := MarginContainer.new()
-		margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		margin.add_theme_constant_override("margin_left", 16)
-		margin.add_theme_constant_override("margin_right", 16)
-		margin.add_theme_constant_override("margin_bottom", 18 + _safe_bottom())
-		scroll.add_child(margin)
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 8)
+	_content.add_child(sides)
+	_home_button = _side_button("YOUR TEAM", true)
+	_home_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_home_button.custom_minimum_size.y = 46
+	_home_button.pressed.connect(func(): _switch_side("home"))
+	sides.add_child(_home_button)
+	_away_button = _side_button("OPPONENT", false)
+	_away_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_away_button.custom_minimum_size.y = 46
+	_away_button.pressed.connect(func(): _switch_side("away"))
+	sides.add_child(_away_button)
 
-		_start_button = Button.new()
-		_start_button.text = "ابدأ المباراة" if locale == "ar" else "START MATCH"
-		_start_button.custom_minimum_size = Vector2(0, 54)
-		_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_start_button.add_theme_font_size_override("font_size", 16)
-		_start_button.add_theme_color_override("font_color", Color("#17140D"))
-		_start_button.add_theme_color_override("font_hover_color", Color("#17140D"))
-		var start_style := StyleBoxFlat.new()
-		start_style.bg_color = GOLD
-		start_style.set_corner_radius_all(12)
-		start_style.content_margin_top = 12
-		start_style.content_margin_bottom = 12
-		var start_hover := start_style.duplicate()
-		start_hover.bg_color = GOLD_LIGHT
-		_start_button.add_theme_stylebox_override("normal", start_style)
-		_start_button.add_theme_stylebox_override("hover", start_hover)
-		_start_button.add_theme_stylebox_override("pressed", start_style)
-		_start_button.visible = false
-		_start_button.pressed.connect(_start_match)
-		var footer := MarginContainer.new()
-		footer.add_theme_constant_override("margin_left", 16)
-		footer.add_theme_constant_override("margin_right", 16)
-		footer.add_theme_constant_override("margin_top", 8)
-		footer.add_theme_constant_override("margin_bottom", 12 + _safe_bottom())
-		root.add_child(footer)
-		footer.add_child(_start_button)
+	var section := HBoxContainer.new()
+	section.add_theme_constant_override("separation", 10)
+	_content.add_child(section)
+	var section_title := _label("CHOOSE YOUR CLUB" if locale == "en" else "اختار فريقك", 13, TEXT)
+	section_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	section_title.add_theme_font_override("font", ThemeScript.font_display())
+	section.add_child(section_title)
+	_status_label = _label("", 10, GOLD_LIGHT)
+	section.add_child(_status_label)
 
-		_content = VBoxContainer.new()
-		_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_content.add_theme_constant_override("separation", 12)
-		margin.add_child(_content)
+	_step_row = HBoxContainer.new()
+	_step_row.add_theme_constant_override("separation", 6)
+	_content.add_child(_step_row)
+	_items_grid = GridContainer.new()
+	_items_grid.columns = 3
+	_items_grid.add_theme_constant_override("h_separation", 9)
+	_items_grid.add_theme_constant_override("v_separation", 9)
+	_items_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(_items_grid)
 
-		var sides := HBoxContainer.new()
-		sides.add_theme_constant_override("separation", 8)
-		_content.add_child(sides)
-		_home_button = _side_button("YOUR TEAM", true)
-		_home_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_home_button.pressed.connect(func(): _switch_side("home"))
-		sides.add_child(_home_button)
-		_away_button = _side_button("OPPONENT", false)
-		_away_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_away_button.pressed.connect(func(): _switch_side("away"))
-		sides.add_child(_away_button)
+	# Matchup card stays visible while the player browses the catalogue.
+	var matchup_panel := PanelContainer.new()
+	matchup_panel.custom_minimum_size.x = 370
+	matchup_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	matchup_panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.96, 18, 20))
+	main.add_child(matchup_panel)
+	var matchup_column := VBoxContainer.new()
+	matchup_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	matchup_column.add_theme_constant_override("separation", 14)
+	matchup_panel.add_child(matchup_column)
+	var match_label := _label("THE SHOWDOWN" if locale == "en" else "المواجهة", 11, GOLD)
+	match_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	matchup_column.add_child(match_label)
+	var match_title := _label("BUILD YOUR MATCH" if locale == "en" else "جهّز المواجهة", 20, TEXT)
+	match_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	match_title.add_theme_font_override("font", ThemeScript.font_display())
+	matchup_column.add_child(match_title)
+	var matchup := HBoxContainer.new()
+	matchup.alignment = BoxContainer.ALIGNMENT_CENTER
+	matchup.add_theme_constant_override("separation", 10)
+	matchup_column.add_child(matchup)
+	var home_box := VBoxContainer.new()
+	home_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	matchup.add_child(home_box)
+	var home_crest := _label("⚽", 42, GOLD_LIGHT)
+	home_crest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_box.add_child(home_crest)
+	_home_summary = _label("YOUR TEAM", 13, TEXT)
+	_home_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_home_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	home_box.add_child(_home_summary)
+	var versus := _label("VS", 26, GOLD_LIGHT)
+	versus.add_theme_font_override("font", ThemeScript.font_display())
+	matchup.add_child(versus)
+	var away_box := VBoxContainer.new()
+	away_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	away_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	matchup.add_child(away_box)
+	var away_crest := _label("⚽", 42, MUTED)
+	away_crest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	away_box.add_child(away_crest)
+	_away_summary = _label("OPPONENT", 13, MUTED)
+	_away_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_away_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	away_box.add_child(_away_summary)
+	var divider := HSeparator.new()
+	divider.add_theme_color_override("color", BORDER)
+	matchup_column.add_child(divider)
+	var hint := _label("SELECT TWO TEAMS TO ENTER THE ARENA" if locale == "en" else "اختار فريقين عشان تبدأ المواجهة", 10, MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	matchup_column.add_child(hint)
 
-		var matchup_panel := PanelContainer.new()
-		matchup_panel.custom_minimum_size.y = 104
-		matchup_panel.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.94, 16, 14))
-		_content.add_child(matchup_panel)
-		var matchup := HBoxContainer.new()
-		matchup.alignment = BoxContainer.ALIGNMENT_CENTER
-		matchup.add_theme_constant_override("separation", 8)
-		matchup_panel.add_child(matchup)
-		var home_box := VBoxContainer.new()
-		home_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		home_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		matchup.add_child(home_box)
-		_home_summary = _label("", 13, TEXT)
-		_home_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_home_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		home_box.add_child(_home_summary)
-		var versus := _label("VS", 18, GOLD_LIGHT)
-		versus.add_theme_font_override("font", ThemeScript.font_display())
-		matchup.add_child(versus)
-		var away_box := VBoxContainer.new()
-		away_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		away_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		matchup.add_child(away_box)
-		_away_summary = _label("", 13, MUTED)
-		_away_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_away_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		away_box.add_child(_away_summary)
-
-		var section := HBoxContainer.new()
-		_content.add_child(section)
-		var section_title := _label("SELECT BY" if locale == "en" else "اختار حسب", 10, GOLD)
-		section_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		section.add_child(section_title)
-		_status_label = _label("", 10, MUTED)
-		section.add_child(_status_label)
-
-		_step_row = HBoxContainer.new()
-		_step_row.add_theme_constant_override("separation", 5)
-		_content.add_child(_step_row)
-
-		_items_grid = GridContainer.new()
-		_items_grid.columns = 2
-		_items_grid.add_theme_constant_override("h_separation", 8)
-		_items_grid.add_theme_constant_override("v_separation", 8)
-		_items_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_content.add_child(_items_grid)
+	_start_button = Button.new()
+	_start_button.text = "ابدأ المباراة  →" if locale == "ar" else "KICK OFF  →"
+	_start_button.custom_minimum_size = Vector2(0, 58)
+	_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_button.add_theme_font_size_override("font_size", 17)
+	_start_button.add_theme_color_override("font_color", Color("#17140D"))
+	_start_button.add_theme_color_override("font_hover_color", Color("#17140D"))
+	var start_style := StyleBoxFlat.new()
+	start_style.bg_color = GOLD
+	start_style.set_corner_radius_all(12)
+	start_style.content_margin_top = 12
+	start_style.content_margin_bottom = 12
+	var start_hover := start_style.duplicate()
+	start_hover.bg_color = GOLD_LIGHT
+	_start_button.add_theme_stylebox_override("normal", start_style)
+	_start_button.add_theme_stylebox_override("hover", start_hover)
+	_start_button.add_theme_stylebox_override("pressed", start_style)
+	_start_button.visible = false
+	_start_button.pressed.connect(_start_match)
+	matchup_column.add_child(_start_button)
 
 
 func _refresh() -> void:
@@ -221,7 +266,7 @@ func _refresh() -> void:
 				_items_grid.columns = 1
 				_show_empty_state()
 				return
-		_items_grid.columns = 2
+		_items_grid.columns = 3
 		for item in items:
 				if item is Dictionary:
 						_items_grid.add_child(_item_button(item))
@@ -243,7 +288,7 @@ func _current_items() -> Array:
 
 func _item_button(item: Dictionary) -> Button:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 76)
+		button.custom_minimum_size = Vector2(0, 88)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size", 13)
 		var normal := ThemeScript.glass_style(0.91, 12, 10)
