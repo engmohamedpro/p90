@@ -1,0 +1,503 @@
+# Procedural gait core: planted / swinging feet, step logic, pelvis, upper-body outputs,
+# kick and touch trajectories. No nodes, no skeleton, no allocation per step: it runs the same
+# in the simulation (30 Hz, headless) and in a view, for any character.
+#
+# Space: ground plane (x, z) as Vector2 and height as float. Left is Vector2(-f.y, f.x), the same
+# convention the simulation uses, so the core never depends on handedness. Foot 0 is the left foot.
+#
+# A planted foot is fixed in the world. A swinging foot travels from where it left to a landing
+# spot predicted from the body's velocity (half a stance length ahead of its rest position at the
+# moment it lands). A planted foot lifts when it has fallen behind its rest position by more than
+# half the stance length, or is too far sideways, or has turned too far from the body.
+extends RefCounted
+
+# ---- tuning (ProceduralLocomotion exposes all of these) -------------------------------------
+var leg_length := 0.795            # hip to ankle, straight, metres (thigh + calf)
+var ankle_height := 0.085          # ankle above the sole
+var hip_half_width := 0.088
+var stance_half_width := 0.10      # rest position of each foot, sideways from the centre line
+var stance_base := 0.45            # stance length S = leg_length * (stance_base + stance_per_speed * speed)
+var stance_per_speed := 0.10
+var stance_min := 0.40             # S limits, in leg lengths
+var stance_max := 1.25
+var swing_time_slow := 0.46        # seconds per swing at a walk
+var swing_time_fast := 0.32        # ... and at a sprint (a real leg is off the ground about this long)
+var swing_time_per_speed := 0.035
+var lift_slow := 0.04              # foot clearance, metres
+var lift_fast := 0.22
+var crouch_fast := 0.07            # pelvis lowered at sprint, metres
+var fly_speed := 5.2               # above this, swings may overlap (a flight phase)
+var overlap_start := 0.70          # the other swing must be this far along before a lift
+var side_limit := 0.28             # sideways error that forces a step while moving
+var idle_limit := 0.22             # distance from rest that forces a step when nearly still
+var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
+var min_stance_time := 0.06
+var stretch_limit := 0.80         # hip-to-foot distance (in leg lengths) that triggers a step
+var bob_max := 0.09                # the pelvis never drops more than this below standing, beyond the crouch
+var lean_per_speed := 0.020
+var lean_max := 0.26
+var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it
+var arm_swing_amount := 0.90       # rad at full stride
+var elbow_walk := 0.30
+var elbow_run := 1.10
+var foot_mass := 4.0               # effective striking mass (kg), used by FootContact
+var kick_power := 1.0              # scales the foot speed a kick can reach
+var max_foot_speed := 24.0         # m/s a boot can be swung at
+var touch_reach := 0.55            # a landing within this of the ball is aimed at it
+
+# ---- inputs of the current step ---------------------------------------------------------------
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var fwd := Vector2.RIGHT
+var speed := 0.0
+var yaw_rate := 0.0                # + to the left
+var accel := Vector2.ZERO          # smoothed, in world axes
+var ball_pos := Vector3.ZERO
+var ball_vel := Vector3.ZERO
+var dribbling := false             # this body owns the ball: aim landings at it
+
+# ---- per foot state ---------------------------------------------------------------------------
+var foot_xz := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+var foot_h := PackedFloat32Array([0.0, 0.0])         # sole height
+var foot_yaw := PackedFloat32Array([0.0, 0.0])       # direction the toes point, rad from +x
+var foot_vel := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var swinging := PackedByteArray([0, 0])
+var swing_t := PackedFloat32Array([0.0, 0.0])
+var swing_T := PackedFloat32Array([0.3, 0.3])
+var start_xz := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+var land_xz := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+var start_yaw := PackedFloat32Array([0.0, 0.0])
+var land_yaw := PackedFloat32Array([0.0, 0.0])
+var lift := PackedFloat32Array([0.1, 0.1])
+var since_land := PackedFloat32Array([1.0, 1.0])
+
+# ---- body outputs -----------------------------------------------------------------------------
+var pelvis_h := 0.9                # hip height above the ground
+var pelvis_vy := 0.0
+var sway := 0.0                    # sideways shift of the pelvis, + left
+var pelvis_yaw := 0.0              # twist against the body, + to the left
+var lean_fwd := 0.0
+var lean_side := 0.0
+var elbow := 0.3
+var arm_swing := PackedFloat32Array([0.0, 0.0])      # + swings the arm forward
+var stance_len := 0.5              # current S
+var airborne := false
+
+# ---- kick / touch ----------------------------------------------------------------------------
+var kick_foot := -1
+var kick_t := 0.0
+var kick_contact_t := 0.0          # when the boot meets the ball
+var kick_done := false             # contact time passed
+var _tw := 0.1
+var _ts := 0.1
+var _tf := 0.15
+var _from := Vector3.ZERO
+var _wind := Vector3.ZERO
+var _hit := Vector3.ZERO
+var _n := Vector3.RIGHT
+var _v := 10.0
+var _L := 0.4
+var _wind_dist := 0.4
+var _ball_r := 0.11
+var _foot_r := 0.065
+var _strike_fwd := 0.13            # strike sphere ahead of the foot origin
+var _strike_up := 0.065
+var _support_xz := Vector2.ZERO    # where the standing foot of a kick is put, beside the ball
+var _support_yaw := 0.0
+
+var _initialised := false
+var _time := 0.0
+var s_yaw := 0.0                   # filled by sample_foot
+var s_pitch := 0.0
+
+func side(i: int) -> float:
+	return 1.0 if i == 0 else -1.0
+
+func _left(f: Vector2) -> Vector2:
+	return Vector2(-f.y, f.x)
+
+func reset(p: Vector2, f: Vector2) -> void:
+	pos = p
+	fwd = f.normalized() if f.length_squared() > 0.0001 else Vector2.RIGHT
+	vel = Vector2.ZERO
+	accel = Vector2.ZERO
+	yaw_rate = 0.0
+	var l := _left(fwd)
+	for i in 2:
+		foot_xz[i] = pos + l * stance_half_width * side(i)
+		foot_h[i] = 0.0
+		foot_yaw[i] = fwd.angle()
+		foot_vel[i] = Vector3.ZERO
+		swinging[i] = 0
+		since_land[i] = 1.0
+	kick_foot = -1
+	pelvis_h = ankle_height + leg_length * 0.985
+	pelvis_vy = 0.0
+	_initialised = true
+
+func stand_height() -> float:
+	return ankle_height + leg_length * 0.985
+
+func set_ball(p: Vector3, v: Vector3) -> void:
+	ball_pos = p
+	ball_vel = v
+
+# ---- stepping --------------------------------------------------------------------------------
+func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
+	if dt <= 0.0:
+		return
+	if not _initialised or p_pos.distance_squared_to(pos) > 25.0:
+		reset(p_pos, p_face)
+	var prev_fwd := fwd
+	var prev_vel := vel
+	pos = p_pos
+	vel = p_vel
+	if p_face.length_squared() > 0.0001:
+		fwd = p_face.normalized()
+	speed = vel.length()
+	_time += dt
+	var k := 1.0 - exp(-dt / 0.12)
+	yaw_rate = lerpf(yaw_rate, clampf(prev_fwd.angle_to(fwd) / dt, -8.0, 8.0), k)
+	accel = accel.lerp(((vel - prev_vel) / dt).limit_length(9.0), 1.0 - exp(-dt / 0.2))
+	stance_len = _stance(speed)
+	var old0 := _foot3(0)
+	var old1 := _foot3(1)
+	for i in 2:
+		since_land[i] += dt
+		if swinging[i] != 0 and i != kick_foot:
+			_advance_swing(i, dt)
+	if kick_foot >= 0:
+		_advance_kick(dt)
+	_consider_steps(dt)
+	foot_vel[0] = (_foot3(0) - old0) / dt
+	foot_vel[1] = (_foot3(1) - old1) / dt
+	_pelvis(dt)
+	_upper_body()
+
+func _foot3(i: int) -> Vector3:
+	return Vector3(foot_xz[i].x, foot_h[i], foot_xz[i].y)
+
+func _stance(sp: float) -> float:
+	return leg_length * clampf(stance_base + stance_per_speed * sp, stance_min, stance_max)
+
+func swing_duration(sp: float) -> float:
+	return clampf(swing_time_slow - swing_time_per_speed * sp, swing_time_fast, swing_time_slow)
+
+func _rest(i: int, at: Vector2, f: Vector2) -> Vector2:
+	return at + _left(f) * stance_half_width * side(i)
+
+func _consider_steps(dt: float) -> void:
+	var dir := vel / speed if speed > 0.3 else Vector2.ZERO
+	var ahead := vel * dt              # look one step ahead: at a sprint the body moves 25 cm per tick
+	var lag0 := _lag(0, dir)
+	var lag1 := _lag(1, dir)
+	var first := 0 if lag0 >= lag1 else 1
+	for n in 2:
+		var i := first if n == 0 else 1 - first
+		if swinging[i] != 0 or i == kick_foot:
+			continue
+		if since_land[i] < min_stance_time:
+			continue
+		var j := 1 - i
+		var rest := _rest(i, pos, fwd)
+		var e := foot_xz[i] - rest
+		var forced := (e - ahead).length() > leg_length * 0.78
+		var want := forced
+		if speed > 0.3:
+			var lag := (rest + ahead - foot_xz[i]).dot(dir)
+			var across := absf(e.dot(_left(dir)))
+			want = want or lag > stance_len * 0.5 or across > side_limit
+		else:
+			want = want or e.length() > idle_limit
+		var yaw_off := absf(wrapf(foot_yaw[i] - fwd.angle(), -PI, PI))
+		want = want or yaw_off > turn_limit
+		# A leg near full stretch from its hip has to be moved, whatever the other foot is doing.
+		var hip_d := (pos + ahead + _left(fwd) * hip_half_width * side(i)).distance_to(foot_xz[i])
+		want = want or hip_d > leg_length * stretch_limit
+		forced = forced or hip_d > leg_length * (stretch_limit + 0.07)
+		if kick_foot >= 0 and not kick_done and not forced:
+			continue                  # the standing leg of a kick stays put, unless it would overstretch
+		if not want:
+			continue
+		if not forced and swinging[j] != 0:
+			# Overlapping swings only at speed, and only once the other one is well on its way.
+			if speed < fly_speed or j == kick_foot or swing_t[j] / swing_T[j] < overlap_start:
+				continue
+		_begin_swing(i)
+
+func _lag(i: int, dir: Vector2) -> float:
+	if swinging[i] != 0 or dir == Vector2.ZERO:
+		return -1.0
+	return (_rest(i, pos, fwd) - foot_xz[i]).dot(dir)
+
+func _predict_land(i: int, T: float) -> Vector2:
+	var body := pos + vel * T * 0.95
+	var yaw_at := fwd.angle() + yaw_rate * T * 0.5
+	var f_at := Vector2.from_angle(yaw_at)
+	var land := _rest(i, body, f_at)
+	if speed > 0.3:
+		land += (vel / speed) * stance_len * 0.5 * minf(1.0, speed)
+	# Never past what the leg can reach from the body at that moment.
+	var off := land - body
+	var cap := leg_length * 0.92
+	if off.length() > cap:
+		land = body + off.normalized() * cap
+	return land
+
+func _begin_swing(i: int) -> void:
+	var T := swing_duration(speed)
+	swinging[i] = 1
+	swing_t[i] = 0.0
+	swing_T[i] = T
+	start_xz[i] = foot_xz[i]
+	start_yaw[i] = foot_yaw[i]
+	lift[i] = lerpf(lift_slow, lift_fast, smoothstep(0.3, 7.0, speed))
+	_retarget(i, 1.0)
+
+func _retarget(i: int, blend: float) -> void:
+	if kick_foot >= 0 and i != kick_foot:
+		land_xz[i] = _support_xz
+		land_yaw[i] = _support_yaw
+		return
+	var T: float = swing_T[i]
+	var land := _predict_land(i, T - swing_t[i])
+	if dribbling and speed > 0.3:
+		# A step that will land with the ball just ahead of the boot is aimed at it: a touch.
+		var bp := Vector2(ball_pos.x, ball_pos.z) + Vector2(ball_vel.x, ball_vel.z) * (T - swing_t[i])
+		var ahead := (bp - pos).dot(fwd)
+		if ahead > 0.15 and bp.distance_to(land) < touch_reach and ball_pos.y < 0.4:
+			land = bp - fwd * 0.20 + _left(fwd) * 0.03 * side(i)
+	land_xz[i] = land if blend >= 1.0 else land_xz[i].lerp(land, blend)
+	var yaw_at := fwd.angle() + yaw_rate * (T - swing_t[i]) * 0.5
+	land_yaw[i] = yaw_at
+
+func _advance_swing(i: int, dt: float) -> void:
+	swing_t[i] += dt
+	if swing_t[i] < swing_T[i] * 0.7:
+		_retarget(i, 0.4)
+	if swing_t[i] >= swing_T[i]:
+		swinging[i] = 0
+		foot_xz[i] = land_xz[i]
+		foot_h[i] = 0.0
+		foot_yaw[i] = land_yaw[i]
+		since_land[i] = 0.0
+		return
+	var p := _swing_pos(i, swing_t[i])
+	foot_xz[i] = Vector2(p.x, p.z)
+	foot_h[i] = p.y
+	foot_yaw[i] = lerp_angle(start_yaw[i], land_yaw[i], smoothstep(0.0, 1.0, swing_t[i] / swing_T[i]))
+
+func _swing_pos(i: int, t: float) -> Vector3:
+	var u := clampf(t / swing_T[i], 0.0, 1.0)
+	var e := u * u * (3.0 - 2.0 * u)
+	var xz := start_xz[i].lerp(land_xz[i], e)
+	return Vector3(xz.x, lift[i] * sin(PI * u), xz.y)
+
+# ---- pelvis ----------------------------------------------------------------------------------
+func _pelvis(dt: float) -> void:
+	var sp := smoothstep(0.3, 7.0, speed)
+	var crouch := crouch_fast * sp
+	var reach := leg_length * 0.99 * (1.0 - crouch / maxf(0.1, leg_length))
+	var left := _left(fwd)
+	var best := 1.0e9
+	var supports := 0
+	for i in 2:
+		if swinging[i] != 0 or (i == kick_foot):
+			continue
+		var hip := pos + left * hip_half_width * side(i)
+		var d := hip.distance_to(foot_xz[i])
+		var dy := sqrt(maxf(0.0, reach * reach - d * d))
+		best = minf(best, foot_h[i] + ankle_height + dy)
+		supports += 1
+	airborne = supports == 0
+	var target := stand_height() - crouch
+	if supports > 0:
+		target = clampf(best, stand_height() - crouch - bob_max, target)
+	else:
+		target += 0.03 * sp                        # flight: the body rises a little
+	# Critically damped follow: a foot strike is absorbed instead of snapping.
+	# Exact step of a critically damped spring (stable at any dt).
+	var w := 2.0 / 0.07
+	var err := pelvis_h - target
+	var decay := exp(-w * dt)
+	var carry := pelvis_vy + w * err
+	pelvis_h = target + (err + carry * dt) * decay
+	pelvis_vy = (pelvis_vy - carry * w * dt) * decay
+	pelvis_h = clampf(pelvis_h, stand_height() * 0.7, stand_height() + 0.05)
+	var side_load := 0.0
+	for i in 2:
+		if swinging[i] == 0 and i != kick_foot:
+			side_load += side(i)
+	sway = lerpf(sway, 0.012 * side_load * (1.0 - sp * 0.6), 1.0 - exp(-dt / 0.1))
+
+func _upper_body() -> void:
+	var sp := smoothstep(0.2, 7.0, speed)
+	var f0 := (foot_xz[0] - pos).dot(fwd)
+	var f1 := (foot_xz[1] - pos).dot(fwd)
+	var span := maxf(0.2, stance_len * 0.6)
+	var n0 := clampf(f0 / span, -1.0, 1.0)
+	var n1 := clampf(f1 / span, -1.0, 1.0)
+	# The hip of the forward leg comes forward; the arm on the same side goes back.
+	pelvis_yaw = -twist_amount * sp * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
+	arm_swing[0] = -arm_swing_amount * sp * n0
+	arm_swing[1] = -arm_swing_amount * sp * n1
+	elbow = lerpf(elbow_walk, elbow_run, sp)
+	var a_fwd := accel.dot(fwd)
+	var a_side := accel.dot(_left(fwd))
+	lean_fwd = clampf(lean_per_speed * speed + 0.019 * a_fwd, -0.12, lean_max)
+	lean_side = clampf(0.015 * a_side + yaw_rate * smoothstep(1.8, 6.0, speed) * 0.055, -0.24, 0.24)   # + leans to the left, into the turn
+	if kick_foot >= 0 and not kick_done:
+		# Lean toward the ball and bring the shoulders round with the swing.
+		lean_fwd = clampf(lean_fwd + 0.10 * clampf(kick_t / maxf(0.01, kick_contact_t), 0.0, 1.0), -0.12, lean_max)
+
+# ---- sampling for rendering --------------------------------------------------------------
+# Foot position `back` seconds before the latest step (the view renders between two steps).
+# Returns (x, height, z); s_yaw and s_pitch are set for the same instant.
+func sample_foot(i: int, back: float) -> Vector3:
+	if i == kick_foot:
+		var t := maxf(0.0, kick_t - back)
+		var p := _kick_pos(t)
+		s_yaw = _n_yaw()
+		var after := t - _tw - _ts
+		s_pitch = clampf(-0.35 + 0.8 * smoothstep(_tw, _tw + _ts, t), -0.5, 0.5) if after < 0.0 else 0.4 * (1.0 - smoothstep(0.0, _tf, after))
+		return p
+	if swinging[i] != 0:
+		var t2 := maxf(0.0, swing_t[i] - back)
+		var q := _swing_pos(i, t2)
+		var u := clampf(t2 / swing_T[i], 0.0, 1.0)
+		s_yaw = lerp_angle(start_yaw[i], land_yaw[i], smoothstep(0.0, 1.0, u))
+		# Toes drop as the boot leaves the ground, and come up for the heel strike.
+		s_pitch = -0.7 * pow(1.0 - u, 3.0) + 0.35 * smoothstep(0.6, 0.95, u) * (1.0 - smoothstep(0.97, 1.0, u))
+		return q
+	s_yaw = foot_yaw[i]
+	# Heel rises late in the stance, as the body passes over.
+	var dir := vel / speed if speed > 0.3 else Vector2.ZERO
+	var late := 0.0
+	if dir != Vector2.ZERO:
+		late = smoothstep(0.15, 0.5, (_rest(i, pos, fwd) - foot_xz[i]).dot(dir) / maxf(0.1, stance_len))
+	s_pitch = -0.55 * late
+	return _foot3(i)
+
+# ---- kick and touch -----------------------------------------------------------------------
+# A kick starts with the standing foot fixed beside the ball, a wind-up, then a swing whose speed
+# rises all the way into the ball (constant acceleration over the last stretch).
+# begin_kick: foot to swing, direction on the ground, speed the boot should reach, seconds until it
+# meets the ball, wind-up length in metres (0 for a touch), follow-through seconds.
+func begin_kick(foot: int, dir: Vector2, boot_speed: float, t_contact: float, wind_dist: float, follow: float, rise: float = 0.0) -> void:
+	if foot < 0 or foot > 1:
+		return
+	kick_foot = foot
+	kick_t = 0.0
+	kick_contact_t = maxf(0.03, t_contact)
+	kick_done = false
+	swinging[foot] = 0
+	_wind_dist = wind_dist
+	_tf = maxf(0.05, follow)
+	var d := dir.normalized() if dir.length_squared() > 0.0001 else fwd
+	_n = Vector3(d.x, rise, d.y).normalized()
+	_v = clampf(boot_speed * kick_power, 1.0, max_foot_speed)
+	_ts = clampf(kick_contact_t * 0.5, 0.04, 0.16) if wind_dist > 0.01 else kick_contact_t
+	_tw = maxf(0.0, kick_contact_t - _ts)
+	_from = _foot3(foot)
+	_aim_kick()
+	# The other foot is the standing one: put it beside the ball if it is still in the air.
+	var other := 1 - foot
+	var bp := Vector2(_hit.x, _hit.z)
+	_support_xz = bp - d * 0.02 + _left(d) * (0.20 * side(other))
+	_support_yaw = d.angle()
+	if swinging[other] != 0:
+		land_xz[other] = _support_xz
+		land_yaw[other] = _support_yaw
+
+# Where the boot has to be: its striking sphere on the far side of the ball from the kick direction.
+func _aim_kick() -> void:
+	var d := Vector2(_n.x, _n.z)
+	var dn := d.normalized() if d.length_squared() > 0.0001 else fwd
+	var t_left := maxf(0.0, kick_contact_t - kick_t)
+	var b := ball_pos + ball_vel * t_left
+	b.y = maxf(_ball_r, b.y)
+	var centre := b - _n * (_ball_r + _foot_r)
+	var origin := centre - Vector3(dn.x * _strike_fwd, _strike_up, dn.y * _strike_fwd)
+	origin.y = maxf(0.0, origin.y)
+	# A boot cannot go further than the leg reaches from the hip.
+	var hip := pos + _left(fwd) * hip_half_width * side(kick_foot)
+	var off := Vector2(origin.x, origin.z) - hip
+	var cap := leg_length * 1.05
+	if off.length() > cap:
+		var c := hip + off.normalized() * cap
+		origin.x = c.x
+		origin.z = c.y
+	_hit = origin
+	# Wind-up length follows the speed wanted: over the swing the boot gains _v at the ball.
+	_L = clampf(_v * _ts * 0.5, 0.0, maxf(_wind_dist, 0.05)) if _wind_dist > 0.01 else _hit.distance_to(_from)
+	_wind = _hit - _n * _L + Vector3(0.0, 0.10 if _wind_dist > 0.01 else 0.0, 0.0)
+	if _wind_dist <= 0.01:
+		_wind = _from
+	_v = _L * 2.0 / _ts if _ts > 0.0 else _v
+	_v = minf(_v, max_foot_speed)
+
+func _n_yaw() -> float:
+	return atan2(_n.z, _n.x)
+
+func _kick_pos(t: float) -> Vector3:
+	if t < _tw:
+		var e := smoothstep(0.0, 1.0, t / maxf(0.001, _tw))
+		return _from.lerp(_wind, e)
+	if t < _tw + _ts:
+		var s := (t - _tw) / _ts
+		return _wind.lerp(_hit, s * s)
+	var tt := t - _tw - _ts
+	var run := minf(tt, _tf)
+	return _hit + _n * (_v * run - 0.5 * (_v / _tf) * run * run)
+
+func _advance_kick(dt: float) -> void:
+	kick_t += dt
+	if kick_t < _tw + _ts:
+		_aim_kick()
+	var p := _kick_pos(kick_t)
+	foot_xz[kick_foot] = Vector2(p.x, p.z)
+	foot_h[kick_foot] = maxf(0.0, p.y)
+	foot_yaw[kick_foot] = _n_yaw()
+	if not kick_done and kick_t >= kick_contact_t:
+		kick_done = true
+	if kick_t >= _tw + _ts + _tf:
+		var i := kick_foot
+		kick_foot = -1
+		swinging[i] = 1
+		swing_t[i] = 0.0
+		swing_T[i] = 0.22
+		start_xz[i] = foot_xz[i]
+		start_yaw[i] = foot_yaw[i]
+		lift[i] = maxf(foot_h[i], 0.08)
+		_retarget(i, 1.0)
+
+# Velocity of the striking boot at the moment of contact.
+func kick_velocity() -> Vector3:
+	return _n * _v
+
+func kick_active() -> bool:
+	return kick_foot >= 0
+
+func cancel_kick() -> void:
+	if kick_foot >= 0:
+		var i := kick_foot
+		kick_foot = -1
+		swinging[i] = 1
+		swing_t[i] = 0.0
+		swing_T[i] = 0.2
+		start_xz[i] = foot_xz[i]
+		start_yaw[i] = foot_yaw[i]
+		lift[i] = maxf(foot_h[i], 0.05)
+		_retarget(i, 1.0)
+
+# Contact spheres of a foot: two per boot, ankle and striking toe/instep. Index k: 0 ankle, 1 strike.
+func sphere_centre(i: int, k: int) -> Vector3:
+	var yaw := foot_yaw[i]
+	var f := Vector2.from_angle(yaw)
+	var o := _foot3(i)
+	if k == 0:
+		return Vector3(o.x, o.y + 0.07, o.z)
+	return Vector3(o.x + f.x * _strike_fwd, o.y + _strike_up, o.z + f.y * _strike_fwd)
+
+func sphere_radius(k: int) -> float:
+	return 0.07 if k == 0 else _foot_r

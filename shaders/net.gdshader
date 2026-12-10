@@ -1,0 +1,28 @@
+// Lit procedural square-mesh goal net: gives where the ball hits it and swings back.
+// COLOR.r holds how free a vertex is (0 where tied to the frame/ground, 1 in the middle).
+// UV carries physical metres along the panel so the square cord grid stays uniform and anti-aliased.
+shader_type spatial;
+render_mode cull_disabled, blend_mix, depth_draw_never;
+
+uniform vec4 cord : source_color = vec4(0.95, 0.96, 0.97, 0.78);
+uniform vec3 hit_at = vec3(0.0);
+uniform float push = 0.0;      // metres of displacement at the point of impact
+uniform float mesh_scale = 10.5; // square cells per metre
+
+void vertex() {
+	float d = distance(VERTEX, hit_at);
+	VERTEX += NORMAL * push * COLOR.r * exp(-d * d / 0.55);
+}
+
+void fragment() {
+	vec2 p = UV * mesh_scale;
+	vec2 f = abs(fract(p) - 0.5);
+	float dist_to_cord = min(0.5 - f.x, 0.5 - f.y);
+	float px = max(fwidth(p.x), fwidth(p.y));
+	float thickness = 0.078;
+	float net_alpha = 1.0 - smoothstep(thickness - px * 0.6, thickness + px * 0.85, dist_to_cord);
+	ALBEDO = cord.rgb;
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.42;
+	ALPHA = net_alpha * cord.a;
+}

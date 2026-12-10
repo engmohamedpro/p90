@@ -1,0 +1,298 @@
+# Human control of one team. The simulation stays the same: this only takes the
+# decisions of ONE outfield player of the controlled team (the "active" player) away
+# from the AI and replaces them with the person's input. Everybody else, the
+# keepers and all restarts stay AI.
+#
+# Input (set every frame by touch_controls.gd or the keyboard):
+#   stick   direction in pitch space, length 0..1 (already camera-relative)
+#   sprint  held
+#   press   held, no ball: close down the ball / carrier on his own
+#   shoot_held  held while the ball is at his feet: charges the shot
+#   queue("pass" | "through" | "lob" | "shoot" | "tackle" | "slide" | "switch")
+#
+# Hooks in the sim: update() before decisions, apply() before movement, and
+# drive_carrier() from Decisions.update when the active player owns the ball.
+extends RefCounted
+
+const BUFFER := 0.3                 # seconds an action waits for the player to be free
+
+var enabled := false
+var team := 0
+var active_id := -1
+var stick := Vector2.ZERO
+var sprint := false
+var press := false
+var shoot_held := false
+var shoot_charge := 0.0
+
+var _queue: Array = []              # [action, time left]
+var _auto_cd := 0.0                 # no automatic switch before this runs out
+var stats := {"passes": 0, "shots": 0, "tackles": 0, "switches": 0}
+
+func queue(action: String) -> void:
+	if enabled:
+		_queue.append([action, BUFFER])
+
+func controls(p) -> bool:
+	return enabled and p.id == active_id and not p.is_gk
+
+# "ball" when the active player has it at his feet, otherwise "chase".
+func mode(sim) -> String:
+	return "ball" if enabled and sim.ball.owner == active_id and active_id >= 0 and not sim.ball.held else "chase"
+
+func _pop(names: Array) -> String:
+	for i in _queue.size():
+		if String(_queue[i][0]) in names:
+			var name: String = _queue[i][0]
+			_queue.remove_at(i)
+			return name
+	return ""
+
+# ------------------------------------------------------------------ who is active
+func update(sim, dt: float) -> void:
+	if not enabled:
+		active_id = -1
+		return
+	for i in range(_queue.size() - 1, -1, -1):
+		_queue[i][1] -= dt
+		if float(_queue[i][1]) <= 0.0:
+			_queue.remove_at(i)
+	_auto_cd = maxf(0.0, _auto_cd - dt)
+	shoot_charge = minf(1.0, shoot_charge + dt / 0.9) if shoot_held else 0.0
+	var ball = sim.ball
+	var current = sim.players[active_id] if active_id >= 0 else null
+	if current != null and (current.is_gk or current.dismissed or current.team != team):
+		current = null
+		active_id = -1
+	# The man who gets the ball is the man you play.
+	if ball.owner >= 0 and sim.players[ball.owner].team == team and not sim.players[ball.owner].is_gk:
+		active_id = ball.owner
+		return
+	if ball.owner < 0 and ball.target_id >= 0 and ball.kind == "pass" and sim.players[ball.target_id].team == team and not sim.players[ball.target_id].is_gk:
+		active_id = ball.target_id
+		return
+	if current == null:
+		active_id = _nearest_to_ball(sim, -1)
+		return
+	# Without it, the man nearest the ball is picked up when the one in hand is clearly out of it.
+	if _auto_cd <= 0.0:
+		var best: int = _nearest_to_ball(sim, -1)
+		if best >= 0 and best != active_id:
+			var gap: float = current.pos.distance_to(ball.ground()) - sim.players[best].pos.distance_to(ball.ground())
+			if gap > 5.0 and stick.length() < 0.2:
+				active_id = best
+				_auto_cd = 1.5
+				stats["switches"] += 1
+
+func _nearest_to_ball(sim, exclude: int) -> int:
+	var best := -1
+	var best_d := 1e9
+	var at: Vector2 = sim.ball.ground()
+	for q in sim.team_players(team):
+		if q.is_gk or q.id == exclude or q.dismissed or q.down():
+			continue
+		var d: float = q.pos.distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = q.id
+	return best
+
+# Manual switch: the team-mate in the direction of the stick, else the next one to the ball.
+func _switch(sim) -> void:
+	var from = sim.players[active_id] if active_id >= 0 else null
+	var pick := -1
+	if from != null and stick.length() > 0.3:
+		var dir: Vector2 = stick.normalized()
+		var best_score := 0.45
+		for q in sim.team_players(team):
+			if q.is_gk or q.id == active_id or q.dismissed:
+				continue
+			var rel: Vector2 = q.pos - from.pos
+			var d: float = rel.length()
+			if d < 2.0 or d > 30.0:
+				continue
+			var score: float = dir.dot(rel / d) - d * 0.012
+			if score > best_score:
+				best_score = score
+				pick = q.id
+	if pick < 0:
+		pick = _nearest_to_ball(sim, active_id)
+	if pick >= 0:
+		active_id = pick
+		_auto_cd = 2.5
+		stats["switches"] += 1
+
+# ------------------------------------------------------------------ on the ball
+func drive_carrier(sim, p, dt: float) -> void:
+	var d = sim.decisions
+	d.since_think = 0.0
+	if p.busy():
+		return
+	if not p.pending.is_empty():
+		d._run_pending(sim, p, dt)
+		return
+	var act := _pop(["pass", "through", "lob", "shoot"])
+	if act != "" and _ball_action(sim, p, act):
+		return
+	var sp: float = stick.length()
+	if sp > 0.15:
+		var way: Vector2 = stick / sp
+		d.carry_dir = way
+		d.carry_point = d._inside(sim, p.pos + way * lerpf(3.0, 8.0, sp))
+		d.carry_sprint = sprint and sp > 0.5
+		p.target = d.carry_point
+		p.sprint = d.carry_sprint
+		p.pace = 1.0
+		p.hurry = lerpf(1.3, 4.4, sp)
+	else:
+		# Standing over it: the ball settles at his feet.
+		d.carry_point = p.pos + p.face * 0.7
+		d.carry_dir = Vector2.ZERO
+		d.carry_sprint = false
+		p.target = p.pos
+		p.sprint = false
+		p.pace = 1.0
+		p.hurry = 0.0
+
+func _ball_action(sim, p, act: String) -> bool:
+	var d = sim.decisions
+	match act:
+		"pass", "through", "lob":
+			var data: Dictionary = _pass_data(sim, p, act)
+			if data.is_empty():
+				return false
+			if act == "lob" and data.has("is_cross"):
+				d._execute(sim, p, "cross", data)
+			else:
+				d._execute(sim, p, "pass", data)
+			stats["passes"] += 1
+			return true
+		"shoot":
+			var chance: float = d.xg(sim, p, p.pos)
+			var data := {"xg": chance, "shot_type": d._select_shot_type(sim, p, chance, d.pressure_on(sim, p)),
+				"power": maxf(0.3, shoot_charge)}
+			if stick.length() > 0.35:
+				data["user_aim"] = stick.y         # aimed with the stick: left or right of the keeper
+			shoot_charge = 0.0
+			d._execute(sim, p, "shot", data)
+			stats["shots"] += 1
+			return true
+	return false
+
+# The team-mate the stick points at (or the one he is facing), by angle, distance,
+# space and an open lane. Returns the pass for Decisions._execute, or {}.
+func _pass_data(sim, p, kind: String) -> Dictionary:
+	var d = sim.decisions
+	var lofted: bool = kind == "lob"
+	if lofted:
+		var cross: Array = d._first_cross_option(sim, p, p.pos)
+		if not cross.is_empty():
+			var c: Dictionary = (cross[2] as Dictionary).duplicate()
+			return c
+	var dir: Vector2 = stick.normalized() if stick.length() > 0.3 else p.face
+	var best = null
+	var best_score := -1e9
+	for min_cos in [0.55, -0.2]:
+		for q in sim.team_players(p.team):
+			if q == p or q.down() or q.dismissed:
+				continue
+			var rel: Vector2 = q.pos - p.pos
+			var dist: float = rel.length()
+			if dist < 3.5 or dist > (60.0 if lofted else 42.0) or (lofted and dist < 12.0):
+				continue
+			var cosang: float = dir.dot(rel / dist)
+			if cosang < min_cos:
+				continue
+			var point: Vector2 = q.pos + q.vel * clampf(dist / 16.0, 0.2, 1.4)
+			var score: float = cosang * 2.0 - dist * 0.03 + clampf(sim.nearest_distance(q.pos, 1 - p.team) / 6.0, 0.0, 1.0) * 0.8
+			score += d.lane(sim, p, point, lofted or dist > 30.0, 6.0) * 0.8
+			if q.is_gk:
+				score -= 0.6
+			if score > best_score:
+				best_score = score
+				best = q
+		if best != null:
+			break
+	if best == null:
+		return {}
+	var rel2: Vector2 = best.pos - p.pos
+	var dist2: float = rel2.length()
+	var data := {"receiver": best.id, "point": best.pos + best.vel * clampf(dist2 / 16.0, 0.2, 1.4),
+		"lofted": lofted or dist2 > 30.0, "arrive": 6.0}
+	if kind == "through":
+		var ql: Vector2 = sim.local(best.pos, p.team)
+		data["point"] = sim.world(clampf(ql.x + 9.0, -50.0, 47.5), ql.y, p.team)
+		data["arrive"] = 3.5
+		data["through"] = true
+		data["lofted"] = dist2 > 24.0
+	return data
+
+# ------------------------------------------------------------------ off the ball
+func apply(sim, dt: float) -> void:
+	if not enabled or active_id < 0:
+		return
+	var p = sim.players[active_id]
+	var ball = sim.ball
+	if _pop(["switch"]) != "":
+		_switch(sim)
+		return
+	if p.busy() or p.down() or ball.owner == p.id or p.dismissed:
+		return
+	var act := _pop(["tackle", "slide"])
+	if act != "" and _tackle(sim, p, act == "slide"):
+		return
+	var sp: float = stick.length()
+	if sp > 0.15:
+		p.target = p.pos + (stick / sp) * 10.0
+		p.sprint = sprint
+		p.pace = 1.0
+		p.hurry = lerpf(1.5, 4.4, sp)
+		return
+	# No stick: help him get to a ball that is coming to him or is his to chase.
+	if ball.owner < 0 and (ball.target_id == p.id or sim.shape.chaser[team] == p.id):
+		return
+	if press:
+		var at: Vector2 = ball.ground()
+		if ball.owner >= 0 and sim.players[ball.owner].team != team:
+			var carrier = sim.players[ball.owner]
+			var to_goal: Vector2 = (sim.world(-52.5, 0.0, team) - carrier.pos).normalized()
+			at = carrier.pos + carrier.vel * 0.3 + to_goal * 1.6      # stay goal-side
+		p.target = at
+		p.sprint = p.pos.distance_to(at) > 5.0
+		p.pace = 1.2
+		p.hurry = 4.5
+		return
+	p.target = p.pos
+	p.sprint = false
+	p.hurry = 0.0
+
+func _tackle(sim, p, slide: bool) -> bool:
+	var ball = sim.ball
+	if p.tackle_cd > 0.0 or ball.held or (ball.owner >= 0 and sim.players[ball.owner].team == team):
+		return false
+	var at: Vector2 = ball.ground()
+	var carrier = sim.players[ball.owner] if ball.owner >= 0 else null
+	var reach: float = 5.0 if slide else 3.0
+	if p.pos.distance_to(at) > reach:
+		return false
+	var way: Vector2
+	if slide:
+		way = (at + (carrier.vel * 0.3 if carrier != null else Vector2.ZERO) - p.pos).normalized()
+	else:
+		way = (at + Vector2(ball.vel.x, ball.vel.z) * 0.18 - p.pos).normalized()
+	var left := Vector2(-way.y, way.x)
+	var foot := -1.0 if (at - p.pos).dot(left) > 0.0 else 1.0
+	if slide:
+		var hook: bool = carrier != null and absf(way.angle_to(carrier.vel)) > 0.65
+		p.tackle_cd = 5.0
+		p.vel = way * 6.5
+		p.face = way
+		sim.start_action(p, "slide", 1.15, {"face": way, "foot": foot, "variant": "hook" if hook else "straight"})
+	else:
+		var behind: bool = carrier != null and carrier.face.dot((p.pos - carrier.pos).normalized()) < -0.2
+		var variant := "poke" if behind else ("block" if p.pos.distance_to(at) < 1.0 else "lunge")
+		p.tackle_cd = 1.7
+		p.vel = way * clampf(p.vel.length() + 0.8, 2.0, 4.6)
+		sim.start_action(p, "tackle", 1.25, {"face": way, "foot": foot, "variant": variant})
+	stats["tackles"] += 1
+	return true

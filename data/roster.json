@@ -1,0 +1,163 @@
+{
+ "home_0": {
+  "avatar": "02",
+  "kit": "gk_home",
+  "name": "A. Haddad",
+  "number": 1,
+  "skin": [0.62, 0.5, 0.42]
+ },
+ "home_1": {
+  "avatar": "03",
+  "kit": "home",
+  "name": "L. Moreau",
+  "number": 2,
+  "skin": [1, 1, 1]
+ },
+ "home_2": {
+  "avatar": "02",
+  "kit": "home",
+  "name": "J. Lindqvist",
+  "number": 5,
+  "skin": [0.95, 0.9, 0.86]
+ },
+ "home_3": {
+  "avatar": "03",
+  "kit": "home",
+  "name": "M. Novak",
+  "number": 4,
+  "skin": [0.95, 0.9, 0.86]
+ },
+ "home_4": {
+  "avatar": "02",
+  "kit": "home",
+  "name": "K. Diallo",
+  "number": 3,
+  "skin": [0.62, 0.5, 0.42]
+ },
+ "home_5": {
+  "avatar": "02",
+  "kit": "home",
+  "name": "T. Gallagher",
+  "number": 6,
+  "skin": [1, 1, 1]
+ },
+ "home_6": {
+  "avatar": "03",
+  "kit": "home",
+  "name": "F. Bellini",
+  "number": 8,
+  "skin": [0.95, 0.9, 0.86]
+ },
+ "home_7": {
+  "avatar": "02",
+  "kit": "home",
+  "name": "R. Silva",
+  "number": 10,
+  "skin": [1, 1, 1]
+ },
+ "home_8": {
+  "avatar": "03",
+  "kit": "home",
+  "name": "N. Alvarez",
+  "number": 7,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "home_9": {
+  "avatar": "02",
+  "kit": "home",
+  "name": "D. Vance",
+  "number": 9,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "home_10": {
+  "avatar": "03",
+  "kit": "home",
+  "name": "S. Benali",
+  "number": 11,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "away_0": {
+  "avatar": "03",
+  "kit": "gk_away",
+  "name": "M. Mensah",
+  "number": 1,
+  "skin": [0.5, 0.4, 0.34]
+ },
+ "away_1": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "C. Ferreira",
+  "number": 2,
+  "skin": [0.78, 0.66, 0.58]
+ },
+ "away_2": {
+  "avatar": "03",
+  "kit": "away",
+  "name": "P. Costa",
+  "number": 5,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "away_3": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "H. Weber",
+  "number": 4,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "away_4": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "G. Rossi",
+  "number": 3,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "away_5": {
+  "avatar": "03",
+  "kit": "away",
+  "name": "I. Kone",
+  "number": 6,
+  "skin": [0.5, 0.4, 0.34]
+ },
+ "away_6": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "O. Larsen",
+  "number": 8,
+  "skin": [1, 1, 1]
+ },
+ "away_7": {
+  "avatar": "03",
+  "kit": "away",
+  "name": "E. Morales",
+  "number": 10,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "away_8": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "Y. Traore",
+  "number": 7,
+  "skin": [0.5, 0.4, 0.34]
+ },
+ "away_9": {
+  "avatar": "03",
+  "kit": "away",
+  "name": "B. Camara",
+  "number": 9,
+  "skin": [0.5, 0.4, 0.34]
+ },
+ "away_10": {
+  "avatar": "02",
+  "kit": "away",
+  "name": "A. Navarro",
+  "number": 11,
+  "skin": [0.9, 0.82, 0.76]
+ },
+ "referee": {
+  "avatar": "02",
+  "kit": "referee",
+  "name": "R. Kaczmarek",
+  "number": 0,
+  "skin": [0.9, 0.82, 0.76]
+ }
+}

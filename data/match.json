@@ -1,0 +1,1101 @@
+{
+  "broadcast": {"channel": "beIN", "tag": "SPORTS 1"},
+  "teams": [
+    {
+      "name": "FALCONS",
+      "color": "c8102e",
+      "personalities": {
+        "RB": "attacking_fullback",
+        "LB": "defensive_fullback",
+        "RCB": "aggressive_defender",
+        "LCB": "cautious_defender",
+        "DM": "conservative_midfielder",
+        "RCM": "creative_playmaker",
+        "ST": "composed_striker"
+      },
+      "numbers": {
+        "GK": 1,
+        "RB": 2,
+        "RCB": 5,
+        "LCB": 4,
+        "LB": 3,
+        "DM": 6,
+        "RCM": 8,
+        "LCM": 10,
+        "RW": 7,
+        "ST": 9,
+        "LW": 11
+      },
+      "bench": [
+        {
+          "number": 12,
+          "role": "GK"
+        },
+        {
+          "number": 13,
+          "role": "CB"
+        },
+        {
+          "number": 14,
+          "role": "FB"
+        },
+        {
+          "number": 15,
+          "role": "DM"
+        },
+        {
+          "number": 16,
+          "role": "AM"
+        },
+        {
+          "number": 17,
+          "role": "W"
+        },
+        {
+          "number": 18,
+          "role": "ST"
+        }
+      ],
+      "short": "FAL",
+      "formation": "4-3-3",
+      "style": {
+        "name": "possession",
+        "keep": 1.3,
+        "risk": 0.85,
+        "line": 4.0,
+        "counter": 1.5,
+        "press": 1.2,
+        "tri": 1.35,
+        "direct": 0.8,
+        "runs": 1.0,
+        "short": 1.0
+      },
+      "tactics": {
+        "mentality": "positive",
+        "attacking_style": "possession",
+        "defensive_block": "high",
+        "marking": "zonal",
+        "line_height": 0.80,
+        "pressing_intensity": 0.84,
+        "passing_directness": 0.34,
+        "tempo": 0.84,
+        "width": 0.78,
+        "support_distance": 0.46,
+        "creative_freedom": 0.62,
+        "defensive_aggression": 0.66,
+        "attacking_runs": 0.62,
+        "fullback_instruction": "overlap",
+        "counterpress": true,
+        "build_up": "short"
+      }
+    },
+    {
+      "name": "LIONS",
+      "color": "1b2a5e",
+      "personalities": {
+        "RB": "defensive_fullback",
+        "LB": "attacking_fullback",
+        "RCB": "cautious_defender",
+        "LCB": "aggressive_defender",
+        "RDM": "conservative_midfielder",
+        "AM": "creative_playmaker",
+        "ST": "risk_taking_striker"
+      },
+      "numbers": {
+        "GK": 1,
+        "RB": 2,
+        "RCB": 5,
+        "LCB": 4,
+        "LB": 3,
+        "RDM": 6,
+        "LDM": 8,
+        "AM": 10,
+        "RW": 7,
+        "ST": 9,
+        "LW": 11
+      },
+      "bench": [
+        {
+          "number": 12,
+          "role": "GK"
+        },
+        {
+          "number": 13,
+          "role": "CB"
+        },
+        {
+          "number": 14,
+          "role": "FB"
+        },
+        {
+          "number": 15,
+          "role": "DM"
+        },
+        {
+          "number": 16,
+          "role": "AM"
+        },
+        {
+          "number": 17,
+          "role": "W"
+        },
+        {
+          "number": 18,
+          "role": "ST"
+        }
+      ],
+      "short": "LIO",
+      "formation": "4-2-3-1",
+      "style": {
+        "name": "transition",
+        "keep": 1.0,
+        "risk": 1.0,
+        "line": -6.0,
+        "counter": 0.8,
+        "press": 0.9,
+        "tri": 0.9,
+        "direct": 1.0,
+        "runs": 1.0,
+        "short": 0.0
+      },
+      "tactics": {
+        "mentality": "balanced",
+        "attacking_style": "direct",
+        "defensive_block": "mid",
+        "marking": "zonal",
+        "line_height": 0.60,
+        "pressing_intensity": 0.66,
+        "passing_directness": 0.72,
+        "tempo": 0.78,
+        "width": 0.64,
+        "support_distance": 0.62,
+        "creative_freedom": 0.48,
+        "defensive_aggression": 0.58,
+        "attacking_runs": 0.78,
+        "fullback_instruction": "balanced",
+        "counterpress": false,
+        "build_up": "mixed"
+      }
+    }
+  ],
+  "formations": {
+    "4-3-3": {
+      "GK": {
+        "role": "GK",
+        "ip": [
+          -46,
+          0,
+          0.2,
+          0.05,
+          -50,
+          -30
+        ],
+        "oop": [
+          -6,
+          0
+        ]
+      },
+      "RB": {
+        "role": "FB",
+        "ip": [
+          -9,
+          -26,
+          0.75,
+          0.12,
+          -34,
+          34
+        ],
+        "oop": [
+          0.8,
+          -19
+        ]
+      },
+      "RCB": {
+        "role": "CB",
+        "ip": [
+          -27,
+          -12,
+          0.55,
+          0.2,
+          -44,
+          3
+        ],
+        "oop": [
+          0.0,
+          -7
+        ]
+      },
+      "LCB": {
+        "role": "CB",
+        "ip": [
+          -27,
+          12,
+          0.55,
+          0.2,
+          -44,
+          3
+        ],
+        "oop": [
+          0.0,
+          7
+        ]
+      },
+      "LB": {
+        "role": "FB",
+        "ip": [
+          -9,
+          26,
+          0.75,
+          0.12,
+          -34,
+          34
+        ],
+        "oop": [
+          0.8,
+          19
+        ]
+      },
+      "DM": {
+        "role": "DM",
+        "ip": [
+          -14,
+          0,
+          0.6,
+          0.32,
+          -34,
+          14
+        ],
+        "oop": [
+          8,
+          0
+        ]
+      },
+      "RCM": {
+        "role": "CM",
+        "ip": [
+          0,
+          -11,
+          0.68,
+          0.25,
+          -26,
+          33
+        ],
+        "oop": [
+          12.5,
+          -8
+        ]
+      },
+      "LCM": {
+        "role": "CM",
+        "ip": [
+          0,
+          11,
+          0.68,
+          0.25,
+          -26,
+          33
+        ],
+        "oop": [
+          12.5,
+          8
+        ]
+      },
+      "RW": {
+        "role": "W",
+        "ip": [
+          14,
+          -29,
+          0.62,
+          0.04,
+          -12,
+          45
+        ],
+        "oop": [
+          18,
+          -20
+        ]
+      },
+      "ST": {
+        "role": "ST",
+        "ip": [
+          24,
+          0,
+          0.55,
+          0.22,
+          -4,
+          47
+        ],
+        "oop": [
+          27,
+          0
+        ]
+      },
+      "LW": {
+        "role": "W",
+        "ip": [
+          14,
+          29,
+          0.62,
+          0.04,
+          -12,
+          45
+        ],
+        "oop": [
+          18,
+          20
+        ]
+      }
+    },
+    "4-2-3-1": {
+      "GK": {
+        "role": "GK",
+        "ip": [
+          -46,
+          0,
+          0.2,
+          0.05,
+          -50,
+          -30
+        ],
+        "oop": [
+          -6,
+          0
+        ]
+      },
+      "RB": {
+        "role": "FB",
+        "ip": [
+          -9,
+          -26,
+          0.75,
+          0.12,
+          -34,
+          34
+        ],
+        "oop": [
+          0.8,
+          -19
+        ]
+      },
+      "RCB": {
+        "role": "CB",
+        "ip": [
+          -27,
+          -12,
+          0.55,
+          0.2,
+          -44,
+          3
+        ],
+        "oop": [
+          0.0,
+          -7
+        ]
+      },
+      "LCB": {
+        "role": "CB",
+        "ip": [
+          -27,
+          12,
+          0.55,
+          0.2,
+          -44,
+          3
+        ],
+        "oop": [
+          0.0,
+          7
+        ]
+      },
+      "LB": {
+        "role": "FB",
+        "ip": [
+          -9,
+          26,
+          0.75,
+          0.12,
+          -34,
+          34
+        ],
+        "oop": [
+          0.8,
+          19
+        ]
+      },
+      "RDM": {
+        "role": "DM",
+        "ip": [
+          -12,
+          -7,
+          0.62,
+          0.25,
+          -32,
+          18
+        ],
+        "oop": [
+          10,
+          -7
+        ]
+      },
+      "LDM": {
+        "role": "DM",
+        "ip": [
+          -6,
+          8,
+          0.68,
+          0.25,
+          -27,
+          29
+        ],
+        "oop": [
+          10,
+          7
+        ]
+      },
+      "AM": {
+        "role": "AM",
+        "ip": [
+          8,
+          0,
+          0.66,
+          0.32,
+          -16,
+          36
+        ],
+        "oop": [
+          20,
+          0
+        ]
+      },
+      "RW": {
+        "role": "W",
+        "ip": [
+          14,
+          -29,
+          0.62,
+          0.04,
+          -12,
+          45
+        ],
+        "oop": [
+          18,
+          -20
+        ]
+      },
+      "ST": {
+        "role": "ST",
+        "ip": [
+          24,
+          0,
+          0.55,
+          0.22,
+          -4,
+          47
+        ],
+        "oop": [
+          27,
+          0
+        ]
+      },
+      "LW": {
+        "role": "W",
+        "ip": [
+          14,
+          29,
+          0.62,
+          0.04,
+          -12,
+          45
+        ],
+        "oop": [
+          18,
+          20
+        ]
+      }
+    }
+  },
+  "roles": {
+    "GK": {
+      "mass": 86,
+      "strength": 0.72,
+      "balance": 0.7,
+      "top_speed": 6.8,
+      "accel": 4.8,
+      "passing": 0.72,
+      "shooting": 0.2,
+      "dribbling": 0.2,
+      "tackling": 0.4,
+      "intercept": 0.6,
+      "heading": 0.5,
+      "control": 0.85,
+      "height": 1.033,
+      "shoot_w": 0.0,
+      "dribble_w": 0.1,
+      "cross_w": 0.0,
+      "through_w": 0.3,
+      "switch_w": 1.0,
+      "clear_w": 1.6,
+      "risk": 1.8,
+      "press": 0.0,
+      "mark": 0.0,
+      "run_rate": 0.0,
+      "support": 0.0
+    },
+    "CB": {
+      "mass": 84,
+      "strength": 0.88,
+      "balance": 0.68,
+      "top_speed": 7.6,
+      "accel": 4.6,
+      "passing": 0.8,
+      "shooting": 0.35,
+      "dribbling": 0.35,
+      "tackling": 0.84,
+      "intercept": 0.8,
+      "heading": 0.88,
+      "control": 0.8,
+      "height": 1.017,
+      "shoot_w": 0.35,
+      "dribble_w": 0.35,
+      "cross_w": 0.0,
+      "through_w": 0.45,
+      "switch_w": 1.3,
+      "clear_w": 1.7,
+      "risk": 1.45,
+      "press": 0.5,
+      "mark": 0.7,
+      "run_rate": 0.0,
+      "support": 0.4
+    },
+    "FB": {
+      "mass": 74,
+      "strength": 0.66,
+      "balance": 0.76,
+      "top_speed": 8.4,
+      "accel": 5.5,
+      "passing": 0.78,
+      "shooting": 0.45,
+      "dribbling": 0.66,
+      "tackling": 0.74,
+      "intercept": 0.7,
+      "heading": 0.58,
+      "control": 0.8,
+      "height": 0.978,
+      "shoot_w": 0.5,
+      "dribble_w": 0.95,
+      "cross_w": 1.35,
+      "through_w": 0.7,
+      "switch_w": 0.7,
+      "clear_w": 1.2,
+      "risk": 1.05,
+      "press": 0.65,
+      "mark": 0.55,
+      "run_rate": 0.042,
+      "support": 0.7
+    },
+    "DM": {
+      "mass": 79,
+      "strength": 0.82,
+      "balance": 0.76,
+      "top_speed": 7.5,
+      "accel": 4.9,
+      "passing": 0.86,
+      "shooting": 0.5,
+      "dribbling": 0.55,
+      "tackling": 0.82,
+      "intercept": 0.86,
+      "heading": 0.72,
+      "control": 0.86,
+      "height": 0.995,
+      "shoot_w": 0.5,
+      "dribble_w": 0.45,
+      "cross_w": 0.2,
+      "through_w": 0.7,
+      "switch_w": 1.8,
+      "clear_w": 1.1,
+      "risk": 1.2,
+      "press": 0.7,
+      "mark": 0.45,
+      "run_rate": 0.0,
+      "support": 1.0
+    },
+    "CM": {
+      "mass": 74,
+      "strength": 0.68,
+      "balance": 0.76,
+      "top_speed": 7.8,
+      "accel": 5.1,
+      "passing": 0.86,
+      "shooting": 0.66,
+      "dribbling": 0.68,
+      "tackling": 0.7,
+      "intercept": 0.72,
+      "heading": 0.62,
+      "control": 0.86,
+      "height": 0.984,
+      "shoot_w": 0.95,
+      "dribble_w": 0.8,
+      "cross_w": 0.5,
+      "through_w": 1.2,
+      "switch_w": 1.0,
+      "clear_w": 0.8,
+      "risk": 0.95,
+      "press": 0.72,
+      "mark": 0.4,
+      "run_rate": 0.036,
+      "support": 1.0
+    },
+    "AM": {
+      "mass": 70,
+      "strength": 0.52,
+      "balance": 0.85,
+      "top_speed": 7.9,
+      "accel": 5.4,
+      "passing": 0.88,
+      "shooting": 0.74,
+      "dribbling": 0.82,
+      "tackling": 0.45,
+      "intercept": 0.55,
+      "heading": 0.5,
+      "control": 0.9,
+      "height": 0.973,
+      "shoot_w": 1.25,
+      "dribble_w": 1.2,
+      "cross_w": 0.5,
+      "through_w": 1.8,
+      "switch_w": 0.6,
+      "clear_w": 0.4,
+      "risk": 0.75,
+      "press": 0.65,
+      "mark": 0.25,
+      "run_rate": 0.042,
+      "support": 0.9
+    },
+    "W": {
+      "mass": 69,
+      "strength": 0.48,
+      "balance": 0.83,
+      "top_speed": 8.8,
+      "accel": 6.0,
+      "passing": 0.76,
+      "shooting": 0.72,
+      "dribbling": 0.88,
+      "tackling": 0.45,
+      "intercept": 0.52,
+      "heading": 0.45,
+      "control": 0.86,
+      "height": 0.967,
+      "shoot_w": 1.1,
+      "dribble_w": 1.8,
+      "cross_w": 1.6,
+      "through_w": 0.8,
+      "switch_w": 0.4,
+      "clear_w": 0.4,
+      "risk": 0.7,
+      "press": 0.55,
+      "mark": 0.25,
+      "run_rate": 0.078,
+      "support": 0.35
+    },
+    "ST": {
+      "mass": 81,
+      "strength": 0.82,
+      "balance": 0.72,
+      "top_speed": 8.5,
+      "accel": 5.7,
+      "passing": 0.72,
+      "shooting": 0.88,
+      "dribbling": 0.72,
+      "tackling": 0.35,
+      "intercept": 0.45,
+      "heading": 0.82,
+      "control": 0.82,
+      "height": 1.005,
+      "shoot_w": 1.6,
+      "dribble_w": 0.9,
+      "cross_w": 0.2,
+      "through_w": 0.5,
+      "switch_w": 0.2,
+      "clear_w": 0.3,
+      "risk": 0.9,
+      "press": 0.65,
+      "mark": 0.1,
+      "run_rate": 0.132,
+      "support": 0.35
+    }
+  },
+  "tuning": {
+    "seed": 20261130,
+    "half_minutes": 45,
+    "roll_resistance": 1.4,
+    "line_follow": 0.75,
+    "line_offset": -14,
+    "line_min": -42,
+    "line_max": 4,
+    "oop_width": 0.85,
+    "oop_shift": 0.45,
+    "decision_interval": 0.28,
+    "shot_value": 0.74,
+    "shot_min_xg": 0.047,
+    "pass_keep_value": 0.035,
+    "turnover_cost": 0.2,
+    "decision_noise": 0.012,
+    "tackle_rate": 0.27,
+    "foul_chance": 0.11,
+    "slide_rate": 0.35,
+    "gk_reaction": 0.11,
+    "gk_dive_speed": 5.6,
+    "gk_save": 1.3,
+    "shot_error": 1.7,
+    "pass_error": 1.12,
+    "skill_rate": 0.8,
+    "carry_speed": 0.72,
+    "press_speed": 6.6,
+    "press_sprint": 2.8,
+    "cover_depth": 6.0,
+    "cut_reach": 0.84,
+    "block_reach": 0.95,
+    "box_tackle": 2.2,
+    "tackle_win": 0.74,
+    "compose_time": 1.05,
+    "fall_at": 3.7,
+    "stumble_at": 2.8,
+    "charge_foul": 0.032,
+    "shove_foul": 0.015,
+    "duel_interval": 0.65,
+    "pitch_surface": "auto",
+    "fatigue_max": 0.16,
+    "chase_range": 28.0,
+    "chase_sprinters": 2,
+    "chase_sprint_range": 22.0,
+    "chase_fatigue_cutoff": 0.65,
+    "shot_look_bonus": 0.08,
+    "one_touch_rate": 0.7,
+    "one_touch_min_want": 0.18
+  },
+  "procedural_locomotion": {
+    "enabled": true,
+    "passive_contacts": true,
+    "foot_mass": 4.0,
+    "restitution": 0.55,
+    "friction": 0.45,
+    "strike_friction": 0.0,
+    "kick_power": 1.0,
+    "max_foot_speed": 24.0,
+    "touch_reach": 0.55,
+    "stance_base": 0.45,
+    "stance_per_speed": 0.10,
+    "swing_time_slow": 0.46,
+    "swing_time_fast": 0.32,
+    "swing_time_per_speed": 0.035,
+    "lift_slow": 0.04,
+    "lift_fast": 0.22,
+    "crouch_fast": 0.07,
+    "fly_speed": 5.2,
+    "overlap_start": 0.70,
+    "side_limit": 0.28,
+    "idle_limit": 0.22,
+    "turn_limit": 0.80,
+    "stretch_limit": 0.80,
+    "bob_max": 0.09,
+    "lean_per_speed": 0.020,
+    "lean_max": 0.26,
+    "twist_amount": 0.20,
+    "arm_swing_amount": 0.90,
+    "elbow_walk": 0.30,
+    "elbow_run": 1.10,
+    "legs_max_detail": 2,
+    "upper_max_detail": 0,
+    "clip_blend_time": 0.12
+  },
+  "locomotion": {
+    "walk": {
+      "speed": 1.01,
+      "left_foot_phase": 0.639
+    },
+    "jog": {
+      "speed": 3.07,
+      "left_foot_phase": 0.261
+    },
+    "sprint": {
+      "speed": 5.84,
+      "left_foot_phase": 0.722
+    },
+    "idle_speed": 0.1,
+    "min_rate": 0.42,
+    "max_rate": 1.48,
+    "speed_smooth_time": 0.10
+  },
+  "anthropometry": {
+    "reference_height_m": 1.82,
+    "avatar_height_m": {
+      "02": 1.804,
+      "03": 1.826
+    },
+    "referee_height_m": 1.8
+  },
+  "camera": {
+    "height": 22,
+    "distance_z": 66,
+    "min_vfov": 10.5,
+    "max_vfov": 19.5,
+    "max_focus_x": 40,
+    "max_focus_z": 18,
+    "depth_follow": 0.65,
+    "dead_zone": 1.5,
+    "lead_seconds": 0.35,
+    "max_lead": 7,
+    "velocity_smooth_time": 0.25,
+    "pan_smooth_time": 0.45,
+    "zoom_out_smooth_time": 0.35,
+    "zoom_in_smooth_time": 1.2,
+    "key_players": 6,
+    "key_player_radius": 25,
+    "safe_frame": 0.8,
+    "ball_hard_limit": 0.85,
+    "aim_z": 4.0
+  },
+  "graphics": {
+    "quality": "auto",
+    "crowd_instances": 28000,
+    "lod_full_px": 70,
+    "lod_mid_px": 34,
+    "render_scale": 0.8,
+    "fps_cap": 60,
+    "shadow_distance": 115
+  },
+  "mental_profiles": {
+    "GK": {
+      "vision": 0.68,
+      "decisions": 0.72,
+      "anticipation": 0.82,
+      "composure": 0.76,
+      "positioning": 0.86,
+      "teamwork": 0.72,
+      "flair": 0.18,
+      "work_rate": 0.62,
+      "aggression": 0.35,
+      "creativity": 0.32,
+      "concentration": 0.783,
+      "awareness": 0.743,
+      "tactical_discipline": 0.804,
+      "reactions": 0.75
+    },
+    "CB": {
+      "vision": 0.66,
+      "decisions": 0.72,
+      "anticipation": 0.82,
+      "composure": 0.76,
+      "positioning": 0.88,
+      "teamwork": 0.78,
+      "flair": 0.24,
+      "work_rate": 0.78,
+      "aggression": 0.72,
+      "creativity": 0.358,
+      "concentration": 0.792,
+      "awareness": 0.732,
+      "tactical_discipline": 0.84,
+      "reactions": 0.806
+    },
+    "FB": {
+      "vision": 0.7,
+      "decisions": 0.7,
+      "anticipation": 0.72,
+      "composure": 0.68,
+      "positioning": 0.74,
+      "teamwork": 0.78,
+      "flair": 0.48,
+      "work_rate": 0.9,
+      "aggression": 0.7,
+      "creativity": 0.542,
+      "concentration": 0.718,
+      "awareness": 0.709,
+      "tactical_discipline": 0.756,
+      "reactions": 0.783
+    },
+    "DM": {
+      "vision": 0.82,
+      "decisions": 0.82,
+      "anticipation": 0.84,
+      "composure": 0.8,
+      "positioning": 0.88,
+      "teamwork": 0.86,
+      "flair": 0.42,
+      "work_rate": 0.88,
+      "aggression": 0.68,
+      "creativity": 0.532,
+      "concentration": 0.847,
+      "awareness": 0.829,
+      "tactical_discipline": 0.872,
+      "reactions": 0.854
+    },
+    "CM": {
+      "vision": 0.8,
+      "decisions": 0.78,
+      "anticipation": 0.76,
+      "composure": 0.76,
+      "positioning": 0.78,
+      "teamwork": 0.84,
+      "flair": 0.58,
+      "work_rate": 0.86,
+      "aggression": 0.6,
+      "creativity": 0.642,
+      "concentration": 0.78,
+      "awareness": 0.782,
+      "tactical_discipline": 0.804,
+      "reactions": 0.795
+    },
+    "AM": {
+      "vision": 0.9,
+      "decisions": 0.82,
+      "anticipation": 0.78,
+      "composure": 0.82,
+      "positioning": 0.8,
+      "teamwork": 0.78,
+      "flair": 0.88,
+      "work_rate": 0.72,
+      "aggression": 0.42,
+      "creativity": 0.886,
+      "concentration": 0.811,
+      "awareness": 0.846,
+      "tactical_discipline": 0.792,
+      "reactions": 0.759
+    },
+    "W": {
+      "vision": 0.72,
+      "decisions": 0.68,
+      "anticipation": 0.72,
+      "composure": 0.66,
+      "positioning": 0.74,
+      "teamwork": 0.72,
+      "flair": 0.82,
+      "work_rate": 0.82,
+      "aggression": 0.5,
+      "creativity": 0.792,
+      "concentration": 0.707,
+      "awareness": 0.72,
+      "tactical_discipline": 0.732,
+      "reactions": 0.755
+    },
+    "ST": {
+      "vision": 0.72,
+      "decisions": 0.72,
+      "anticipation": 0.86,
+      "composure": 0.82,
+      "positioning": 0.9,
+      "teamwork": 0.68,
+      "flair": 0.66,
+      "work_rate": 0.74,
+      "aggression": 0.56,
+      "creativity": 0.677,
+      "concentration": 0.801,
+      "awareness": 0.783,
+      "tactical_discipline": 0.812,
+      "reactions": 0.818
+    }
+  },
+  "personalities": {
+    "creative_playmaker": {
+      "creativity": 0.16,
+      "flair": 0.14,
+      "vision": 0.08,
+      "risk_taking": 0.3,
+      "tactical_discipline": -0.1,
+      "composure": 0.02
+    },
+    "conservative_midfielder": {
+      "creativity": -0.14,
+      "flair": -0.14,
+      "risk_taking": -0.3,
+      "decisions": 0.04,
+      "tactical_discipline": 0.1,
+      "concentration": 0.04
+    },
+    "aggressive_defender": {
+      "aggression": 0.2,
+      "risk_taking": 0.12,
+      "tactical_discipline": -0.06,
+      "reactions": 0.02
+    },
+    "cautious_defender": {
+      "aggression": -0.22,
+      "risk_taking": -0.22,
+      "tactical_discipline": 0.12,
+      "positioning": 0.04
+    },
+    "attacking_fullback": {
+      "attack_bias": 0.4,
+      "work_rate": 0.06,
+      "risk_taking": 0.14,
+      "flair": 0.08,
+      "tactical_discipline": -0.08
+    },
+    "defensive_fullback": {
+      "attack_bias": -0.38,
+      "tactical_discipline": 0.12,
+      "risk_taking": -0.18,
+      "positioning": 0.04
+    },
+    "risk_taking_striker": {
+      "risk_taking": 0.34,
+      "composure": -0.1,
+      "flair": 0.08,
+      "decisions": -0.04,
+      "aggression": 0.08
+    },
+    "composed_striker": {
+      "risk_taking": -0.2,
+      "composure": 0.14,
+      "decisions": 0.08,
+      "concentration": 0.05
+    }
+  },
+  "substitutions": {
+    "enabled": true,
+    "windows": [
+      0.62,
+      0.78,
+      0.9
+    ],
+    "max_per_window": 2
+  },
+  "environment": {
+    "time_of_day": "night",
+    "weather": "clear",
+    "surface_wear": 0.18,
+    "moisture": 0.08,
+    "crowd_density": 0.95,
+    "crowd_home": "183882",
+    "crowd_home_share": 0.22,
+    "ads": {
+      "hold": 9.0,
+      "transition": 0.9,
+      "stagger": 0.3,
+      "custom_ads": true
+    },
+    "lighting": {
+      "floodlights": 8,
+      "floodlight_energy": 2.45,
+      "ambient_energy": 0.32,
+      "key_energy": 0.24,
+      "exposure": 1.04,
+      "contrast": 1.04,
+      "saturation": 0.96,
+      "glow": 0.72,
+      "lamp_glow": 7.5,
+      "board_glow": 2.0,
+      "crowd_brightness": 0.34,
+      "camera_flashes": 0.0,
+      "haze": 0.0009
+    }
+  },
+  "player_development": {
+    "default_age": 25,
+    "development_age_peak": 24,
+    "physical_decline_age": 30,
+    "development_rate": 0.0008,
+    "form_rating_weight": 0.28,
+    "between_match_recovery_hours": 36,
+    "attribute_variation": 0.055
+  }
+}

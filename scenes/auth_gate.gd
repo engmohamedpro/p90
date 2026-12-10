@@ -47,6 +47,7 @@ var status_label: Label
 var welcome_label: Label
 var register_mode := false
 var logout_confirm: Plus90YesNoDialog
+var _boot_status: Label
 
 
 func _ready() -> void:
@@ -63,6 +64,9 @@ func _ready() -> void:
         if SupabaseAuth.restore_session():
                 submit_button.disabled = true
                 _set_status("RESTORING SESSION...")
+
+        # Squad database warm-up state, surfaced like a packaged game's boot loader.
+        _mount_boot_status()
 
         # Keep the screen and all UI perfectly still on entrance.
         # The shared stadium background owns the only continuous zoom motion.
@@ -368,3 +372,32 @@ func _action(caption: String, primary: bool) -> Button:
         button.add_theme_color_override("font_hover_color", COLOR_BG if primary else COLOR_GOLD)
         button.add_theme_color_override("font_pressed_color", COLOR_BG if primary else COLOR_TEXT)
         return button
+
+
+## Squad database warm-up indicator: shown from boot until the gz dataset has
+## been decompressed and indexed on the background thread.
+func _mount_boot_status() -> void:
+        if DataManager.players_loaded:
+                return
+        _boot_status = Label.new()
+        _boot_status.text = "PREPARING PLAYER DATABASE…"
+        _boot_status.add_theme_font_override("font", Plus90Theme.font_display())
+        _boot_status.add_theme_font_size_override("font_size", 11)
+        _boot_status.add_theme_color_override("font_color", COLOR_MUTED)
+        _boot_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        _boot_status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+        _boot_status.offset_top = -44
+        _boot_status.offset_bottom = -30
+        add_child(_boot_status)
+        DataManager.players_ready.connect(_on_players_ready)
+        DataManager.players_failed.connect(_on_players_failed)
+
+func _on_players_ready() -> void:
+        if _boot_status != null:
+                _boot_status.queue_free()
+                _boot_status = null
+
+func _on_players_failed(_reason: String) -> void:
+        if _boot_status != null:
+                _boot_status.text = "PLAYER DATABASE OFFLINE"
+                _boot_status.modulate = COLOR_DANGER

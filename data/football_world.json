@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "season": "2026/27",
+  "registration_rules": {
+    "max_squad_size": 30,
+    "min_squad_size": 18,
+    "max_foreign_players": 17,
+    "max_goalkeepers": 3,
+    "registration_window_months": [
+      7,
+      8,
+      1
+    ]
+  },
+  "teams": [
+    {
+      "id": "falcons_fc",
+      "name": "FALCONS",
+      "short_name": "FAL",
+      "type": "club",
+      "country": "XX",
+      "stadium": "Falcons Arena",
+      "formation": "4-3-3",
+      "kit": {
+        "home": "home",
+        "away": "away"
+      },
+      "badge": "",
+      "squad": []
+    },
+    {
+      "id": "lions_fc",
+      "name": "LIONS",
+      "short_name": "LIO",
+      "type": "club",
+      "country": "XX",
+      "stadium": "Lions Park",
+      "formation": "4-2-3-1",
+      "kit": {
+        "home": "away",
+        "away": "home"
+      },
+      "badge": "",
+      "squad": []
+    },
+    {
+      "id": "hawks_fc",
+      "name": "HAWKS",
+      "short_name": "HAW",
+      "type": "club",
+      "country": "XX",
+      "stadium": "Hawks Ground",
+      "formation": "4-4-2",
+      "kit": {
+        "home": "home",
+        "away": "away"
+      },
+      "badge": "",
+      "squad": []
+    },
+    {
+      "id": "wolves_fc",
+      "name": "WOLVES",
+      "short_name": "WOL",
+      "type": "club",
+      "country": "XX",
+      "stadium": "Wolves Stadium",
+      "formation": "3-5-2",
+      "kit": {
+        "home": "away",
+        "away": "home"
+      },
+      "badge": "",
+      "squad": []
+    },
+    {
+      "type": "club",
+      "country": "XX",
+      "formation": "4-4-2",
+      "kit": {
+        "home": "home",
+        "away": "away"
+      },
+      "badge": "",
+      "squad": [],
+      "id": "sharks_fc",
+      "name": "SHARKS",
+      "short_name": "SHA",
+      "stadium": "Sharks Arena"
+    },
+    {
+      "type": "club",
+      "country": "XX",
+      "formation": "4-4-2",
+      "kit": {
+        "home": "home",
+        "away": "away"
+      },
+      "badge": "",
+      "squad": [],
+      "id": "eagles_fc",
+      "name": "EAGLES",
+      "short_name": "EAG",
+      "stadium": "Eagles Park"
+    },
+    {
+      "id": "national_demo",
+      "name": "NATIONAL SELECT",
+      "short_name": "NAT",
+      "type": "national",
+      "country": "XX",
+      "stadium": "National Stadium",
+      "formation": "4-3-3",
+      "kit": {
+        "home": "national_home",
+        "away": "national_away"
+      },
+      "badge": "",
+      "squad": []
+    }
+  ],
+  "competitions": [
+    {
+      "id": "demo_league",
+      "name": "Premier Division",
+      "short_name": "PD",
+      "type": "domestic_league",
+      "format": "league",
+      "season": "2026/27",
+      "team_ids": [
+        "falcons_fc",
+        "lions_fc",
+        "hawks_fc",
+        "wolves_fc"
+      ],
+      "points_win": 3,
+      "points_draw": 1,
+      "points_loss": 0,
+      "rules": {
+        "legs": 2,
+        "promotion_places": 2,
+        "relegation_places": 1
+      },
+      "fixtures": [],
+      "standings": {},
+      "status": "scheduled"
+    },
+    {
+      "id": "demo_cup",
+      "name": "National Cup",
+      "short_name": "NC",
+      "type": "domestic_cup",
+      "format": "knockout",
+      "season": "2026/27",
+      "team_ids": [
+        "falcons_fc",
+        "lions_fc",
+        "hawks_fc",
+        "wolves_fc"
+      ],
+      "rules": {
+        "extra_time": true,
+        "penalties": true,
+        "two_legs_until_final": false
+      },
+      "fixtures": [],
+      "standings": {},
+      "status": "scheduled"
+    },
+    {
+      "id": "demo_second_division",
+      "name": "Second Division",
+      "short_name": "SD",
+      "type": "domestic_league",
+      "format": "league",
+      "season": "2026/27",
+      "team_ids": [
+        "eagles_fc",
+        "sharks_fc"
+      ],
+      "points_win": 3,
+      "points_draw": 1,
+      "points_loss": 0,
+      "rules": {
+        "promotion_places": 1,
+        "relegation_places": 0
+      },
+      "fixtures": [],
+      "standings": {},
+      "status": "scheduled"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ config/icon="res://assets/branding/p90_full.png"
 SupabaseAuth="*res://core/supabase_auth.gd"
 DataManager="*res://core/data_manager.gd"
 ImageCache="*res://core/image_cache.gd"
+MatchSession="*res://core/match_session.gd"
 
 [display]
 
@@ -33,6 +34,11 @@ window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[physics]
+
+common/physics_ticks_per_second=30
+common/max_physics_steps_per_frame=2
 
 [rendering]
 

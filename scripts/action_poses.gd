@@ -1,0 +1,466 @@
+# ActionPoses: procedural poses for every action the simulation can start. There are no recorded clips:
+# each generator turns the action's timing (seconds since it started, the contact time, its length),
+# the real ball position and the sim's numbers (jump height, foot, variant, dive reach) into TARGETS for
+# the PoseRig, whose springs give the poses mass and continuity.
+#
+# Frame: metres, (forward, up, left) from the ground under the character. `k` scales every length to the
+# body (1.0 = a body whose standing pelvis is 0.9 m high). Arm / leg index 0 = left, 1 = right.
+# Jumps and dives are ballistic: the hips follow a parabola whose apex is the contact time.
+# Falling to the ground is NOT handled here: see ragdoll_body.gd.
+extends RefCounted
+
+const Rig := preload("res://scripts/pose_rig.gd")
+
+var rig                                  # PoseRig
+var k := 1.0
+var _b := Vector3.ZERO                   # the ball in the body frame
+var _clock := 0.0
+var alert := 0.0                         # set by the view: how ready-for-action the player is, 0..1
+var keeper := false
+var yaw0 := 0.0                          # heading the body lay in when the ragdoll ended; the get-up turns it back to 0
+
+func _init(p_rig) -> void:
+	rig = p_rig
+
+# s: the view's state dictionary (see PlayerView.advance). `core`: the gait core (kick state), may be null.
+func generate(s: Dictionary, action: String, t: float, length: float, contact: float, core, clock: float, run: float) -> void:
+	_clock = clock
+	k = clampf(rig.stand_h / 0.9, 0.7, 1.3)
+	_b = rig.to_frame(s.ball)
+	rig.clear_targets()
+	var side: float = -1.0 if float(s.get("act_foot", 1.0)) < 0.0 else 1.0      # -1 left boot, +1 right boot
+	var variant: String = String(s.get("act_variant", ""))
+	match action:
+		"":
+			_stance(s, run)
+		"pass", "shot", "cross", "fake_shot":
+			_kick(action, side, t, contact, core != null and core.kick_active())
+		"punt":
+			_punt(t, contact, length)
+		"header":
+			_header(variant, float(s.get("act_jump", 0.25)), t, contact, length, side)
+		"tackle":
+			_tackle(variant, side, t, contact, length)
+		"slide":
+			_slide(variant, side, t, contact, length)
+		"control", "chest":
+			_receive(action, variant, side, t, contact, length)
+		"stepover_l", "stepover_r", "feint_l", "feint_r", "dragback":
+			_skill(action, t, contact, length)
+		"stumble_l", "stumble_r", "stumble_fwd", "stumble_back":
+			_stumble(action, t, length)
+		"cut_l", "cut_r", "stop":
+			_stance(s, run)
+		"gk_catch", "gk_scoop", "gk_jump", "gk_punch":
+			_gk_claim(action, s, t, contact, length)
+		"gk_dive_low_l", "gk_dive_low_r", "gk_dive_high_l", "gk_dive_high_r":
+			_gk_dive(action, s, t, contact, length)
+		"gk_throw":
+			_gk_throw(t, contact, length)
+		"throw_in":
+			_throw_in(t, contact, length)
+		"throw_hold":
+			_throw_hold()
+		"getup", "getup_back":
+			_getup(action == "getup_back", t, length)
+		"cheer":
+			_celebrate(int(s.get("celebrate_style", 0)), float(s.get("celebrate_phase", 0.0)))
+		_:
+			_stance(s, run)
+
+# ---- helpers ---------------------------------------------------------------------------------------------------
+func _ramp(t: float, a: float, b: float) -> float:
+	return smoothstep(a, b, t)
+
+# 0 -> 1 -> 0 parabola over [t0, t1]: a ballistic hop. Zero outside.
+func _hop(t: float, t0: float, t1: float) -> float:
+	if t <= t0 or t >= t1:
+		return 0.0
+	var u := (t - t0) / (t1 - t0)
+	return 4.0 * u * (1.0 - u)
+
+# A leg's foot hanging from the pelvis at (lift, side offset) with the body pitched and rolled:
+# the pelvis-local foot position is rotated the way PoseRig rotates the pelvis (pitch, then roll).
+func _hang(i: int, h: float, off: float, pitch: float, roll: float, spread: float, fwd: float, bend: float, planted: bool = false) -> void:
+	var lat := (1.0 if i == 0 else -1.0) * spread
+	var down := -(0.86 * k) * (1.0 - bend)
+	var f := fwd
+	var u := down
+	var f2 := f * cos(pitch) + u * sin(pitch)
+	var u2 := -f * sin(pitch) + u * cos(pitch)
+	var l2 := lat * cos(roll) + u2 * sin(roll)
+	var u3 := -lat * sin(roll) + u2 * cos(roll)
+	var sole := maxf(0.0, h + u3 - 0.09 * k)
+	rig.foot(i, f2, sole, off + l2, 1.0, 0.0, planted)
+
+# ---- standing, ready, carrying, running ------------------------------------------------------------------------
+func _stance(s: Dictionary, run: float) -> void:
+	var idle := 1.0 - run
+	rig.body(-0.05 * k * alert * idle, 0.0, 0.0, 0.0, 0.0, 0.0)
+	rig.trunk(0.10 * alert * idle, 0.0, 0.0)
+	if bool(s.get("holding", false)):
+		# Both hands round the ball at the chest.
+		var pop := 0.5 + 0.5 * sin(_clock * 1.7)
+		rig.hand(0, 0.36 * k, 1.22 * k, 0.12 * k, 1.0)
+		rig.hand(1, 0.36 * k, 1.22 * k, -0.12 * k, 1.0)
+		rig.trunk(0.06, 0.0, 0.0)
+		return
+	if alert > 0.05 and run < 0.7:
+		# Hands out in front, elbows bent: ready to react.
+		var a := alert * idle
+		var wide := 0.30 if keeper else 0.26
+		rig.hand(0, 0.30 * k, 1.02 * k, wide * k, a * 0.9)
+		rig.hand(1, 0.30 * k, 1.02 * k, -wide * k, a * 0.9)
+	if bool(s.get("despair", 0.0) > 0.0) and run < 0.4:
+		rig.hand(0, 0.12 * k, 1.70 * k, 0.10 * k, 1.0)
+		rig.hand(1, 0.12 * k, 1.70 * k, -0.10 * k, 1.0)
+		rig.trunk(0.14, 0.0, 0.0, 0.35, 0.0)
+
+# ---- kicking (legs come from the gait core's wind-up and swing; this is the rest of the body) ------------------
+func _kick(action: String, side: float, t: float, c: float, core_leg: bool) -> void:
+	var kicking := 1 if side > 0.0 else 0
+	var free := 1 - kicking
+	var lat_free := 1.0 if free == 0 else -1.0
+	var wind := _ramp(t, 0.02, c * 0.8) * (1.0 - _ramp(t, c * 0.82, c + 0.04))
+	var follow := _ramp(t, c * 0.55, c + 0.05) * (1.0 - _ramp(t, c + 0.18, c + 0.5))
+	var power := 1.0 if action == "shot" else (0.8 if action == "cross" else 0.6)
+	# Trunk coils against the boot, then whips through; the free arm swings out the other way.
+	rig.body(-0.03 * k * wind - 0.02 * k * follow, 0.0, 0.0, 0.0, 0.0, 0.0)
+	rig.trunk(0.10 * wind + 0.20 * follow * power, -0.10 * side * follow, (-0.35 * wind + 0.45 * follow) * side * power)
+	rig.hand(free, 0.10 * k, 1.20 * k, lat_free * (0.55 + 0.25 * wind) * k, clampf(wind + follow, 0.0, 1.0))
+	rig.hand(kicking, -0.15 * k, 1.05 * k, -lat_free * 0.28 * k, 0.8 * clampf(wind + follow, 0.0, 1.0))
+	if not core_leg:
+		_swing_leg(kicking, side, t, c, power)
+
+# Fallback boot swing (fake shot, keeper punt, or a core that is not stepped): back, accelerate, through.
+func _swing_leg(i: int, side: float, t: float, c: float, power: float) -> void:
+	var lat := (1.0 if i == 0 else -1.0) * 0.10 * k
+	var back := _ramp(t, 0.0, c * 0.75)
+	var through := _ramp(t, c * 0.72, c)
+	var out := _ramp(t, c, c + 0.3)
+	var f: float = lerpf(-0.45 * k * back, _b.x - 0.05, through)
+	f = lerpf(f, 0.85 * k * power, out)
+	var u: float = lerpf(0.30 * k * back, maxf(0.06, _b.y - 0.02), through)
+	u = lerpf(u, 0.75 * k * power, out)
+	rig.foot(i, f, u, lat + (_b.z - lat) * through, clampf(back + through, 0.0, 1.0) * (1.0 - _ramp(t, c + 0.45, c + 0.7)), 0.0)
+
+# Keeper punt: the ball is dropped from both hands and met on the volley.
+func _punt(t: float, c: float, length: float) -> void:
+	var drop := _ramp(t, c * 0.45, c)
+	var hold := 1.0 - _ramp(t, c * 0.55, c * 0.9)
+	rig.hand(0, 0.38 * k, lerpf(1.30, 0.75, drop) * k, 0.14 * k, hold + 0.3)
+	rig.hand(1, 0.38 * k, lerpf(1.30, 0.75, drop) * k, -0.14 * k, hold + 0.3)
+	rig.trunk(0.08 + 0.12 * _ramp(t, c, c + 0.15), 0.0, 0.0)
+	_swing_leg(1, 1.0, t, c, 1.15)
+
+# ---- aerial: header --------------------------------------------------------------------------------------------
+func _header(variant: String, jump: float, t: float, c: float, length: float, side: float) -> void:
+	var j := clampf(jump, 0.10, 0.60) * k
+	var crouch := _ramp(t, 0.0, c * 0.35) * (1.0 - _ramp(t, c * 0.35, c * 0.5))
+	var air := _hop(t, c * 0.45, c * 1.55)
+	var windup := _ramp(t, c * 0.35, c * 0.9) * (1.0 - _ramp(t, c * 0.9, c + 0.03))
+	var snap := _ramp(t, c * 0.9, c + 0.05) * (1.0 - _ramp(t, c + 0.15, c + 0.45))
+	var diving := variant == "diving"
+	var h := j * air - 0.10 * k * crouch
+	var pitch := 0.0
+	if diving:
+		pitch = 1.15 * _ramp(t, c * 0.4, c + 0.05) * (1.0 - _ramp(t, c + 0.2, c + 0.5))
+		rig.hand(0, 0.55 * k, 1.35 * k - 0.25 * k * air, 0.20 * k, 0.9 * air)
+		rig.hand(1, 0.55 * k, 1.35 * k - 0.25 * k * air, -0.20 * k, 0.9 * air)
+	else:
+		# Arms out for balance, flung back with the head.
+		rig.hand(0, -0.05 * k, 1.50 * k, 0.62 * k, 0.85 * air)
+		rig.hand(1, -0.05 * k, 1.50 * k, -0.62 * k, 0.85 * air)
+	rig.body(h, 0.0, 0.0, pitch, 0.0, 0.0)
+	var arch := -0.34 * windup + 0.55 * snap
+	if variant == "down":
+		arch = -0.10 * windup + 0.35 * snap
+	rig.trunk(arch, 0.0, (0.25 * snap * side) if variant == "glance" else 0.0, 0.35 * snap, 0.3 * snap * side if variant == "glance" else 0.0)
+	# In the air the legs leave the grass: knees tuck, one leg a little ahead.
+	var fly := clampf(air * 4.0, 0.0, 1.0)
+	for i in 2:
+		var sgn := 1.0 if i == 0 else -1.0
+		rig.foot(i, (-0.10 + 0.12 * sgn * side) * k, maxf(0.0, h + 0.15 * k), sgn * 0.12 * k, fly, 0.25 * fly)
+
+# ---- duels -------------------------------------------------------------------------------------------------------
+func _tackle(variant: String, side: float, t: float, c: float, length: float) -> void:
+	var leg := 1 if side > 0.0 else 0
+	var other := 1 - leg
+	var lat := 1.0 if leg == 0 else -1.0
+	var reach := _ramp(t, 0.04, c) * (1.0 - _ramp(t, c + 0.1, c + 0.38))
+	var lunge := 1.0 if variant == "lunge" else (0.55 if variant == "block" else 0.7)
+	var tx := clampf(_b.x, 0.35 * k, 1.1 * k)
+	var tz := clampf(_b.z, -0.4 * k, 0.4 * k)
+	rig.body(-(0.07 + 0.12 * lunge) * k * reach, 0.10 * k * reach * lunge, 0.0, 0.30 * reach * lunge, 0.0, 0.0)
+	rig.trunk(0.12 * reach, 0.0, 0.0, 0.12 * reach)
+	rig.foot(leg, tx, 0.10 * k, tz + lat * 0.05 * k, reach, 0.0)
+	# Hands out to the sides for balance, or up for a block.
+	var out := 0.55 if variant != "block" else 0.30
+	rig.hand(0, 0.15 * k, 1.05 * k, out * k, 0.8 * reach)
+	rig.hand(1, 0.15 * k, 1.05 * k, -out * k, 0.8 * reach)
+	# The standing boot is planted beside the ball while the other leg goes through.
+	rig.foot(other, 0.0, 0.0, -lat * 0.2 * k, reach, 0.0, true)
+
+# Feet-first slide: the sim carries the root along the ground; the body goes down, leans back on a hand,
+# the tackling leg reaches along the grass, the other is folded under, then he gets up.
+func _slide(variant: String, side: float, t: float, c: float, length: float) -> void:
+	var leg := 1 if side > 0.0 else 0
+	var other := 1 - leg
+	var lat := 1.0 if leg == 0 else -1.0
+	var down := _ramp(t, 0.0, c)
+	var up := _ramp(t, length - 0.75, length - 0.1)
+	var d := down * (1.0 - up)
+	var hook := variant == "hook"
+	var h := lerpf(0.9 * k, 0.24 * k, d)
+	var pitch := -1.05 * d                                 # leaning back
+	var roll := lat * (0.5 if hook else 0.25) * d
+	rig.body(h - 0.9 * k, -0.15 * k * d, 0.0, pitch, roll, 0.0)
+	rig.trunk(0.25 * d, 0.0, 0.0, 0.35 * d, 0.0)
+	rig.foot(leg, 0.95 * k * d + 0.1, 0.11 * k * (1.0 - 0.5 * d) + 0.02, lat * 0.12 * k, d, -0.2)
+	rig.foot(other, 0.10 * k, 0.24 * k * d + 0.02, -lat * (0.30 * k) * d, d, 0.0)
+	# One hand drags on the ground behind, the other is up for balance.
+	rig.hand(other, -0.30 * k, 0.12 * k + 0.05, -lat * 0.40 * k, d)
+	rig.hand(leg, 0.30 * k, 0.95 * k, lat * 0.55 * k, d)
+
+# ---- receiving --------------------------------------------------------------------------------------------------
+func _receive(action: String, variant: String, side: float, t: float, c: float, length: float) -> void:
+	var active := _ramp(t, 0.0, maxf(0.05, c)) * (1.0 - _ramp(t, c + 0.08, c + 0.36))
+	if action == "chest" or variant in ["chest", "chest_turn", "chest_cushion"]:
+		var wide := 0.45
+		rig.body(-0.06 * k * active, 0.0, 0.0, 0.0, 0.0, 0.0)
+		rig.trunk(-0.28 * active, 0.0, 0.0, 0.25 * active, 0.0)
+		rig.hand(0, 0.05 * k, 1.28 * k, wide * k, 0.9 * active)
+		rig.hand(1, 0.05 * k, 1.28 * k, -wide * k, 0.9 * active)
+		return
+	var foot := 1 if side > 0.0 else 0
+	var lat := 1.0 if foot == 0 else -1.0
+	# The boot goes to the ball and gives with it: it meets it, then draws back a hand's breadth.
+	var meet := _ramp(t, 0.0, c)
+	var give := _ramp(t, c, c + 0.12)
+	var fx: float = lerpf(0.25 * k, _b.x, meet) - 0.12 * k * give
+	var fu := maxf(0.05 * k, lerpf(0.20 * k, _b.y - 0.02, meet))
+	rig.foot(foot, fx, fu, lerpf(lat * 0.12 * k, _b.z, meet), active, 0.0)
+	rig.body(-0.05 * k * active, 0.0, 0.0, 0.10 * active, 0.0, 0.0)
+	rig.trunk(0.10 * active, 0.0, 0.0, 0.2 * active)
+	rig.hand(1 - foot, 0.05 * k, 1.05 * k, -lat * 0.55 * k, 0.8 * active)
+	rig.hand(foot, 0.05 * k, 1.00 * k, lat * 0.35 * k, 0.5 * active)
+
+# ---- skills ------------------------------------------------------------------------------------------------------
+func _skill(action: String, t: float, c: float, length: float) -> void:
+	var sgn := -1.0 if action.ends_with("_r") else 1.0                # + the player's left
+	var active := _ramp(t, 0.0, c * 0.5) * (1.0 - _ramp(t, c + 0.1, length))
+	var over := _ramp(t, c * 0.3, c * 0.9)
+	if action.begins_with("stepover"):
+		var foot := 1 if sgn < 0.0 else 0
+		var lat := 1.0 if foot == 0 else -1.0
+		# The boot circles the ball from one side to the other without touching it.
+		var u := clampf(t / maxf(0.1, c * 1.8), 0.0, 1.0)
+		var arc := sin(u * PI)
+		rig.foot(foot, _b.x + 0.04, _b.y + 0.20 * k * arc + 0.03, lerpf(lat * 0.20 * k, -lat * 0.25 * k, u) + _b.z * 0.2, active, 0.0)
+		rig.body(-0.03 * k * active, 0.0, lat * 0.04 * k * (1.0 - u) , 0.08 * active, lat * 0.12 * (1.0 - u) * active, 0.0)
+		rig.trunk(0.10 * active, lat * 0.1 * u, 0.0)
+		rig.hand(0, 0.10 * k, 1.05 * k, 0.55 * k, active * 0.8)
+		rig.hand(1, 0.10 * k, 1.05 * k, -0.55 * k, active * 0.8)
+	elif action.begins_with("feint"):
+		# Weight dropped to one side, shoulder dips, boots stay near the ball: the defender goes the wrong way.
+		var shift := sin(clampf(t / maxf(0.1, length * 0.8), 0.0, 1.0) * PI)
+		rig.body(-0.05 * k * shift, 0.0, sgn * 0.14 * k * shift, 0.10 * shift, sgn * 0.20 * shift, 0.0)
+		rig.trunk(0.10 * shift, sgn * 0.14 * shift, -sgn * 0.3 * shift, 0.0, sgn * 0.25 * shift)
+		rig.hand(0, 0.15 * k, 1.05 * k, (0.5 + 0.2 * sgn * shift) * k, 0.7 * shift)
+		rig.hand(1, 0.15 * k, 1.05 * k, -(0.5 - 0.2 * sgn * shift) * k, 0.7 * shift)
+	else:
+		# Dragback: the sole comes down on top of the ball and rolls it back under the body.
+		var back := _ramp(t, 0.04, c + 0.06)
+		var foot := 1 if _b.z < 0.0 else 0
+		rig.foot(foot, lerpf(_b.x + 0.02, -0.05 * k, back), _b.y + 0.07 * k * (1.0 - back) + 0.05, lerpf(_b.z, 0.0, back) , active, -0.35 * (1.0 - back))
+		rig.body(-0.06 * k * active, -0.05 * k * back, 0.0, 0.14 * active, 0.0, 0.0)
+		rig.trunk(0.18 * active, 0.0, 0.0, 0.3 * active)
+		rig.hand(0, 0.10 * k, 1.05 * k, 0.5 * k, active * 0.8)
+		rig.hand(1, 0.10 * k, 1.05 * k, -0.5 * k, active * 0.8)
+
+func _stumble(action: String, t: float, length: float) -> void:
+	var u := clampf(t / maxf(0.1, length), 0.0, 1.0)
+	var lurch := sin(u * PI) * (1.0 - 0.4 * u)
+	var dir := 1.0
+	var roll := 0.0
+	if action == "stumble_back":
+		dir = -1.0
+	elif action == "stumble_l":
+		roll = 0.3
+	elif action == "stumble_r":
+		roll = -0.3
+	var flail := sin(u * 11.0) * 0.12
+	rig.body(-0.10 * k * lurch, 0.05 * k * dir * lurch, 0.0, 0.30 * dir * lurch, roll * lurch, 0.0)
+	rig.trunk(0.15 * dir * lurch, 0.0, 0.0, 0.0)
+	rig.hand(0, (0.10 + flail) * k, (1.25 + 0.2 * lurch) * k, 0.75 * k, lurch)
+	rig.hand(1, (0.10 - flail) * k, (1.25 + 0.2 * lurch) * k, -0.75 * k, lurch)
+
+# ---- goalkeeper ---------------------------------------------------------------------------------------------------
+# Catching, scooping, jumping for a high ball, punching. The hands go to the real ball point (`ik_point`),
+# the body rises and falls ballistically with the ball's height, the grip is drawn into the chest after contact.
+func _gk_claim(action: String, s: Dictionary, t: float, c: float, length: float) -> void:
+	var p: Vector3 = rig.to_frame(s.get("ik_point", s.ball))
+	var reach := _ramp(t, 0.0, c)
+	var hold := _ramp(t, c, c + 0.18)
+	var settle := _ramp(t, c + 0.18, length)
+	var tx: float = lerpf(0.35 * k, p.x - 0.09, reach)
+	var ty: float = lerpf(1.1 * k, p.y, reach)
+	var tz: float = p.z
+	# Hands finish at the chest once the ball is in them.
+	tx = lerpf(tx, 0.34 * k, hold)
+	ty = lerpf(ty, 1.20 * k, hold)
+	tz = lerpf(tz, 0.0, hold)
+	var gap := 0.10 * k * (1.0 - hold)
+	var w := 1.0 - 0.2 * settle
+	var lift := 0.0
+	var pitch := 0.0
+	if action == "gk_jump" or action == "gk_punch":
+		var up := clampf((p.y - 1.9 * k) / (0.9 * k), 0.0, 1.0) + 0.25
+		lift = 0.45 * k * up * _hop(t, c * 0.2, c * 1.75)
+		pitch = -0.15 * _hop(t, c * 0.2, c * 1.75)
+		for i in 2:
+			rig.foot(i, (-0.12 + 0.14 * (1.0 if i == 0 else -1.0)) * k, maxf(0.0, lift * 0.95), (1.0 if i == 0 else -1.0) * 0.12 * k, _ramp(lift, 0.02, 0.1), 0.3)
+	elif action == "gk_scoop":
+		var low := _ramp(t, 0.0, c) * (1.0 - _ramp(t, c + 0.15, length))
+		lift = -0.32 * k * low
+		pitch = 0.75 * low
+	else:
+		lift = -0.04 * k * reach * (1.0 - hold)
+		pitch = 0.08 * reach
+	rig.body(lift, 0.0, 0.0, pitch, 0.0, 0.0)
+	rig.trunk(0.08, 0.0, 0.0, 0.2 * reach)
+	if action == "gk_punch":
+		rig.hand(0, tx, ty, tz + gap, w)
+		rig.hand(1, tx, ty, tz - gap, w)
+	else:
+		rig.hand(0, tx, ty, tz + gap, w)
+		rig.hand(1, tx, ty, tz - gap, w)
+
+# A diving save. The sim moves the root to the point where the dive would be if the keeper only stretched
+# his body; the pose supplies the rest: crouch and push, roll into the air towards the ball, hands at the
+# ball, land on the side, slide, then get back to his feet.
+func _gk_dive(action: String, s: Dictionary, t: float, c: float, length: float) -> void:
+	var sg := 1.0 if action.ends_with("_l") else -1.0           # + = dive to his left
+	var high := action.begins_with("gk_dive_high")
+	var p: Vector3 = rig.to_frame(s.get("ik_point", s.ball))
+	var load_ := _ramp(t, 0.0, c * 0.45)
+	var fly := _ramp(t, c * 0.35, c)
+	var land := _ramp(t, c, c + 0.35)
+	var rise := _ramp(t, length - 0.8, length - 0.05)
+	var flat := fly * (1.0 - rise)
+	var ground := land * (1.0 - rise)
+	var roll := sg * (1.25 * fly + 0.3 * land) * (1.0 - rise)
+	var lift := -0.14 * k * load_ * (1.0 - fly)
+	var arc := _hop(t, c * 0.35, c + 0.35)
+	lift += (0.40 if high else 0.10) * k * arc
+	var h := 0.9 * k + lift
+	h = lerpf(h, 0.24 * k, ground)
+	var off := sg * clampf(absf(p.z) - 0.8 * k, 0.0, 0.9 * k) * flat
+	rig.body(h - 0.9 * k, 0.0, off, -0.10 * fly + 0.0, roll, 0.0)
+	rig.trunk(0.10 * load_ * (1.0 - fly), -sg * 0.25 * fly, 0.0, 0.2 * flat, sg * 0.4 * flat)
+	# Hands to the ball point: both for a catch, the far one trailing.
+	var near := 0 if sg > 0.0 else 1
+	var far := 1 - near
+	var reach_x: float = clampf(p.x, 0.1 * k, 0.9 * k)
+	var reach_y: float = clampf(p.y, 0.1, 2.2 * k)
+	var reach_z: float = clampf(p.z, -1.8 * k, 1.8 * k)
+	var hand_w := fly * (1.0 - rise * 1.0)
+	rig.hand(near, reach_x, reach_y, reach_z, hand_w)
+	rig.hand(far, reach_x, reach_y, reach_z - sg * 0.12 * k, hand_w * 0.9)
+	# Legs trail the body, then lie along the ground.
+	var bend := 0.25 * fly
+	_hang(0, h, off, -0.10 * fly, roll, 0.10 * k, -0.10 * k * flat, bend)
+	_hang(1, h, off, -0.10 * fly, roll, 0.10 * k, 0.10 * k * flat, bend + 0.15 * fly)
+	rig.tgt[Rig.CH_LEG + 3] = flat
+	rig.tgt[Rig.CH_LEG + 5 + 3] = flat
+
+func _gk_throw(t: float, c: float, length: float) -> void:
+	var back := _ramp(t, 0.0, c * 0.7)
+	var through := _ramp(t, c * 0.7, c + 0.03)
+	var after := _ramp(t, c + 0.05, c + 0.35)
+	# Right arm: ball held low, swung back, bowled forward past the hip.
+	var hx: float = lerpf(0.35 * k, -0.45 * k, back)
+	hx = lerpf(hx, 0.75 * k, through)
+	hx = lerpf(hx, 0.25 * k, after)
+	var hy: float = lerpf(1.20 * k, 0.95 * k, back)
+	hy = lerpf(hy, 1.05 * k, through)
+	rig.hand(1, hx, hy, -0.30 * k, 1.0)
+	rig.hand(0, 0.30 * k, 1.05 * k, 0.45 * k, 0.8 * (back + through))
+	rig.body(-0.05 * k * back, 0.0, 0.0, 0.12 * through, 0.0, 0.0)
+	rig.trunk(0.05 + 0.18 * through, 0.0, (0.5 * back - 0.8 * through) * 0.8 + 0.3 * after)
+
+func _throw_in(t: float, c: float, length: float) -> void:
+	var back := _ramp(t, 0.1, c * 0.75)
+	var through := _ramp(t, c * 0.75, c + 0.02)
+	var after := _ramp(t, c + 0.05, c + 0.4)
+	var hx: float = lerpf(0.0, -0.28 * k, back)
+	hx = lerpf(hx, 0.55 * k, through)
+	hx = lerpf(hx, 0.30 * k, after)
+	var hy: float = lerpf(2.00 * k, 2.12 * k, back)
+	hy = lerpf(hy, 1.85 * k, through)
+	hy = lerpf(hy, 1.20 * k, after)
+	rig.hand(0, hx, hy, 0.12 * k, 1.0)
+	rig.hand(1, hx, hy, -0.12 * k, 1.0)
+	rig.body(-0.03 * k * back, 0.04 * k * through, 0.0, 0.0, 0.0, 0.0)
+	rig.trunk(-0.45 * back + 0.85 * through - 0.4 * after, 0.0, 0.0, -0.3 * back + 0.5 * through)
+
+func _throw_hold() -> void:
+	rig.hand(0, 0.0, 2.02 * k, 0.12 * k, 1.0)
+	rig.hand(1, 0.0, 2.02 * k, -0.12 * k, 1.0)
+	rig.trunk(-0.16, 0.0, 0.0, -0.2)
+
+# ---- celebrations ---------------------------------------------------------------------------------------------------
+func _celebrate(style: int, phase_off: float) -> void:
+	var ph := _clock + phase_off * 4.0
+	match style:
+		0:
+			# Arms out like wings, banking left and right.
+			var bank := sin(ph * 3.2)
+			rig.body(0.0, 0.0, 0.0, 0.08, bank * 0.22, 0.0)
+			rig.hand(0, 0.0, (1.40 + 0.12 * bank) * k, 0.95 * k, 1.0)
+			rig.hand(1, 0.0, (1.40 - 0.12 * bank) * k, -0.95 * k, 1.0)
+			rig.trunk(0.10, 0.0, 0.0, -0.1)
+		1:
+			# Jumping fist pump.
+			var hop := pow(maxf(0.0, sin(ph * 4.2)), 2.0)
+			rig.body(0.32 * k * hop, 0.0, 0.0, 0.0, 0.0, 0.0)
+			rig.hand(1, 0.12 * k, (1.85 + 0.12 * hop) * k, -0.18 * k, 1.0)
+			rig.hand(0, 0.25 * k, 1.20 * k, 0.30 * k, 1.0)
+			rig.trunk(0.1 * hop, 0.0, 0.2, -0.1)
+			for i in 2:
+				rig.foot(i, 0.0, maxf(0.0, 0.32 * k * hop * 0.9), (1.0 if i == 0 else -1.0) * 0.12 * k, clampf(hop * 4.0, 0.0, 1.0), 0.3)
+		2:
+			# Both arms to the sky, chest out, head back.
+			var pulse := 0.5 + 0.5 * sin(ph * 2.6)
+			rig.hand(0, 0.05 * k, (2.00 + 0.10 * pulse) * k, 0.30 * k, 1.0)
+			rig.hand(1, 0.05 * k, (2.00 + 0.10 * pulse) * k, -0.30 * k, 1.0)
+			rig.trunk(-0.12, 0.0, 0.0, -0.35)
+		_:
+			# Low roar: knees dipping, arms out and fists up.
+			var dip := 0.5 + 0.5 * sin(ph * 3.5)
+			rig.body(-0.16 * k * dip, 0.0, 0.0, 0.1, 0.0, 0.0)
+			rig.hand(0, 0.15 * k, 1.35 * k, 0.55 * k, 1.0)
+			rig.hand(1, 0.15 * k, 1.35 * k, -0.55 * k, 1.0)
+			rig.trunk(0.16, 0.0, 0.0, -0.2)
+
+# Getting up after a fall: gather the hands and feet, push the hips up, rise. Face down (`getup`) he pushes
+# up on his hands; face up (`getup_back`) he sits up and rolls onto his feet.
+func _getup(on_back: bool, t: float, length: float) -> void:
+	var sg := -1.0 if on_back else 1.0
+	var p1 := _ramp(t, 0.0, length * 0.30)
+	var p2 := _ramp(t, length * 0.25, length * 0.62)
+	var p3 := _ramp(t, length * 0.55, length * 0.92)
+	var pitch := sg * (1.50 * (1.0 - p2) + 0.80 * p2 * (1.0 - p3))
+	var h := lerpf(lerpf(0.20 * k, 0.55 * k, p2), 0.9 * k, p3)
+	rig.body(h - 0.9 * k, 0.0, 0.0, pitch, 0.0, yaw0 * (1.0 - p3))
+	rig.trunk(0.0, 0.0, 0.0, -0.3 * sg * (1.0 - p3), 0.0)
+	var hand_w := (0.2 + 0.8 * p1) * (1.0 - p3)
+	var hx := (0.50 * k) if not on_back else (-0.28 * k)
+	rig.hand(0, hx, 0.05 + 0.10 * k * p2, 0.28 * k, hand_w, true)
+	rig.hand(1, hx, 0.05 + 0.10 * k * p2, -0.28 * k, hand_w, true)
+	var bend := 0.5 * (1.0 - p3)
+	_hang(0, h, 0.0, pitch, 0.0, 0.10 * k, 0.0, bend, true)
+	_hang(1, h, 0.0, pitch, 0.0, 0.10 * k, 0.0, bend, true)
+	var legw := 1.0 - _ramp(t, length * 0.85, length)
+	rig.tgt[Rig.CH_LEG + 3] = legw
+	rig.tgt[Rig.CH_LEG + 5 + 3] = legw

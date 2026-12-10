@@ -40,3 +40,9 @@ If the catalogue grows, store the same JSON payloads as actual `.json.gz` files 
 - At most three image requests run at once, and repeated URLs share one in-flight request.
 - PNG/JPEG/WebP response bytes are decoded by Godot and saved as local PNG cache entries keyed by the source URL hash.
 - If the host blocks hotlinking, the device is offline, or a URL is invalid, the picker keeps its fallback icon rather than blocking team selection.
+
+## Squad database (players.json.gz) and the live match
+
+`data/shared/players.json.gz` is the 173k-player squad database (a gzip stream of the plain JSON array, not a renamed file). At app start `DataManager.warm_players()` decompresses and parses it on a background thread — the gzip trailer's 4-byte ISIZE field supplies the exact decompressed length — and folds it into a per-team index of compact text rows, then drops the 49 MB raw payload. The auth gate shows a small "PREPARING PLAYER DATABASE" line while this runs. Quick Match kickoff can hold on that warm-up briefly; it never blocks the boot flow itself.
+
+Selecting two clubs and pressing KICK OFF now arms `MatchSession` (the `core/match_session.gd` autoload) with both clubs and enters `res://scenes/match.tscn`, the broadcast match engine. The session builds a match cfg (real club names and short codes over the shipped `data/match.json` base) and a roster from the strongest available players per formation slot (position buckets with fallbacks, market value ordering; a handful of clubs with tiny squads get filler names so every fixture still fields a full XI). `scripts/main.gd` consumes that instead of the demo data when a session is armed, and an Exit button in the match HUD returns to the portrait home flow.

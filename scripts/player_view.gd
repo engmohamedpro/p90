@@ -1,0 +1,966 @@
+# Presentation of one player. The simulation owns position, facing and actions;
+# this node blends the animations, leans with acceleration, adds running cuts and
+# stops, gives the body spring (trunk, arms and knees that yield, overshoot and
+# settle), turns the head to the ball, and moves arms, hands or boots onto the
+# ball or an opponent with two-bone IK.
+# On top of that (see set_body, _soft_joints, _vitality): every player has his own
+# frame (muscle, waist, face, head size, hair) through blend shapes on the shared
+# avatars, hands, forearms, shoulders and head trail the captured pose like loose
+# joints, and tired players breathe harder, hunch and sweat.
+extends Node3D
+
+const ProceduralLocomotion := preload("res://scripts/procedural_locomotion.gd")
+const PoseRig := preload("res://scripts/pose_rig.gd")
+const ActionPoses := preload("res://scripts/action_poses.gd")
+const RagdollBody := preload("res://scripts/ragdoll_body.gd")
+const GAITS := ["walk", "jog", "sprint"]
+# Actions whose legs come from the procedural kick swing (when the simulation has one running);
+# every other action keeps its captured legs.
+const PROCEDURAL_KICKS := ["pass", "shot", "cross"]
+const ARM_BONES := ["Clavicle", "UpperArm", "Forearm", "Hand", "Finger"]
+const HAIR_DIR := "res://models/hair/"
+const BODY_SHAPES := ["muscle", "waist", "face_slim", "head_small", "hair_crop"]
+# Blend2 nodes with sync on evaluate BOTH inputs every frame even at weight 0, so every player
+# evaluated all eight animation clips (80 bones each) every frame although one or two are showing.
+# Every clip is placed by an explicit seek each frame, so skipping a branch that has weight 0 gives
+# the same pose for a fraction of the work. Set to false to get the old behaviour back.
+const SKIP_ZERO_WEIGHT_CLIPS := true
+# Animation parameter paths, built once (they were formatted into new strings every frame).
+static var _fabric_nrm: ImageTexture = null
+
+static func _get_fabric_normal() -> ImageTexture:
+	if _fabric_nrm != null:
+		return _fabric_nrm
+	const S := 256
+	var img := Image.create(S, S, false, Image.FORMAT_RGB8)
+	for y in S:
+		for x in S:
+			var nx := 0.5 + 0.14 * sin(float(x) * TAU / 4.0)
+			var ny := 0.5 + 0.14 * cos(float(y) * TAU / 4.0)
+			img.set_pixel(x, y, Color(nx, ny, 1.0))
+	img.generate_mipmaps()
+	_fabric_nrm = ImageTexture.create_from_image(img)
+	return _fabric_nrm
+# Joints that follow the captured pose through a damped rotational spring, so the
+# hands flick, the head settles and the shoulders roll instead of moving rigidly:
+# [bone, natural frequency (Hz), damping ratio]. Low ratios overshoot more.
+const SOFT_JOINTS := [
+	["Bip01 Head", 6.0, 0.85],
+	["Bip01 Neck", 6.5, 0.9],
+	["Bip01 L Clavicle", 5.0, 0.9],
+	["Bip01 R Clavicle", 5.0, 0.9],
+	["Bip01 L Forearm", 8.0, 0.78],
+	["Bip01 R Forearm", 8.0, 0.78],
+	["Bip01 L Hand", 9.0, 0.7],
+	["Bip01 R Hand", 9.0, 0.7],
+]
+
+var _c: Dictionary
+var _meta: Dictionary
+var _lean: Node3D
+var _skel: Skeleton3D
+var _length := {}
+var _arms := []                     # [[upper, fore, hand], [upper, fore, hand]]
+var _legs := []                     # [[thigh, calf, foot], [thigh, calf, foot]], left first
+var _spine := -1
+var _waist := -1
+var _neck := -1
+var _head := -1
+var _pelvis := 0
+var _chest := -1
+var _clavicles := []                # left, right
+var _avatar := ""
+var _blend_meshes: Array = []       # mesh instances that carry the body blend shapes
+var _tint := Color.WHITE
+var _stamina := 0.72                # fit players breathe less for the same effort
+var _tired := 0.0                   # smoothed 0..1 fatigue
+var _breath := randf() * TAU
+var _sweat := 0.0                   # tiredness last written to the skin
+var _soft_bone := PackedInt32Array()
+var _soft_q: Array = []             # current rotation of each soft joint
+var _soft_w := PackedVector3Array() # its angular velocity
+var _soft_k := PackedFloat32Array()
+var _soft_c := PackedFloat32Array()
+var _soft_ready := false
+
+# Damped springs layered over the captured poses: [value, velocity].
+var _trunk_f := Vector2.ZERO        # forward bend
+var _trunk_l := Vector2.ZERO        # side bend, + to the left
+var _trunk_y := Vector2.ZERO        # shoulders turned ahead of the hips
+var _neck_f := Vector2.ZERO
+var _arm_out := Vector2.ZERO        # arms thrown out for balance
+var _arm_swing := Vector2.ZERO
+var _dip := Vector2.ZERO            # knees giving, metres
+var _jolt_serial := -1
+var _prev_accel := Vector2.ZERO
+var _prev_height := -1.0
+var _prev_fall := 0.0               # vertical speed of the hips
+var _brace := 0.0                   # arm held against an opponent
+var _brace_arm := 0
+
+var _posture := 0.0                 # crouched, arms-out dribbling stance
+# Personal movement signature: cadence, forward lean at pace, arm carriage.
+var _despair := 0.0
+var gait_rate := 1.0
+var head_scale := 0.95             # real heads are ~12.5% of stature; the scanned heads run large
+var run_lean := 0.0
+var arm_carry := 0.0
+var _scan_t := randf() * 3.0       # shoulder checks: pros look around before the ball arrives
+var _scan_side := 1.0
+var _look := Vector2.ZERO           # smoothed (yaw, downward pitch) of the head
+var _last_face := Vector2.ZERO
+var _turning := 0.0                 # smoothed turn rate, rad/s, + to the left
+var _move_clip := ""                # running cut or stop played over the gait
+var _move_t := 0.0
+var _move_weight := 0.0
+var _move_wait := 0.0
+
+# Motion matching (see motion_db.gd): per-gait phase offsets kept in step by foot pose.
+var _loco = null                    # ProceduralLocomotion (gait core and leg maths)
+var _rig = null                     # PoseRig: writes the whole skeleton
+var _poses = null                   # ActionPoses: a pose generator per action
+var _ragdoll = null                 # RagdollBody: falls only
+var _is_keeper := false
+var _fall_serial := -1
+var _fade := 0.0                    # cross-fade from the ragdoll's last pose into the get-up
+var _gait_off := [0.0, 0.0, 0.0]
+var _match_wait := randf() * 0.12
+
+var detail := 0
+var _lod_dt := 0.0
+var _lod_frame := 0
+
+var _phase := 0.0
+var _shuffle_phase := 0.0
+var _clock := 0.0
+var _speed := 0.0
+var _gait_weights := Vector3.ZERO   # smoothed walk, jog and sprint blend
+var _local := Vector2.ZERO          # smoothed (forward, left) velocity
+var _prev_velocity := Vector2.ZERO
+var _accel := Vector2.ZERO
+var _alert := 0.0
+var _side := 0.0
+var _carry := 0.0
+var _act_weight := 0.0
+var _act_clip := ""
+var _act_time := 0.0
+var _act_serial := -1
+var _idle_style := 0
+
+func setup(avatar: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
+	_c = config
+	_meta = meta
+	_avatar = avatar
+	for gi in 3:
+		_gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
+	_lean = Node3D.new()
+	add_child(_lean)
+	var body: Node3D = load("res://models/player_%s.glb" % avatar).instantiate()
+	_lean.add_child(body)
+	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		mesh.lod_bias = 1.2
+		if mesh.get_blend_shape_count() > 0:
+			_blend_meshes.append(mesh)
+		for i in mesh.mesh.get_surface_count():
+			var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
+			if material.resource_name.begins_with("body"):
+				var own: StandardMaterial3D = material.duplicate()
+				own.albedo_texture = kit
+				own.roughness = 0.84              # athletic polyester micro-sheen
+				own.metallic_specular = 0.30
+				own.normal_enabled = true
+				own.normal_texture = _get_fabric_normal()
+				own.normal_scale = 0.20
+				own.rim_enabled = true
+				own.rim = 0.30
+				own.rim_tint = 0.65
+				mesh.set_surface_override_material(i, own)
+	_skel = body.find_children("*", "Skeleton3D", true, false)[0]
+	for side in ["L", "R"]:
+		_arms.append([_skel.find_bone("Bip01 %s UpperArm" % side), _skel.find_bone("Bip01 %s Forearm" % side), _skel.find_bone("Bip01 %s Hand" % side)])
+		_legs.append([_skel.find_bone("Bip01 %s Thigh" % side), _skel.find_bone("Bip01 %s Calf" % side), _skel.find_bone("Bip01 %s Foot" % side)])
+	_pelvis = _skel.find_bone("Bip01 Pelvis")
+	_spine = _skel.find_bone("Bip01 Spine1")
+	_waist = _skel.find_bone("Bip01 Spine")
+	_neck = _skel.find_bone("Bip01 Neck")
+	_head = _skel.find_bone("Bip01 Head")
+	_chest = _skel.find_bone("Bip01 Spine2")
+	for side in ["L", "R"]:
+		_clavicles.append(_skel.find_bone("Bip01 %s Clavicle" % side))
+	_idle_style = int(round(absf(start_phase) * 97.0)) % 3
+	for joint in SOFT_JOINTS:
+		var bone := _skel.find_bone(joint[0])
+		if bone < 0:
+			continue
+		var omega: float = TAU * float(joint[1])
+		_soft_bone.append(bone)
+		_soft_q.append(_skel.get_bone_pose_rotation(bone))
+		_soft_w.append(Vector3.ZERO)
+		_soft_k.append(omega * omega)
+		_soft_c.append(2.0 * float(joint[2]) * omega)
+
+	for clip in _meta:
+		_length[clip] = float(_meta[clip].length)
+	_is_keeper = keeper
+	_phase = fposmod(start_phase, 1.0)
+	_clock = start_phase * 7.3
+
+# s: velocity (Vector2, rig space), face (Vector2), alert, holding, action,
+# action_time (seconds into the clip), action_rate, serial, celebrate, throw_hold,
+# dribbling, look (bool), ball (world position), jolt (velocity change from a
+# bump, rig space), jolt_serial, duel, shield, lean (Vector2 towards an opponent),
+# recv (a receiving action aimed at a free ball), expect (a pass is on its way to him)
+func advance(dt: float, s: Dictionary) -> void:
+	if detail >= 2 and dt > 0.0:
+		_lod_frame += 1
+		_lod_dt += dt
+		if _lod_frame % 2 == 1:
+			return
+		dt = _lod_dt
+		_lod_dt = 0.0
+	_clock += dt
+	var velocity: Vector2 = s.velocity
+	var face: Vector2 = s.face
+	var local := Vector2(velocity.dot(face), velocity.dot(Vector2(-face.y, face.x)))
+	var k := 1.0 - exp(-dt / maxf(0.001, _c.speed_smooth_time))
+	_local = _local.lerp(local, k)
+	_speed = lerpf(_speed, velocity.length(), k)
+	if dt > 0.0:
+		var a := (local - _prev_velocity) / dt
+		_accel = _accel.lerp(a.limit_length(8.0), 1.0 - exp(-dt / 0.25))
+	_prev_velocity = local
+	if dt > 0.0:
+		var turned := _last_face.angle_to(face) / dt if _last_face != Vector2.ZERO else 0.0
+		_turning = lerpf(_turning, clampf(turned, -8.0, 8.0), 1.0 - exp(-dt / 0.12))
+	_last_face = face
+	# Turning on the spot still takes steps.
+	var speed := maxf(_speed, minf(absf(_turning) * 0.3, 1.1))
+	var backwards := _local.x < -0.4 * speed and speed > 0.3
+	var sideways := 0.0
+	if speed > 0.25:
+		sideways = smoothstep(0.55, 0.85, absf(_local.y) / maxf(0.01, speed)) * (1.0 - smoothstep(3.2, 4.2, speed)) * smoothstep(0.25, 0.8, speed)
+	_side = move_toward(_side, sideways, 5.0 * dt)
+
+	# Forward / backward gaits: idle -> walk -> jog -> sprint.
+	var walk: float = _c.walk.speed
+	var jog: float = _c.jog.speed
+	var sprint: float = _c.sprint.speed
+	var g := minf(speed, jog) if backwards else speed
+	var t := [0.0, 0.0, 0.0]
+	var weights := [0.0, 0.0, 0.0]
+	if g <= walk:
+		t[0] = smoothstep(_c.idle_speed, walk, g)
+		weights[0] = t[0]
+	elif g <= jog:
+		t = [1.0, (g - walk) / (jog - walk), 0.0]
+		weights = [1.0 - t[1], t[1], 0.0]
+	else:
+		t = [1.0, 1.0, clampf((g - jog) / (sprint - jog), 0.0, 1.0)]
+		weights = [0.0, 1.0 - t[2], t[2]]
+	var total := 0.0
+	var natural := 0.0
+	var stride := 0.0
+	for i in 3:
+		var gait: Dictionary = _c[GAITS[i]]
+		total += weights[i]
+		natural += weights[i] * gait.speed
+		stride += weights[i] * gait.speed * _length[GAITS[i]]
+	if total > 0.0:
+		natural /= total
+		stride /= total
+		# The captured cycles cover `natural` m/s for a body of the avatar's own height;
+		# a taller or shorter body covers proportionally more or less ground per step.
+		var rate := clampf(speed / maxf(0.01, natural * scale.y), _c.min_rate, _c.max_rate)
+		_phase = fposmod(_phase + dt * rate * gait_rate * natural / maxf(0.01, stride) * (-1.0 if backwards else 1.0), 1.0)
+	# Smooth the blend independently from speed smoothing. This prevents visible
+	# gait snapping when a player crosses walk/jog/sprint thresholds.
+	var gait_target := Vector3(weights[0], weights[1], weights[2])
+	_gait_weights = _gait_weights.lerp(gait_target, 1.0 - exp(-dt / 0.085))
+	_alert = move_toward(_alert, s.alert, 3.0 * dt)
+	_carry = move_toward(_carry, 1.0 if s.holding else 0.0, 4.0 * dt)
+	var action: String = s.action
+	var standing_action := action != "" and not action.begins_with("fall") and not action.begins_with("getup")
+	_act_weight = move_toward(_act_weight, 1.0 if standing_action else 0.0, dt / 0.12)
+	_rig_update(dt, s, action, speed)
+	if _head >= 0 and head_scale != 1.0:
+		_skel.set_bone_pose_scale(_head, Vector3.ONE * head_scale)
+	if detail >= 1:
+		# Keep broadcast-distance aerial lifts and celebration silhouettes readable too.
+		_broadcast_silhouette(s)
+		_apply_lean()
+		return
+	_soft_joints(dt)
+	_dribble_posture(dt, s.dribbling and action == "")
+	_personal(smoothstep(1.0, 5.0, _speed))
+	_vitality(dt, s)
+	_spring_body(dt, s)
+	_athletic_biomechanics(s)
+	_receive_pose(dt, s)
+	_cloth(dt)
+	_watch(dt, s.look and (action == "" or action in ["pass", "shot", "cross", "control", "chest"]), s.ball)
+
+	_apply_lean()
+
+# Shirt and shorts are loose cloth: the hem lags behind changes of pace and direction,
+# is blown back by the run, billows with each stride and swings with the thighs.
+# Driven through the cloth blend shapes baked into the avatars (tools/add_cloth_shapes.py):
+# shirt_fwd, shirt_side, shirt_flare, shorts_fwd, shorts_flare. Each is a damped spring.
+const CLOTH := ["shirt_fwd", "shirt_side", "shirt_flare", "shorts_fwd", "shorts_flare"]
+var _cloth_q := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]   # [value, velocity]
+var _cloth_idx: Array = []                       # per blend mesh: index of each cloth shape (-1 if absent)
+var _cloth_written := PackedFloat32Array([9.0, 9.0, 9.0, 9.0, 9.0])   # last weight sent to the meshes
+func _cloth(dt: float) -> void:
+	if dt <= 0.0 or _blend_meshes.is_empty():
+		return
+	var run := smoothstep(1.0, 6.5, _speed)
+	var a := _accel
+	var flutter := 0.5 + 0.5 * sin(_clock * 21.0 + _breath)
+	var stride := sin(_phase * TAU)
+	var step := 0.5 + 0.5 * sin(_phase * TAU * 2.0 + 1.1)
+	var target := [
+		clampf(-a.x * 0.09, -0.7, 0.7) - 0.3 * run,                       # shirt hem: back when speeding up, blown back at pace
+		clampf(a.y * 0.09, -0.7, 0.7),                                    # pushed to the side opposite the turn
+		0.08 + run * (0.2 + 0.25 * step * (0.7 + 0.3 * flutter)),         # billows with each step
+		clampf(-a.x * 0.07, -0.5, 0.5) + 0.35 * run * stride,             # shorts trail the swinging thighs
+		0.1 + run * (0.15 + 0.3 * step),                                  # and flare as the knee comes up
+	]
+	var left := minf(dt, 0.25)
+	while left > 0.0001:
+		var h := minf(left, 1.0 / 90.0)
+		left -= h
+		for i in 5:
+			_cloth_q[i] = _step_spring(_cloth_q[i], target[i], 150.0, 7.5, h)
+	# Cloth shape indices are looked up once per mesh, and a weight is only written when it moved:
+	# every write makes the renderer re-blend the whole mesh, and a settled cloth does not move.
+	if _cloth_idx.size() != _blend_meshes.size():
+		_cloth_idx.clear()
+		for mesh: MeshInstance3D in _blend_meshes:
+			var ids := PackedInt32Array()
+			for shape_name in CLOTH:
+				ids.append(mesh.find_blend_shape_by_name(shape_name))
+			_cloth_idx.append(ids)
+	for i in 5:
+		var value := clampf(_cloth_q[i].x, -1.2, 1.2)
+		if absf(value - _cloth_written[i]) < 0.012:
+			continue
+		_cloth_written[i] = value
+		for m in _blend_meshes.size():
+			var index: int = _cloth_idx[m][i]
+			if index >= 0:
+				(_blend_meshes[m] as MeshInstance3D).set_blend_shape_value(index, value)
+
+# Lean into accelerations, sprints (~15 deg athletic lean), turns (centrifugal bank), and cuts.
+func _apply_lean() -> void:
+	var free := 0.0
+	var sprint_lean := smoothstep(3.0, 7.5, _speed) * 0.14
+	var bank := clampf(-_turning * smoothstep(1.8, 6.0, _speed) * 0.055, -0.22, 0.22)
+	_lean.rotation.x = clampf(_accel.x * 0.019 + sprint_lean, -0.12, 0.26) * free
+	_lean.rotation.z = clampf(-_accel.y * 0.015 + bank, -0.24, 0.24) * free
+
+# Vertical pelvis offset in metres: positive lifts into an aerial jump without anchoring boots.
+func _lift_pelvis(amount: float) -> void:
+	if absf(amount) < 0.004:
+		return
+	var above: int = _skel.get_bone_parent(_pelvis)
+	var parent: Basis = _skel.get_bone_global_pose(above).basis if above >= 0 else Basis.IDENTITY
+	var unit: float = _skel.global_transform.basis.y.length()
+	var shift: Vector3 = parent.inverse() * Vector3(0.0, amount / maxf(0.001, unit), 0.0)
+	_skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + shift)
+
+func _broadcast_silhouette(_s: Dictionary) -> void:
+	pass
+
+# Additional athletic biomechanics & per-event choreography on top of mocap:
+func _athletic_biomechanics(s: Dictionary) -> void:
+	var action: String = s.action
+	if action != "" or bool(s.celebrate):
+		return
+	if s.holding:
+		return
+	var sprint_blend := smoothstep(3.0, 6.8, _speed) * 0.0
+	if sprint_blend > 0.02:
+		var swing := sin(_phase * TAU)
+		_twist(_spine, Vector3.UP, 0.095 * sprint_blend * swing)
+		_twist(_chest, Vector3.UP, 0.11 * sprint_blend * swing)
+		_twist(_arms[0][0], Vector3(0, 0, 1), 0.28 * sprint_blend * swing)
+		_twist(_arms[1][0], Vector3(0, 0, 1), -0.28 * sprint_blend * swing)
+		_twist(_arms[0][1], Vector3(0, 0, 1), 0.28 * sprint_blend)
+		_twist(_arms[1][1], Vector3(0, 0, 1), 0.28 * sprint_blend)
+	if s.dribbling and _speed > 1.2:
+		var low_cog := smoothstep(1.2, 5.2, _speed) * 0.042
+		_bend_knees(low_cog)
+		_twist(_spine, Vector3(1, 0, 0), clampf(-_turning * 0.055, -0.18, 0.18))
+	elif float(s.alert) > 0.35 and _speed < 3.8:
+		_bend_knees(0.042 * float(s.alert))
+		for i in 2:
+			_twist(_arms[i][0], Vector3(1, 0, 0), 0.08 * float(s.alert) * (1.0 if i == 0 else -1.0))
+	elif _speed < 0.38:
+		_idle_life()
+
+func _idle_life() -> void:
+	var sway := sin(_clock * 1.4 + _breath)
+	match _idle_style:
+		0:
+			# Relaxed hip weight shift & loose arm hang
+			_twist(_waist, Vector3(1, 0, 0), 0.05 * sway)
+			_twist(_spine, Vector3(0, 0, 1), -0.03 * _tired)
+		1:
+			# Alert crouch bounce on toes
+			_bend_knees(0.022 * (0.5 + 0.5 * sway))
+			_twist(_spine, Vector3(0, 0, 1), -0.05)
+		_:
+			# Hands on hips / open chest breather when winded
+			var hand_pose := clampf(0.45 + _tired * 0.65, 0.3, 1.0)
+			_twist(_arms[0][0], Vector3(1, 0, 0), 0.28 * hand_pose)
+			_twist(_arms[1][0], Vector3(1, 0, 0), -0.28 * hand_pose)
+			_twist(_arms[0][1], Vector3(0, 1, 0), -0.42 * hand_pose)
+			_twist(_arms[1][1], Vector3(0, 1, 0), 0.42 * hand_pose)
+
+func _step_spring(state: Vector2, target: float, stiffness: float, damping: float, dt: float) -> Vector2:
+	state.y += ((target - state.x) * stiffness - state.y * damping) * dt
+	state.x += state.y * dt
+	return state
+
+# The body is not rigid: the trunk trails changes of pace and bumps, then swings
+# back past upright; arms fly out for balance; knees give on landings and stops.
+func _spring_body(dt: float, s: Dictionary) -> void:
+	var action: String = s.action
+	var grounded := action.begins_with("fall") or action.begins_with("getup") or action.begins_with("gk_dive") or action == "slide"
+	var face: Vector2 = s.face
+	var serial: int = s.get("jolt_serial", 0)
+	if serial != _jolt_serial:
+		if _jolt_serial >= 0:
+			var jolt: Vector2 = s.get("jolt", Vector2.ZERO).limit_length(3.5)
+			var f := jolt.dot(face)
+			var l := jolt.dot(Vector2(-face.y, face.x))
+			# Struck about the shoulders, so the upper body goes first.
+			_trunk_f.y += f * 2.4
+			_trunk_l.y += l * 2.4
+			_neck_f.y -= f * 1.6
+			_arm_out.y += jolt.length() * 2.6
+			_arm_swing.y -= f * 2.0
+			_dip.y += jolt.length() * 0.16
+		_jolt_serial = serial
+	if dt <= 0.0:
+		return
+	var change := (_accel - _prev_accel).limit_length(6.0)
+	_prev_accel = _accel
+	_trunk_f.y -= change.x * 0.06
+	_trunk_l.y -= change.y * 0.06
+	_arm_swing.y -= change.x * 0.07
+
+	# Landing: the hips were falling and have just been stopped.
+	var height := _skel.get_bone_global_pose(_pelvis).origin.y * _skel.global_transform.basis.y.length()
+	var fall := (height - _prev_height) / dt if _prev_height >= 0.0 and dt < 0.1 else 0.0
+	_prev_height = height
+	if _prev_fall < -0.9 and fall > _prev_fall * 0.35 and not grounded:
+		_dip.y += minf(-_prev_fall, 2.5) * 0.35
+	_prev_fall = fall
+
+	var lean: Vector2 = s.get("lean", Vector2.ZERO)
+	var shield: bool = s.get("shield", false)
+	var side_to := lean.dot(Vector2(-face.y, face.x))
+	var ahead_to := lean.dot(face)
+	var turn_to := clampf(_turning * 0.07, -0.32, 0.32) * smoothstep(0.5, 2.0, _speed)
+	var left_dt := minf(dt, 0.25)
+	while left_dt > 0.0001:
+		var h := minf(left_dt, 1.0 / 90.0)
+		left_dt -= h
+		_trunk_f = _step_spring(_trunk_f, ahead_to * 0.12, 85.0, 9.5, h)
+		_trunk_l = _step_spring(_trunk_l, side_to * 0.17, 85.0, 9.5, h)
+		_trunk_y = _step_spring(_trunk_y, turn_to, 60.0, 9.0, h)
+		_neck_f = _step_spring(_neck_f, 0.0, 130.0, 11.0, h)
+		_arm_out = _step_spring(_arm_out, minf(0.08, absf(_turning) * 0.018) + absf(_trunk_l.x) * 0.16, 55.0, 6.5, h)
+		_arm_swing = _step_spring(_arm_swing, 0.0, 50.0, 6.0, h)
+		_dip = _step_spring(_dip, (0.075 if shield else clampf(-_accel.x * 0.012, 0.0, 0.07)) + _tired * 0.02, 140.0, 15.0, h)
+	_trunk_f.x = clampf(_trunk_f.x, -0.45, 0.45)
+	_trunk_l.x = clampf(_trunk_l.x, -0.45, 0.45)
+	var amount := 0.2 if grounded else 1.0
+	if grounded:
+		_dip = Vector2.ZERO
+
+	_bend_knees(clampf(_dip.x, -0.03, 0.2) * (1.0 - _act_weight * 0.5))
+	for bone in [_waist, _spine]:
+		_twist(bone, Vector3(0, 0, 1), -_trunk_f.x * 0.5 * amount)
+		_twist(bone, Vector3(1, 0, 0), -_trunk_l.x * 0.5 * amount)
+		_twist(bone, Vector3.UP, _trunk_y.x * 0.5 * amount)
+	_twist(_neck, Vector3(0, 0, 1), (_trunk_f.x * 0.55 - _neck_f.x) * amount)
+	_twist(_neck, Vector3(1, 0, 0), _trunk_l.x * 0.55 * amount)
+	var out_cap := 0.14 if s.dribbling else 0.24
+	var out := clampf(_arm_out.x, -0.06, out_cap) * amount
+	var swing := clampf(_arm_swing.x, -0.5, 0.5) * amount
+	for i in 2:
+		_twist(_arms[i][0], Vector3(1, 0, 0), out * (1.0 if i == 0 else -1.0))
+		_twist(_arms[i][0], Vector3(0, 0, 1), swing)
+
+# Receiving poses, layered over the captured control/chest clips and the run-up to them.
+#  - expecting: the man a pass is meant for gets low, opens his arms a little and watches it in.
+#  - control:   the receiving boot is put on the ball (stretching for a wide one, leaning
+#               and reaching with the arms for balance), the body folds over it.
+#  - chest:     he leans back and turns his chest to the ball, arms wide.
+# Timing follows the clip's own contact frame, so the touch and the pose agree.
+var _recv := 0.0
+var _expect := 0.0
+func _receive_pose(dt: float, s: Dictionary) -> void:
+	var action: String = s.action
+	var receiving: bool = s.get("recv", false) and (action == "control" or action == "chest")
+	var wanted := 0.0
+	if receiving:
+		var contact: float = float(_meta[action].contact)
+		var t: float = s.action_time
+		wanted = smoothstep(0.0, maxf(0.05, contact), t) * (1.0 - smoothstep(contact + 0.1, contact + 0.35, t))
+	_recv = move_toward(_recv, wanted, dt / 0.05)
+	_expect = move_toward(_expect, 1.0 if (s.get("expect", false) and action == "") else 0.0, dt / 0.25)
+	if _recv < 0.02 and _expect < 0.02:
+		return
+	var inverse := _skel.global_transform.affine_inverse()
+	var unit := inverse.basis.x.length()
+	var ball_world: Vector3 = s.ball
+	var to: Vector3 = inverse * ball_world - _skel.get_bone_global_pose(_pelvis).origin
+	var stretch := clampf((Vector2(to.x, to.z).length() / unit - 0.5) / 0.7, 0.0, 1.0)
+	var yaw := clampf(atan2(-to.z, to.x), -0.9, 0.9)
+	if _expect > 0.02:
+		_bend_knees(0.035 * _expect)
+		for bone in [_waist, _spine]:
+			_twist(bone, Vector3(0, 0, 1), -0.06 * _expect)
+		for i in 2:
+			_twist(_arms[i][0], Vector3(1, 0, 0), 0.09 * _expect * (1.0 if i == 0 else -1.0))
+	if _recv < 0.02:
+		return
+	var variant: String = String(s.get("act_variant", ""))
+	var w := _recv
+	if action == "chest" or variant in ["chest", "chest_turn"]:
+		return
+	# Fit receiving boot to ball location without overwriting specialized thigh/sole_roll lifts or widening arms.
+	var lean_l := -signf(to.z) * 0.20 * stretch * w
+	for bone in [_waist, _spine]:
+		_twist(bone, Vector3(1, 0, 0), -lean_l * 0.4)
+		_twist(bone, Vector3.UP, yaw * 0.18 * w)
+
+# Lowers the hips by `amount` metres and bends the legs so the boots stay put.
+func _bend_knees(amount: float) -> void:
+	if absf(amount) < 0.004:
+		return
+	var feet := [_skel.get_bone_global_pose(_legs[0][2]), _skel.get_bone_global_pose(_legs[1][2])]
+	var above := _skel.get_bone_parent(_pelvis)
+	var parent := _skel.get_bone_global_pose(above).basis if above >= 0 else Basis.IDENTITY
+	var unit := _skel.global_transform.basis.y.length()
+	var drop := parent.inverse() * Vector3(0.0, -amount / unit, 0.0)
+	_skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + drop)
+	for i in 2:
+		_two_bone(_legs[i][0], _legs[i][1], _legs[i][2], feet[i].origin, 1.0)
+		# The sole keeps its angle to the grass.
+		var calf := _skel.get_bone_global_pose(_legs[i][1]).basis
+		_skel.set_bone_pose_rotation(_legs[i][2], (calf.inverse() * feet[i].basis).orthonormalized().get_rotation_quaternion())
+
+# An arm against an opponent: holding him off, feeling for him, leaning on him.
+func brace(dt: float, target: Vector3, wanted: float) -> void:
+	_brace = move_toward(_brace, wanted, (5.0 if wanted > _brace else 3.0) * dt)
+	if _brace <= 0.02:
+		return
+	var inverse := _skel.global_transform.affine_inverse()
+	var unit := inverse.basis.x.length()
+	var goal := inverse * target
+	var chest := _skel.get_bone_global_pose(_chest).origin
+	if _brace < 0.15:
+		_brace_arm = 0 if goal.z < chest.z else 1            # -Z is the left side
+	var upper: int = _arms[_brace_arm][0]
+	var shoulder := _skel.get_bone_global_pose(upper).origin
+	var reach := goal.distance_to(shoulder) / unit
+	if reach < 0.05:
+		return
+	var near := clampf(1.0 - (reach - 0.85) / 0.4, 0.0, 1.0)
+	# Nobody reaches far across his own chest or behind his back.
+	var own := (goal.z - chest.z) / unit * (1.0 if _brace_arm == 0 else -1.0)
+	near *= clampf(1.0 - (own - 0.15) / 0.3, 0.0, 1.0)
+	near *= clampf(1.0 + ((goal.x - shoulder.x) / unit + 0.1) / 0.3, 0.25, 1.0)
+	_two_bone(upper, _arms[_brace_arm][1], _arms[_brace_arm][2], goal, _brace * near * 0.85)
+
+func chest_position() -> Vector3:
+	return _skel.global_transform * _skel.get_bone_global_pose(_chest).origin
+
+# Rotates a bone about an axis given in skeleton space (X forward, Y up, -Z left).
+func _twist(bone: int, axis: Vector3, angle: float) -> void:
+	if absf(angle) < 0.001:
+		return
+	var own := _skel.get_bone_global_pose(bone).basis
+	var parent := _skel.get_bone_global_pose(_skel.get_bone_parent(bone)).basis
+	var local := parent.inverse() * (Basis(axis.normalized(), angle) * own)
+	_skel.set_bone_pose_rotation(bone, local.orthonormalized().get_rotation_quaternion())
+
+# Over the ball: knees stay with the gait, trunk comes forward, arms spread for balance.
+func _personal(on_run: float) -> void:
+	_twist(_spine, Vector3(0, 0, 1), -run_lean * on_run)
+	var carry := clampf(arm_carry, -0.05, 0.06)
+	_twist(_arms[0][0], Vector3(1, 0, 0), carry * on_run)
+	_twist(_arms[1][0], Vector3(1, 0, 0), -carry * on_run)
+
+# Shadow casting is the costly part of a distant player; the soft blob stays.
+func set_detail(level: int) -> void:
+	if level == detail:
+		return
+	detail = level
+	var casting := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = casting
+
+# Low-end rendering (quality.gd). The kit and skin lose their normal map and rim light, which are
+# extra texture reads and per-light maths on every pixel, and the meshes drop to their lower
+# levels of detail sooner. The first values are remembered, so switching back restores them.
+var _lite := false
+
+func set_lite(on: bool) -> void:
+	if on == _lite:
+		return
+	_lite = on
+	_lite_pass(on)
+
+func _lite_pass(on: bool) -> void:
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mesh.lod_bias = 2.0 if on else 1.2
+		for i in mesh.mesh.get_surface_count():
+			var own = mesh.get_surface_override_material(i)
+			if not own is StandardMaterial3D:
+				continue
+			if on:
+				if not own.has_meta("full_rim"):
+					own.set_meta("full_rim", own.rim_enabled)
+					own.set_meta("full_normal", own.normal_enabled)
+				own.rim_enabled = false
+				own.normal_enabled = false
+			elif own.has_meta("full_rim"):
+				own.rim_enabled = bool(own.get_meta("full_rim"))
+				own.normal_enabled = bool(own.get_meta("full_normal"))
+
+# The player's own copy of a surface material (made once, then reused).
+func _own_material(mesh: MeshInstance3D, surface: int) -> StandardMaterial3D:
+	var own = mesh.get_surface_override_material(surface)
+	if own == null:
+		var base: StandardMaterial3D = mesh.mesh.surface_get_material(surface)
+		if base == null:
+			return null
+		own = base.duplicate()
+		mesh.set_surface_override_material(surface, own)
+	return own
+
+func set_skin(tint: Color) -> void:
+	_tint = tint
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
+			if material == null:
+				continue
+			if material.resource_name == "head":
+				var own := _own_material(mesh, i)
+				own.albedo_color = tint
+				own.roughness = 0.62
+				own.rim_enabled = true
+				own.rim = 0.2
+				own.rim_tint = 0.7
+			elif material.resource_name == "opacity":
+				# Hair cards share the head's tint, so hair and scalp stay one colour.
+				_own_material(mesh, i).albedo_color = tint
+	_sweat = 0.0
+	if _lite:
+		_lite_pass(true)
+
+# One player's frame. Keys (all optional):
+#   muscle   -0.6 wiry .. 1 powerful (legs, arms, chest, neck)
+#   waist    -0.7 tight .. 0.6 soft
+#   face_slim, head_small   0..1
+#   hair_crop 0..1 how close the hair is cut (0 = the avatar's own style)
+#   hair     colour name, see models/hair (black, dark, brown, chestnut, blond, ginger)
+#   shaved   bool, a buzz cut with the scalp showing through
+#   stamina  0..1, drives breathing
+func set_body(spec: Dictionary) -> void:
+	_stamina = clampf(float(spec.get("stamina", 0.72)), 0.0, 1.0)
+	var crop := clampf(float(spec.get("hair_crop", 0.0)), 0.0, 1.0)
+	if spec.get("shaved", false):
+		crop = 1.0
+	for mesh: MeshInstance3D in _blend_meshes:
+		for key in BODY_SHAPES:
+			var index := mesh.find_blend_shape_by_name(key)
+			if index >= 0:
+				mesh.set_blend_shape_value(index, crop if key == "hair_crop" else float(spec.get(key, 0.0)))
+		# Hair cards cannot be half cut: they are either worn or folded away.
+		var cards := mesh.find_blend_shape_by_name("hair_cards")
+		if cards >= 0:
+			mesh.set_blend_shape_value(cards, 1.0 if crop > 0.55 else 0.0)
+	_set_hair(String(spec.get("hair", "")), bool(spec.get("shaved", false)))
+
+func _set_hair(colour: String, shaved: bool) -> void:
+	if colour == "" and not shaved:
+		return
+	var head_path := "%shead_%s_%s.png" % [HAIR_DIR, _avatar, "shaved" if shaved else colour]
+	var card_path := "%sopacity_%s_%s.png" % [HAIR_DIR, _avatar, colour if colour != "" else "black"]
+	var head_texture: Texture2D = load(head_path) if ResourceLoader.exists(head_path) else null
+	var card_texture: Texture2D = load(card_path) if ResourceLoader.exists(card_path) else null
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
+			if material == null:
+				continue
+			if material.resource_name == "head" and head_texture != null:
+				_own_material(mesh, i).albedo_texture = head_texture
+			elif material.resource_name == "opacity" and card_texture != null:
+				var own := _own_material(mesh, i)
+				own.albedo_texture = card_texture
+				own.albedo_color = _tint
+
+# Hands, forearms, shoulders, neck and head do not obey the captured pose rigidly: each is
+# pulled to it by a damped spring (rotation, in the parent's frame), so quick moves
+# overshoot a little and settle, and rhythmic ones trail by a fraction of a cycle.
+# Runs on the clip's own pose, before the other layers add to it.
+func _soft_joints(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var snap := not _soft_ready or dt > 0.25
+	for i in _soft_bone.size():
+		var bone := _soft_bone[i]
+		var target := _skel.get_bone_pose_rotation(bone)
+		var q: Quaternion = _soft_q[i]
+		if q.dot(target) < 0.0:
+			q = Quaternion(-q.x, -q.y, -q.z, -q.w)
+		var w: Vector3 = _soft_w[i]
+		var off := (target * q.inverse()).normalized()
+		if snap or 2.0 * atan2(Vector3(off.x, off.y, off.z).length(), absf(off.w)) > 1.0:
+			# First frame, a cut, or a jump to another clip: no spring, just be there.
+			q = target
+			w = Vector3.ZERO
+		else:
+			var k: float = _soft_k[i]
+			var c: float = _soft_c[i]
+			var left := dt
+			while left > 0.0001:
+				var h := minf(left, 1.0 / 90.0)
+				left -= h
+				var err := (target * q.inverse()).normalized()
+				if err.w < 0.0:
+					err = Quaternion(-err.x, -err.y, -err.z, -err.w)
+				var v := Vector3(err.x, err.y, err.z)
+				var sine := v.length()
+				var e := v * (2.0 * atan2(sine, err.w) / sine) if sine > 0.00001 else v * 2.0
+				w += (e * k - w * c) * h
+				var step := w.length() * h
+				if step > 0.00001:
+					q = (Quaternion(w.normalized(), step) * q).normalized()
+		_soft_q[i] = q
+		_soft_w[i] = w
+		_skel.set_bone_pose_rotation(bone, q)
+	_soft_ready = true
+
+# Fitness on show: the chest rises and falls, shoulders lift with each breath, and the
+# rate and depth grow with effort and tiredness (less for the fitter man). A tired
+# player hunches slightly, keeps his eyes up, and starts to glisten.
+func _vitality(dt: float, s: Dictionary) -> void:
+	_tired = lerpf(_tired, clampf(float(s.get("fatigue", 0.0)), 0.0, 1.0), 1.0 - exp(-dt / 4.0))
+	var effort := clampf(_tired + clampf(_speed / 8.0, 0.0, 1.0) * 0.5, 0.0, 1.2)
+	var rate := 0.27 + 0.35 * effort
+	_breath = fposmod(_breath + dt * rate * TAU, TAU)
+	var quiet := 1.0 - _act_weight * 0.7
+	var amount := (0.008 + 0.02 * effort) * lerpf(1.3, 0.8, _stamina) * quiet
+	var wave := sin(_breath)
+	_twist(_chest, Vector3(0, 0, 1), amount * wave)
+	for i in 2:
+		_twist(_clavicles[i], Vector3(1, 0, 0), amount * 0.9 * (wave * 0.5 + 0.5) * (1.0 if i == 0 else -1.0))
+	if _tired > 0.02:
+		_twist(_spine, Vector3(0, 0, 1), -0.07 * _tired * quiet)
+		_twist(_neck, Vector3(0, 0, 1), 0.035 * _tired * quiet)
+	if absf(_tired - _sweat) > 0.08:
+		_sweat = _tired
+		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+			for i in mesh.mesh.get_surface_count():
+				var own = mesh.get_surface_override_material(i)
+				var base = mesh.mesh.surface_get_material(i)
+				if own != null and base != null and base.resource_name == "head":
+					own.roughness = lerpf(0.62, 0.44, _sweat)
+
+func _dribble_posture(dt: float, on: bool) -> void:
+	_posture = move_toward(_posture, 1.0 if on else 0.0, 3.5 * dt)
+	if _posture <= 0.001:
+		return
+	_twist(_spine, Vector3(0, 0, 1), -0.14 * _posture)
+	var cut_balance := 0.06 + 0.06 * smoothstep(1.2, 3.2, absf(_turning))
+	var pump := sin(_phase * TAU) * 0.10
+	_twist(_arms[0][0], Vector3(1, 0, 0), cut_balance * _posture)
+	_twist(_arms[1][0], Vector3(1, 0, 0), -cut_balance * _posture)
+	_twist(_arms[0][0], Vector3(0, 0, 1), pump * _posture)
+	_twist(_arms[1][0], Vector3(0, 0, 1), -pump * _posture)
+	_twist(_arms[0][1], Vector3(0, 0, 1), 0.16 * _posture)
+	_twist(_arms[1][1], Vector3(0, 0, 1), 0.16 * _posture)
+
+# Eyes on the ball, as far as the neck allows.
+func _watch(dt: float, on: bool, ball: Vector3) -> void:
+	var wanted := Vector2.ZERO
+	if on:
+		var eye := _skel.get_bone_global_pose(_head).origin
+		var to: Vector3 = _skel.global_transform.affine_inverse() * ball - eye
+		var yaw := atan2(-to.z, to.x)
+		if absf(yaw) < 2.1:
+			wanted = Vector2(clampf(yaw, -0.95, 0.95), clampf(atan2(-to.y, Vector2(to.x, to.z).length()), -0.3, 0.45))
+			_scan_t -= dt
+			if Vector2(to.x, to.z).length() > 6.0 and _scan_t < 0.5:
+				# Quick check over the shoulder at the space and the men around him.
+				wanted = Vector2(_scan_side * 0.7, 0.0)
+				if _scan_t < 0.0:
+					_scan_t = 2.2 + randf() * 2.2
+					_scan_side = -_scan_side
+	_look = _look.lerp(wanted, 1.0 - exp(-dt / 0.16))
+	var free := 1.0 - (_act_weight if _move_clip == "" else 0.0) * 0.6
+	var yaw := _look.x * free
+	var down := _look.y * free
+	_twist(_neck, Vector3.UP, yaw * 0.4)
+	_twist(_head, Vector3.UP, yaw * 0.6)
+	var side := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
+	_twist(_neck, side, -down * 0.4)
+	_twist(_head, side, -down * 0.5)
+
+# Puts one boot (0 left, 1 right) on a world-space point.
+func step_on(foot: int, target: Vector3, weight: float) -> void:
+	if weight <= 0.01:
+		return
+	var inverse := _skel.global_transform.affine_inverse()
+	var goal := inverse * target
+	var hip := _skel.get_bone_global_pose(_legs[foot][0]).origin
+	var at := _skel.get_bone_global_pose(_legs[foot][2]).origin
+	# Out of reach: leave the running leg alone rather than stretching it.
+	var unit := inverse.basis.x.length()
+	var far := clampf((goal.distance_to(hip) / unit - 0.95) / 0.35, 0.0, 1.0)
+	if goal.distance_to(at) / unit > 1.1:
+		return
+	_two_bone(_legs[foot][0], _legs[foot][1], _legs[foot][2], goal, weight * (1.0 - far))
+
+func pelvis_position() -> Vector3:
+	return _skel.global_transform * _skel.get_bone_global_pose(_pelvis).origin
+
+# World position between the hands (or in the right hand for a one-armed throw).
+func hands_position(right_only: bool = false) -> Vector3:
+	var sum := Vector3.ZERO
+	var count := 0
+	for i in 2:
+		if right_only and i == 0:
+			continue
+		var wrist: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(_arms[i][2]).origin
+		var elbow: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(_arms[i][1]).origin
+		sum += wrist + (wrist - elbow).normalized() * 0.1
+		count += 1
+	return sum / count
+
+# Pulls both hands towards a world-space ball position.
+func reach(target: Vector3, weight: float) -> void:
+	if weight <= 0.01:
+		return
+	var inverse := _skel.global_transform.affine_inverse()
+	var unit := inverse.basis.x.length()            # skeleton units per metre
+	var across := (inverse.basis * global_transform.basis.x).normalized()
+	var centre := inverse * target
+	for i in 2:
+		var upper: int = _arms[i][0]
+		var shoulder := _skel.get_bone_global_pose(upper).origin
+		var hand_target := centre + across * (0.1 if i == 0 else -0.1) * unit
+		hand_target -= (hand_target - shoulder).normalized() * 0.09 * unit
+		_two_bone(upper, _arms[i][1], _arms[i][2], hand_target, weight)
+
+func _two_bone(upper: int, fore: int, hand: int, target: Vector3, weight: float) -> void:
+	var gu := _skel.get_bone_global_pose(upper)
+	var gf := _skel.get_bone_global_pose(fore)
+	var gh := _skel.get_bone_global_pose(hand)
+	var s := gu.origin
+	var e := gf.origin
+	var h := gh.origin
+	var goal := h.lerp(target, weight)
+	var a := e.distance_to(s)
+	var b := h.distance_to(e)
+	# A limb is never quite straight: a locked elbow or knee looks mechanical.
+	var d := clampf(goal.distance_to(s), absf(a - b) + a * 0.02, (a + b) * 0.985)
+	var current := (s - e).angle_to(h - e)
+	var wanted := acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0))
+	var axis := (s - e).cross(h - e)
+	if axis.length_squared() < 0.000001:
+		axis = gf.basis.z
+	var bend := Basis(axis.normalized(), wanted - current)
+	var moved := e + bend * (h - e)
+	var from := (moved - s).normalized()
+	var to := (goal - s).normalized()
+	if from.dot(to) < -0.999:
+		return
+	var swing := Basis(Quaternion(from, to))
+	var parent := _skel.get_bone_global_pose(_skel.get_bone_parent(upper))
+	var upper_basis := parent.basis.inverse() * (swing * gu.basis)
+	var fore_basis := gu.basis.inverse() * (bend * gf.basis)
+	_skel.set_bone_pose_rotation(upper, upper_basis.orthonormalized().get_rotation_quaternion())
+	_skel.set_bone_pose_rotation(fore, fore_basis.orthonormalized().get_rotation_quaternion())
+
+# ---- procedural body (pose_rig.gd, action_poses.gd, ragdoll_body.gd) -------------------------------------
+# Creates the gait component, the full-body pose rig, the per-action pose generators and the ragdoll,
+# or refreshes them after the body changed size (a substitute comes on). `tuning` is
+# data/match.json > procedural_locomotion. There are no animation clips: the pose is built from rest.
+func set_procedural(tuning: Dictionary) -> void:
+	if _loco != null:
+		_loco.refresh()
+		return
+	var loco := ProceduralLocomotion.new()
+	for key in tuning:
+		if key in loco:
+			loco.set(key, int(tuning[key]) if typeof(loco.get(key)) == TYPE_INT else tuning[key])
+	add_child(loco)
+	if not loco.setup(_skel, self):
+		loco.queue_free()
+		return
+	loco.calibrate_from_rest()
+	var rig := PoseRig.new()
+	if not rig.setup(loco, _skel, self):
+		loco.queue_free()
+		return
+	_loco = loco
+	_rig = rig
+	_poses = ActionPoses.new(rig)
+	_ragdoll = RagdollBody.new()
+	_ragdoll.setup(rig, _skel, self)
+
+# True while the body on screen is the procedural one (always, once set up).
+func procedural_legs() -> bool:
+	return _rig != null
+
+# One frame of the whole body. Falls are a ragdoll; everything else is a generator's targets run through
+# the rig's springs and IK. Leaving a ragdoll cross-fades from its last pose into the get-up.
+func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void:
+	if _rig == null:
+		return
+	var face: Vector2 = s.face
+	_rig.set_frame(face)
+	var core = s.get("loco")
+	var pose_name := action
+	if action == "":
+		if bool(s.throw_hold):
+			pose_name = "throw_hold"
+		elif bool(s.celebrate) and (speed < 1.5 or int(s.get("celebrate_style", 0)) != 0):
+			pose_name = "cheer"
+	if action.begins_with("fall"):
+		if not _ragdoll.active or int(s.serial) != _fall_serial:
+			_fall_serial = int(s.serial)
+			var j: Vector2 = s.get("jolt", Vector2.ZERO).limit_length(3.5)
+			var push := Vector3(j.dot(face), 0.0, j.dot(Vector2(-face.y, face.x))) * 0.8
+			_ragdoll.start(Vector3.ZERO, push, action == "fall")
+		_ragdoll.step(dt)
+		_ragdoll.apply()
+		return
+	var fresh := false
+	if _ragdoll.active:
+		_ragdoll.capture()
+		_ragdoll.stop()
+		_fade = 1.0
+		fresh = true
+	var info: Dictionary = _meta.get(pose_name, {})
+	_poses.alert = _alert
+	_poses.keeper = _is_keeper
+	var t := float(s.action_time) if action != "" else 0.0
+	_poses.generate(s, pose_name, t, float(info.get("length", 1.0)), float(info.get("contact", 0.2)), core, _clock, smoothstep(1.0, 4.0, _speed))
+	if fresh:
+		_poses.yaw0 = _ragdoll.lying_yaw(action == "getup_back")
+		_poses.generate(s, pose_name, t, float(info.get("length", 1.0)), float(info.get("contact", 0.2)), core, _clock, 0.0)
+		_rig.snap()
+	_rig.solve(dt, s.velocity, face, core, float(s.get("loco_back", 0.0)), detail)
+	if _fade > 0.0:
+		_fade = maxf(0.0, _fade - dt / 0.3)
+		_ragdoll.blend(smoothstep(0.0, 1.0, _fade))
