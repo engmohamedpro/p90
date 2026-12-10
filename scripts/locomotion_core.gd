@@ -238,6 +238,22 @@ func _consider_steps(dt: float) -> void:
                         var gate := clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         if swing_t[j] / swing_T[j] < gate:
                                 continue
+                elif j != kick_foot and speed < 2.2 and not forced:
+                        # Walk stride centring: at walking speeds the anti-phase gate sits at
+                        # 1.0, so the trailing foot lifts the instant the leading foot lands
+                        # and the footfalls lock into a 0.57 / 0.43 phase split — the stride
+                        # visibly alternates a long and a short step. Waiting a short dwell
+                        # after the partner's heel-strike centres each swing inside the
+                        # partner's stance, which is how a human times a walk: half-cycle
+                        # phase, even steps, double support before and after every swing.
+                        # The dwell is derived from the stance and swing durations the gait
+                        # already uses; applied only when it is longer than one tick, since
+                        # a sub-tick dwell fires on the landing tick alone and nudges the
+                        # phase the wrong way near 1.5 m/s. Above 2.2 m/s the anti-phase gate
+                        # has opened and the gait is already symmetric.
+                        var dwell := clampf((stance_len / maxf(speed, 0.35) - swing_duration(speed)) * 0.5, 0.0, 0.12)
+                        if dwell > dt and since_land[j] < dwell:
+                                continue
                 _begin_swing(i)
 
 func _lag(i: int, dir: Vector2) -> float:
