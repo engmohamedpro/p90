@@ -22,17 +22,20 @@ const Core := preload("res://scripts/locomotion_core.gd")
 
 @export_group("Stride")
 ## Stance length = leg length * (stance_base + stance_per_speed * speed).
-@export var stance_base := 0.45
-@export var stance_per_speed := 0.10
+@export var stance_base := 0.56
+@export var stance_per_speed := 0.19
 @export var swing_time_slow := 0.46
 @export var swing_time_fast := 0.32
 @export var swing_time_per_speed := 0.035
 @export var lift_slow := 0.04
 @export var lift_fast := 0.22
 @export var crouch_fast := 0.07
-## Above this speed (m/s) swings may overlap, which gives a flight phase.
+## Deprecated: swings now alternate at every speed; kept so old data loads.
 @export var fly_speed := 5.2
-@export var overlap_start := 0.70
+## Gate floor at full sprint: earliest fraction of the partner swing a lift may start.
+@export var overlap_start := 0.55
+## How fast the flight window opens with speed (1.0 -> overlap_start over ~8 m/s).
+@export var overlap_per_speed := 0.055
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
@@ -56,12 +59,12 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var chest_counter := 1.5
 @export_group("Rig")
 @export var bone_names := {
-	"pelvis": "Bip01 Pelvis", "spine1": "Bip01 Spine1", "spine2": "Bip01 Spine2", "neck": "Bip01 Neck",
-	"thigh_l": "Bip01 L Thigh", "calf_l": "Bip01 L Calf", "foot_l": "Bip01 L Foot",
-	"thigh_r": "Bip01 R Thigh", "calf_r": "Bip01 R Calf", "foot_r": "Bip01 R Foot",
-	"uarm_l": "Bip01 L UpperArm", "farm_l": "Bip01 L Forearm", "hand_l": "Bip01 L Hand",
-	"uarm_r": "Bip01 R UpperArm", "farm_r": "Bip01 R Forearm", "hand_r": "Bip01 R Hand",
-	"waist": "Bip01 Spine",
+        "pelvis": "Bip01 Pelvis", "spine1": "Bip01 Spine1", "spine2": "Bip01 Spine2", "neck": "Bip01 Neck",
+        "thigh_l": "Bip01 L Thigh", "calf_l": "Bip01 L Calf", "foot_l": "Bip01 L Foot",
+        "thigh_r": "Bip01 R Thigh", "calf_r": "Bip01 R Calf", "foot_r": "Bip01 R Foot",
+        "uarm_l": "Bip01 L UpperArm", "farm_l": "Bip01 L Forearm", "hand_l": "Bip01 L Hand",
+        "uarm_r": "Bip01 R UpperArm", "farm_r": "Bip01 R Forearm", "hand_r": "Bip01 R Hand",
+        "waist": "Bip01 Spine",
 }
 ## Any other LocomotionCore property by name, e.g. {"foot_mass": 5.0}.
 @export var extra_tuning := {}
@@ -99,184 +102,184 @@ var _w_up := 0.0
 var _ankle_units := 0.0                   # ankle height in skeleton units (scale independent)
 
 func setup(skeleton: Skeleton3D, root: Node3D) -> bool:
-	_skel = skeleton
-	_root = root
-	ready_ok = false
-	var n := bone_names
-	_pelvis = _skel.find_bone(n.pelvis)
-	_waist = _skel.find_bone(n.waist)
-	_spine1 = _skel.find_bone(n.spine1)
-	_spine2 = _skel.find_bone(n.spine2)
-	_neck = _skel.find_bone(n.neck)
-	for i in 2:
-		var s := "l" if i == 0 else "r"
-		_thigh[i] = _skel.find_bone(n["thigh_" + s])
-		_calf[i] = _skel.find_bone(n["calf_" + s])
-		_foot[i] = _skel.find_bone(n["foot_" + s])
-		_uarm[i] = _skel.find_bone(n["uarm_" + s])
-		_farm[i] = _skel.find_bone(n["farm_" + s])
-		_hand[i] = _skel.find_bone(n["hand_" + s])
-	for id in [_pelvis, _waist, _spine1, _spine2, _neck, _thigh[0], _thigh[1], _calf[0], _calf[1], _foot[0], _foot[1], _uarm[0], _uarm[1], _farm[0], _farm[1], _hand[0], _hand[1]]:
-		if id < 0:
-			push_warning("ProceduralLocomotion: a bone from bone_names is missing in the skeleton; the component stays off.")
-			return false
-	# Real bone lengths and the axes the leg bends about, from the rest pose.
-	_len_a = _skel.get_bone_rest(_calf[0]).origin.length()
-	_len_b = _skel.get_bone_rest(_foot[0]).origin.length()
-	for i in 2:
-		var axis_t := _skel.get_bone_rest(_calf[i]).origin.normalized()
-		var hinge_t := _skel.get_bone_global_rest(_thigh[i]).basis.inverse() * Vector3(0, 0, 1)
-		_frame_thigh[i] = _frame(axis_t, hinge_t).inverse()
-		var axis_c := _skel.get_bone_rest(_foot[i]).origin.normalized()
-		var hinge_c := _skel.get_bone_global_rest(_calf[i]).basis.inverse() * Vector3(0, 0, 1)
-		_frame_calf[i] = _frame(axis_c, hinge_c).inverse()
-	core = Core.new()
-	_measure()
-	push_tuning(core)
-	ready_ok = true
-	return true
+        _skel = skeleton
+        _root = root
+        ready_ok = false
+        var n := bone_names
+        _pelvis = _skel.find_bone(n.pelvis)
+        _waist = _skel.find_bone(n.waist)
+        _spine1 = _skel.find_bone(n.spine1)
+        _spine2 = _skel.find_bone(n.spine2)
+        _neck = _skel.find_bone(n.neck)
+        for i in 2:
+                var s := "l" if i == 0 else "r"
+                _thigh[i] = _skel.find_bone(n["thigh_" + s])
+                _calf[i] = _skel.find_bone(n["calf_" + s])
+                _foot[i] = _skel.find_bone(n["foot_" + s])
+                _uarm[i] = _skel.find_bone(n["uarm_" + s])
+                _farm[i] = _skel.find_bone(n["farm_" + s])
+                _hand[i] = _skel.find_bone(n["hand_" + s])
+        for id in [_pelvis, _waist, _spine1, _spine2, _neck, _thigh[0], _thigh[1], _calf[0], _calf[1], _foot[0], _foot[1], _uarm[0], _uarm[1], _farm[0], _farm[1], _hand[0], _hand[1]]:
+                if id < 0:
+                        push_warning("ProceduralLocomotion: a bone from bone_names is missing in the skeleton; the component stays off.")
+                        return false
+        # Real bone lengths and the axes the leg bends about, from the rest pose.
+        _len_a = _skel.get_bone_rest(_calf[0]).origin.length()
+        _len_b = _skel.get_bone_rest(_foot[0]).origin.length()
+        for i in 2:
+                var axis_t := _skel.get_bone_rest(_calf[i]).origin.normalized()
+                var hinge_t := _skel.get_bone_global_rest(_thigh[i]).basis.inverse() * Vector3(0, 0, 1)
+                _frame_thigh[i] = _frame(axis_t, hinge_t).inverse()
+                var axis_c := _skel.get_bone_rest(_foot[i]).origin.normalized()
+                var hinge_c := _skel.get_bone_global_rest(_calf[i]).basis.inverse() * Vector3(0, 0, 1)
+                _frame_calf[i] = _frame(axis_c, hinge_c).inverse()
+        core = Core.new()
+        _measure()
+        push_tuning(core)
+        ready_ok = true
+        return true
 
 # Call once with the skeleton in a flat-footed standing pose (e.g. the idle clip at time 0): it
 # records the boot orientation and the ankle height, which the rest pose does not give.
 # The rest pose of these rigs is a flat-footed stand, so no clip is needed to calibrate.
 func calibrate_from_rest() -> void:
-	if _skel == null:
-		return
-	for i in 2:
-		_foot_rest[i] = _skel.get_bone_global_rest(_foot[i]).basis.orthonormalized()
-	var toe := _skel.find_bone(bone_names.get("toe_l", "Bip01 L Toe0"))
-	var unit := _skel.global_transform.basis.y.length()
-	var drop := _skel.get_bone_global_rest(_foot[0]).origin.y - (_skel.get_bone_global_rest(toe).origin.y if toe >= 0 else _skel.get_bone_global_rest(_foot[0]).origin.y - 10.0)
-	_ankle_units = maxf(3.0, drop)
-	ankle_metres = _ankle_units * unit
-	_measure()
-	push_tuning(core)
+        if _skel == null:
+                return
+        for i in 2:
+                _foot_rest[i] = _skel.get_bone_global_rest(_foot[i]).basis.orthonormalized()
+        var toe := _skel.find_bone(bone_names.get("toe_l", "Bip01 L Toe0"))
+        var unit := _skel.global_transform.basis.y.length()
+        var drop := _skel.get_bone_global_rest(_foot[0]).origin.y - (_skel.get_bone_global_rest(toe).origin.y if toe >= 0 else _skel.get_bone_global_rest(_foot[0]).origin.y - 10.0)
+        _ankle_units = maxf(3.0, drop)
+        ankle_metres = _ankle_units * unit
+        _measure()
+        push_tuning(core)
 
 func calibrate() -> void:
-	if _skel == null:
-		return
-	for i in 2:
-		_foot_rest[i] = _skel.get_bone_global_pose(_foot[i]).basis.orthonormalized()
-	var ankle := _skel.global_transform * _skel.get_bone_global_pose(_foot[0]).origin
-	ankle_metres = maxf(0.03, ankle.y - _root.global_position.y)
-	_ankle_units = ankle_metres / maxf(0.0001, _skel.global_transform.basis.y.length())
-	_measure()
-	push_tuning(core)
+        if _skel == null:
+                return
+        for i in 2:
+                _foot_rest[i] = _skel.get_bone_global_pose(_foot[i]).basis.orthonormalized()
+        var ankle := _skel.global_transform * _skel.get_bone_global_pose(_foot[0]).origin
+        ankle_metres = maxf(0.03, ankle.y - _root.global_position.y)
+        _ankle_units = ankle_metres / maxf(0.0001, _skel.global_transform.basis.y.length())
+        _measure()
+        push_tuning(core)
 
 # After the character was rescaled (another body, another height).
 func refresh() -> void:
-	if not ready_ok:
-		return
-	if _ankle_units > 0.0:
-		ankle_metres = _ankle_units * _skel.global_transform.basis.y.length()
-	_measure()
-	push_tuning(core)
+        if not ready_ok:
+                return
+        if _ankle_units > 0.0:
+                ankle_metres = _ankle_units * _skel.global_transform.basis.y.length()
+        _measure()
+        push_tuning(core)
 func _measure() -> void:
-	var unit := _skel.global_transform.basis.y.length()
-	leg_metres = (_len_a + _len_b) * unit * leg_length_scale
-	var hips := _skel.get_bone_global_rest(_thigh[0]).origin.distance_to(_skel.get_bone_global_rest(_thigh[1]).origin) * 0.5 * unit
-	core.leg_length = leg_metres
-	core.ankle_height = ankle_metres
-	core.hip_half_width = hips
-	core.stance_half_width = hips * 1.1
+        var unit := _skel.global_transform.basis.y.length()
+        leg_metres = (_len_a + _len_b) * unit * leg_length_scale
+        var hips := _skel.get_bone_global_rest(_thigh[0]).origin.distance_to(_skel.get_bone_global_rest(_thigh[1]).origin) * 0.5 * unit
+        core.leg_length = leg_metres
+        core.ankle_height = ankle_metres
+        core.hip_half_width = hips
+        core.stance_half_width = hips * 1.1
 
 # Copies the exported tuning (and extra_tuning) into a core. Also used for an external core.
 func push_tuning(c) -> void:
-	for key in ["stance_base", "stance_per_speed", "swing_time_slow", "swing_time_fast", "swing_time_per_speed",
-			"lift_slow", "lift_fast", "crouch_fast", "fly_speed", "overlap_start", "side_limit", "idle_limit",
-			"turn_limit", "stretch_limit", "bob_max", "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
-			"lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run"]:
-		c.set(key, get(key))
-	for key in extra_tuning:
-		if key in c:
-			c.set(key, extra_tuning[key])
+        for key in ["stance_base", "stance_per_speed", "swing_time_slow", "swing_time_fast", "swing_time_per_speed",
+                        "lift_slow", "lift_fast", "crouch_fast", "fly_speed", "overlap_start", "overlap_per_speed", "side_limit", "idle_limit",
+                        "turn_limit", "stretch_limit", "bob_max", "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
+                        "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run"]:
+                c.set(key, get(key))
+        for key in extra_tuning:
+                if key in c:
+                        c.set(key, extra_tuning[key])
 
 func reset() -> void:
-	if core != null:
-		core._initialised = false
-	_w_leg = 0.0
-	_w_up = 0.0
+        if core != null:
+                core._initialised = false
+        _w_leg = 0.0
+        _w_up = 0.0
 
 # Foot positions are in the core's convention: sim space, z mirrored from the world's.
 func update(dt: float, velocity: Vector2, face: Vector2, leg_w: float, upper_w: float, detail: int = 0, external_core = null, back: float = 0.0) -> void:
-	if not ready_ok:
-		return
-	var c = external_core if external_core != null else core
-	if external_core == null:
-		var g := _root.global_position
-		c.step(dt, Vector2(g.x, -g.z), velocity, face)
-		back = 0.0
-	var k := 1.0 - exp(-dt / maxf(0.01, clip_blend_time))
-	_w_leg = lerpf(_w_leg, leg_w if detail <= legs_max_detail else 0.0, k)
-	_w_up = lerpf(_w_up, upper_w if detail <= upper_max_detail else 0.0, k)
-	if dt <= 0.0:
-		_w_leg = leg_w if detail <= legs_max_detail else 0.0
-		_w_up = upper_w if detail <= upper_max_detail else 0.0
-	if _w_leg < 0.01 and _w_up < 0.01:
-		return
-	if _w_leg >= 0.01:
-		_pelvis_pose(c, _w_leg)
-	if _w_up >= 0.01:
-		_upper_pose(c, _w_up)
-	if _w_leg >= 0.01:
-		for i in 2:
-			_leg_pose(c, i, back, _w_leg)
+        if not ready_ok:
+                return
+        var c = external_core if external_core != null else core
+        if external_core == null:
+                var g := _root.global_position
+                c.step(dt, Vector2(g.x, -g.z), velocity, face)
+                back = 0.0
+        var k := 1.0 - exp(-dt / maxf(0.01, clip_blend_time))
+        _w_leg = lerpf(_w_leg, leg_w if detail <= legs_max_detail else 0.0, k)
+        _w_up = lerpf(_w_up, upper_w if detail <= upper_max_detail else 0.0, k)
+        if dt <= 0.0:
+                _w_leg = leg_w if detail <= legs_max_detail else 0.0
+                _w_up = upper_w if detail <= upper_max_detail else 0.0
+        if _w_leg < 0.01 and _w_up < 0.01:
+                return
+        if _w_leg >= 0.01:
+                _pelvis_pose(c, _w_leg)
+        if _w_up >= 0.01:
+                _upper_pose(c, _w_up)
+        if _w_leg >= 0.01:
+                for i in 2:
+                        _leg_pose(c, i, back, _w_leg)
 
 # Fraction of the clip replaced right now (for callers that layer more on top).
 func leg_weight() -> float:
-	return _w_leg
+        return _w_leg
 
 func upper_weight() -> float:
-	return _w_up
+        return _w_up
 
 # ---- pelvis ------------------------------------------------------------------------------------------
 func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
-	_twist(_pelvis, Vector3.UP, c.pelvis_yaw * w)
-	var inv := _skel.global_transform.affine_inverse()
-	var mid := (_skel.get_bone_global_pose(_thigh[0]).origin + _skel.get_bone_global_pose(_thigh[1]).origin) * 0.5
-	var g := _root.global_position
-	var left := Vector3(-c.fwd.y, 0.0, -c.fwd.x)           # the sim's left, in the world
-	# The core's hip height is built for its own leg and ankle sizes; this skeleton's may differ a little.
-	var h: float = c.pelvis_h + (leg_metres + ankle_metres) - (c.leg_length + c.ankle_height)
-	var target: Vector3 = inv * (Vector3(g.x, g.y + h, g.z) + left * c.sway + extra)
-	var parent := _skel.get_bone_parent(_pelvis)
-	var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
-	_skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + parent_basis.inverse() * ((target - mid) * w))
+        _twist(_pelvis, Vector3.UP, c.pelvis_yaw * w)
+        var inv := _skel.global_transform.affine_inverse()
+        var mid := (_skel.get_bone_global_pose(_thigh[0]).origin + _skel.get_bone_global_pose(_thigh[1]).origin) * 0.5
+        var g := _root.global_position
+        var left := Vector3(-c.fwd.y, 0.0, -c.fwd.x)           # the sim's left, in the world
+        # The core's hip height is built for its own leg and ankle sizes; this skeleton's may differ a little.
+        var h: float = c.pelvis_h + (leg_metres + ankle_metres) - (c.leg_length + c.ankle_height)
+        var target: Vector3 = inv * (Vector3(g.x, g.y + h, g.z) + left * c.sway + extra)
+        var parent := _skel.get_bone_parent(_pelvis)
+        var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+        _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + parent_basis.inverse() * ((target - mid) * w))
 
 # ---- trunk and arms ---------------------------------------------------------------------------------
 func _upper_pose(c, w: float) -> void:
-	_trunk_pose(c, w)
-	for i in 2:
-		var swing: float = c.arm_swing[i]
-		_aim_sagittal(_uarm[i], _farm[i], swing, w)
-		_aim_sagittal(_farm[i], _hand[i], swing + c.elbow, w)
+        _trunk_pose(c, w)
+        for i in 2:
+                var swing: float = c.arm_swing[i]
+                _aim_sagittal(_uarm[i], _farm[i], swing, w)
+                _aim_sagittal(_farm[i], _hand[i], swing + c.elbow, w)
 
 # Lean, bank and shoulders against the hips (no arms).
 func _trunk_pose(c, w: float) -> void:
-	# Forward lean and bank, measured on the trunk the clip gave and moved to where the core wants it.
-	var d := _skel.get_bone_global_pose(_neck).origin - _skel.get_bone_global_pose(_waist).origin
-	var cur_f := atan2(d.x, d.y)
-	var cur_s := atan2(d.z, d.y)
-	var df: float = (c.lean_fwd - cur_f) * w
-	var ds: float = (-c.lean_side - cur_s) * w         # +Z is the right: leaning left is negative
-	_twist(_spine1, Vector3(0, 0, 1), -df * 0.5)
-	_twist(_spine2, Vector3(0, 0, 1), -df * 0.5)
-	_twist(_spine1, Vector3(1, 0, 0), ds * 0.5)
-	_twist(_spine2, Vector3(1, 0, 0), ds * 0.5)
-	# Shoulders against the hips.
-	_twist(_spine1, Vector3.UP, -c.pelvis_yaw * chest_counter * w)
+        # Forward lean and bank, measured on the trunk the clip gave and moved to where the core wants it.
+        var d := _skel.get_bone_global_pose(_neck).origin - _skel.get_bone_global_pose(_waist).origin
+        var cur_f := atan2(d.x, d.y)
+        var cur_s := atan2(d.z, d.y)
+        var df: float = (c.lean_fwd - cur_f) * w
+        var ds: float = (-c.lean_side - cur_s) * w         # +Z is the right: leaning left is negative
+        _twist(_spine1, Vector3(0, 0, 1), -df * 0.5)
+        _twist(_spine2, Vector3(0, 0, 1), -df * 0.5)
+        _twist(_spine1, Vector3(1, 0, 0), ds * 0.5)
+        _twist(_spine2, Vector3(1, 0, 0), ds * 0.5)
+        # Shoulders against the hips.
+        _twist(_spine1, Vector3.UP, -c.pelvis_yaw * chest_counter * w)
 
 # Rotates `bone` about the skeleton's sideways axis so that the line to `child` makes angle `want`
 # with straight down in the forward plane (+ is forward). Roll and out-of-plane pose are kept.
 func _aim_sagittal(bone: int, child: int, want: float, w: float) -> void:
-	var d := _skel.get_bone_global_pose(child).origin - _skel.get_bone_global_pose(bone).origin
-	var cur := atan2(d.x, -d.y)
-	_twist(bone, Vector3(0, 0, 1), wrapf(want - cur, -PI, PI) * w)
+        var d := _skel.get_bone_global_pose(child).origin - _skel.get_bone_global_pose(bone).origin
+        var cur := atan2(d.x, -d.y)
+        _twist(bone, Vector3(0, 0, 1), wrapf(want - cur, -PI, PI) * w)
 
 # ---- legs ---------------------------------------------------------------------------------------------
 func _leg_pose(c, i: int, back: float, w: float) -> void:
-	foot_world(c, i, back)
-	_leg_to(i, fw_ankle, fw_yaw, fw_pitch, w)
+        foot_world(c, i, back)
+        _leg_to(i, fw_ankle, fw_yaw, fw_pitch, w)
 
 # The core's foot i as a world-space ankle position, boot yaw (sim convention) and pitch.
 @export_group("Joint limits")
@@ -293,96 +296,96 @@ var fw_ankle := Vector3.ZERO
 var fw_yaw := 0.0
 var fw_pitch := 0.0
 func foot_world(c, i: int, back: float) -> void:
-	var f: Vector3 = c.sample_foot(i, back)           # (x, sole height, z) in sim space
-	fw_yaw = c.s_yaw
-	fw_pitch = c.s_pitch
-	var heel := maxf(0.0, -fw_pitch)
-	fw_ankle = Vector3(f.x, f.y + ankle_metres + 0.12 * sin(heel), -f.z)
+        var f: Vector3 = c.sample_foot(i, back)           # (x, sole height, z) in sim space
+        fw_yaw = c.s_yaw
+        fw_pitch = c.s_pitch
+        var heel := maxf(0.0, -fw_pitch)
+        fw_ankle = Vector3(f.x, f.y + ankle_metres + 0.12 * sin(heel), -f.z)
 
 # Two-bone leg IK to a world-space ankle with the boot turned to `yaw` (sim convention) and pitched.
 func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -> void:
-	var inv := _skel.global_transform.affine_inverse()
-	var toes_world := Vector3(cos(yaw), 0.0, -sin(yaw))
-	var fwd := (inv.basis * toes_world).normalized()
-	var up := (inv.basis * Vector3.UP).normalized()
-	var fx := fwd
-	var fy := (up - fx * up.dot(fx)).normalized()
-	var foot_basis := Basis(fx, fy, fx.cross(fy)) * Basis(Vector3(0, 0, 1), pitch) * _foot_rest[i]
+        var inv := _skel.global_transform.affine_inverse()
+        var toes_world := Vector3(cos(yaw), 0.0, -sin(yaw))
+        var fwd := (inv.basis * toes_world).normalized()
+        var up := (inv.basis * Vector3.UP).normalized()
+        var fx := fwd
+        var fy := (up - fx * up.dot(fx)).normalized()
+        var foot_basis := Basis(fx, fy, fx.cross(fy)) * Basis(Vector3(0, 0, 1), pitch) * _foot_rest[i]
 
-	var hip := _skel.get_bone_global_pose(_thigh[i]).origin
-	var to: Vector3 = inv * ankle_world - hip
-	var dist := to.length()
-	if dist < 0.0001:
-		return
-	var dir := to / dist
-	var a := _len_a
-	var b := _len_b
-	if limit_joints:
-		dir = _limit_hip(i, dir)
-	var reach := clampf(dist, maxf(absf(a - b) + a * 0.02, sqrt(a * a + b * b - 2.0 * a * b * cos(knee_min))), (a + b) * 0.995)
-	var ang := acos(clampf((a * a + reach * reach - b * b) / (2.0 * a * reach), -1.0, 1.0))
-	# Knees point forward (and follow the boot a little when it is turned).
-	var pole := (Vector3(1, 0, 0) * 0.65 + fwd * 0.35).normalized()
-	var perp := pole - dir * pole.dot(dir)
-	perp = perp.normalized() if perp.length_squared() > 0.000001 else Vector3(1, 0, 0)
-	var knee := hip + dir * (a * cos(ang)) + perp * (a * sin(ang))
-	var ankle := hip + dir * reach
-	var hinge := dir.cross(perp).normalized()
-	apply_leg(i, hip, knee, ankle, hinge, foot_basis, w)
+        var hip := _skel.get_bone_global_pose(_thigh[i]).origin
+        var to: Vector3 = inv * ankle_world - hip
+        var dist := to.length()
+        if dist < 0.0001:
+                return
+        var dir := to / dist
+        var a := _len_a
+        var b := _len_b
+        if limit_joints:
+                dir = _limit_hip(i, dir)
+        var reach := clampf(dist, maxf(absf(a - b) + a * 0.02, sqrt(a * a + b * b - 2.0 * a * b * cos(knee_min))), (a + b) * 0.995)
+        var ang := acos(clampf((a * a + reach * reach - b * b) / (2.0 * a * reach), -1.0, 1.0))
+        # Knees point forward (and follow the boot a little when it is turned).
+        var pole := (Vector3(1, 0, 0) * 0.65 + fwd * 0.35).normalized()
+        var perp := pole - dir * pole.dot(dir)
+        perp = perp.normalized() if perp.length_squared() > 0.000001 else Vector3(1, 0, 0)
+        var knee := hip + dir * (a * cos(ang)) + perp * (a * sin(ang))
+        var ankle := hip + dir * reach
+        var hinge := dir.cross(perp).normalized()
+        apply_leg(i, hip, knee, ankle, hinge, foot_basis, w)
 
 # Keeps the thigh inside the hip's range of motion. `dir` is hip -> ankle in skeleton space.
 func _limit_hip(i: int, dir: Vector3) -> Vector3:
-	var body := _skel.get_bone_global_pose(_pelvis).basis.orthonormalized() * _skel.get_bone_global_rest(_pelvis).basis.orthonormalized().inverse()
-	var l := body.inverse() * dir
-	var out_sign := -1.0 if i == 0 else 1.0            # skeleton +Z is the right: a left leg goes out towards -Z
-	var out := l.z * out_sign
-	var elev := asin(clampf(out, -1.0, 1.0))
-	var sag := atan2(l.x, -l.y)
-	var sag_c := clampf(sag, hip_ext, hip_flex)
-	var elev_c := clampf(elev, hip_add, hip_abd)
-	if is_equal_approx(sag, sag_c) and is_equal_approx(elev, elev_c):
-		return dir
-	var ce := cos(elev_c)
-	var limited := Vector3(ce * sin(sag_c), -ce * cos(sag_c), sin(elev_c) * out_sign)
-	return (body * limited).normalized()
+        var body := _skel.get_bone_global_pose(_pelvis).basis.orthonormalized() * _skel.get_bone_global_rest(_pelvis).basis.orthonormalized().inverse()
+        var l := body.inverse() * dir
+        var out_sign := -1.0 if i == 0 else 1.0            # skeleton +Z is the right: a left leg goes out towards -Z
+        var out := l.z * out_sign
+        var elev := asin(clampf(out, -1.0, 1.0))
+        var sag := atan2(l.x, -l.y)
+        var sag_c := clampf(sag, hip_ext, hip_flex)
+        var elev_c := clampf(elev, hip_add, hip_abd)
+        if is_equal_approx(sag, sag_c) and is_equal_approx(elev, elev_c):
+                return dir
+        var ce := cos(elev_c)
+        var limited := Vector3(ce * sin(sag_c), -ce * cos(sag_c), sin(elev_c) * out_sign)
+        return (body * limited).normalized()
 
 # Writes a leg from joint positions (skeleton space): thigh toward the knee, calf toward the ankle, both
 # hinged about `hinge` (the knee's flexion axis); the boot takes `foot_basis`. Lengths are the rig's own.
 func apply_leg(i: int, hip: Vector3, knee: Vector3, ankle: Vector3, hinge: Vector3, foot_basis: Basis, w: float) -> void:
-	var a := _len_a
-	var b_thigh := _frame((knee - hip) / a, hinge) * _frame_thigh[i]
-	var b_calf := _frame((ankle - knee).normalized(), hinge) * _frame_calf[i]
+        var a := _len_a
+        var b_thigh := _frame((knee - hip) / a, hinge) * _frame_thigh[i]
+        var b_calf := _frame((ankle - knee).normalized(), hinge) * _frame_calf[i]
 
-	var parent := _skel.get_bone_parent(_thigh[i])
-	var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
-	var q_thigh := (parent_basis.inverse() * b_thigh).orthonormalized().get_rotation_quaternion()
-	var q_calf := (b_thigh.inverse() * b_calf).orthonormalized().get_rotation_quaternion()
-	var q_foot := (b_calf.inverse() * foot_basis).orthonormalized().get_rotation_quaternion()
-	_blend_rotation(_thigh[i], q_thigh, w)
-	_blend_rotation(_calf[i], q_calf, w)
-	_blend_rotation(_foot[i], q_foot, w)
+        var parent := _skel.get_bone_parent(_thigh[i])
+        var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+        var q_thigh := (parent_basis.inverse() * b_thigh).orthonormalized().get_rotation_quaternion()
+        var q_calf := (b_thigh.inverse() * b_calf).orthonormalized().get_rotation_quaternion()
+        var q_foot := (b_calf.inverse() * foot_basis).orthonormalized().get_rotation_quaternion()
+        _blend_rotation(_thigh[i], q_thigh, w)
+        _blend_rotation(_calf[i], q_calf, w)
+        _blend_rotation(_foot[i], q_foot, w)
 
 func _blend_rotation(bone: int, target: Quaternion, w: float) -> void:
-	if w >= 0.999:
-		_skel.set_bone_pose_rotation(bone, target)
-		return
-	var cur := _skel.get_bone_pose_rotation(bone)
-	_skel.set_bone_pose_rotation(bone, cur.slerp(target if cur.dot(target) >= 0.0 else -target, w))
+        if w >= 0.999:
+                _skel.set_bone_pose_rotation(bone, target)
+                return
+        var cur := _skel.get_bone_pose_rotation(bone)
+        _skel.set_bone_pose_rotation(bone, cur.slerp(target if cur.dot(target) >= 0.0 else -target, w))
 
 # ---- helpers ------------------------------------------------------------------------------------------
 # Orthonormal frame with x along `a` and z as near to `h` as it can be.
 static func _frame(a: Vector3, h: Vector3) -> Basis:
-	var x := a.normalized()
-	var z := h - x * h.dot(x)
-	z = z.normalized() if z.length_squared() > 0.00000001 else x.cross(Vector3.UP).normalized()
-	return Basis(x, z.cross(x), z)
+        var x := a.normalized()
+        var z := h - x * h.dot(x)
+        z = z.normalized() if z.length_squared() > 0.00000001 else x.cross(Vector3.UP).normalized()
+        return Basis(x, z.cross(x), z)
 
 # Rotates a bone about an axis given in skeleton space (X forward, Y up, Z to the right).
 func _twist(bone: int, axis: Vector3, angle: float) -> void:
-	if absf(angle) < 0.0005:
-		return
-	var own := _skel.get_bone_global_pose(bone).basis
-	var parent_id := _skel.get_bone_parent(bone)
-	var parent := _skel.get_bone_global_pose(parent_id).basis if parent_id >= 0 else Basis.IDENTITY
-	var local := parent.inverse() * (Basis(axis, angle) * own)
-	_skel.set_bone_pose_rotation(bone, local.orthonormalized().get_rotation_quaternion())
+        if absf(angle) < 0.0005:
+                return
+        var own := _skel.get_bone_global_pose(bone).basis
+        var parent_id := _skel.get_bone_parent(bone)
+        var parent := _skel.get_bone_global_pose(parent_id).basis if parent_id >= 0 else Basis.IDENTITY
+        var local := parent.inverse() * (Basis(axis, angle) * own)
+        _skel.set_bone_pose_rotation(bone, local.orthonormalized().get_rotation_quaternion())
