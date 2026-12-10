@@ -1781,7 +1781,28 @@ func _dribble(sim, p, dt: float) -> void:
 	if (at_feet or behind) and not settled:
 		p.touch_prep = 0.09
 		p.touch_foot = 1.0 if rel.dot(left) > 0.12 else -1.0
-		sim.feet.begin_touch(sim, p, 0.09)
+		var plan := _touch_plan(sim, p)
+		sim.feet.begin_touch(sim, p, 0.09, int(plan.surface), plan.dir)
+
+# Which part of the boot plays the next dribbling touch, and the direction it pushes. Close control is
+# played with the side of the foot, not poked with the toe: a push towards the foot's own side is an
+# outside-of-the-foot touch, a push across the body is an inside-of-the-foot touch, and a straight
+# carry at running pace uses the outside. It draws no random number (the real touch in _touch() does
+# that), so it changes the picture and the boot geometry, not the match.
+func _touch_plan(sim, p) -> Dictionary:
+	var ball = sim.ball
+	var rel: Vector2 = ball.ground() - p.pos
+	if rel.dot(p.face) < 0.18:
+		return {"surface": 2, "dir": p.face}          # ball behind or underneath: outside-foot hook
+	var want: Vector2 = carry_point - ball.ground()
+	var turn: float = p.face.angle_to(want) if want.length() > 0.4 else 0.0
+	turn = clampf(turn, -0.9, 0.9)
+	var surface := 1
+	if absf(turn) > 0.12:
+		surface = 2 if (turn > 0.0) == (p.touch_foot > 0.0) else 1
+	elif p.vel.length() >= 3.5:
+		surface = 2
+	return {"surface": surface, "dir": p.face.rotated(turn)}
 
 func _touch(sim, p) -> void:
 	var ball = sim.ball

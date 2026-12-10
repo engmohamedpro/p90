@@ -60,6 +60,7 @@ func _init() -> void:
 	_check_fixed_face("strafe 3.0 m/s", Vector2(0.0, 3.0), 0.0)
 	_check_fixed_face("backpedal 2.0 m/s", Vector2(-2.0, 0.0), 0.0)
 	_check_shuffle()
+	_check_touch_surfaces()
 	_check_determinism()
 	print("failures=%d warnings=%d" % [_failures, _warnings])
 	print("GAIT-METRICS-PASS" if _failures == 0 else "GAIT-METRICS-FAIL")
@@ -322,6 +323,43 @@ func _check_shuffle() -> void:
 	var r := _run(12.0, want_fn, face_fn, 3.0)
 	_row(label, r)
 	_check_common(label, r, false)
+
+
+# Dribbling touches with the toe, the inside and the outside of the boot, for both feet and three push
+# directions: at the contact time the boot's striking sphere must be touching the ball (centre
+# distance = ball radius + boot sphere radius), and the boot must be turned the way the surface needs.
+func _check_touch_surfaces() -> void:
+	var names := ["toe", "inside", "outside"]
+	var worst := 0.0
+	var bad := 0
+	for foot in 2:
+		for surface in 3:
+			for ang in [0.0, 0.6, -0.6]:
+				var c := _make_core()
+				c.reset(Vector2.ZERO, Vector2.RIGHT)
+				var ball := Vector3(0.55, 0.11, 0.0)
+				c.set_ball(ball, Vector3.ZERO)
+				var dir := Vector2.from_angle(float(ang))
+				c.begin_kick(foot, dir, 4.0, 0.09, 0.0, 0.12, 0.0, surface)
+				for k in 3:
+					c.step(0.03, Vector2.ZERO, Vector2.ZERO, Vector2.RIGHT)
+				var gap := (c.sphere_centre(foot, 1) - ball).length()
+				var want := 0.11 + c.sphere_radius(1)
+				worst = maxf(worst, absf(gap - want))
+				var side := 1.0 if foot == 0 else -1.0
+				var expect_off := 0.0
+				if surface == 1:
+					expect_off = side * c.inside_yaw
+				elif surface == 2:
+					expect_off = -side * c.outside_yaw
+				var yaw_off := wrapf(c.foot_yaw[foot] - float(ang), -PI, PI)
+				if absf(gap - want) > 0.02 or absf(wrapf(yaw_off - expect_off, -PI, PI)) > 0.05:
+					bad += 1
+					print("   touch miss: foot %d %s dir %.1f: gap error %.3f m, yaw offset %.2f (expected %.2f)" % [
+							foot, names[surface], ang, gap - want, yaw_off, expect_off])
+	print("touch surfaces (toe/inside/outside, both feet, 3 directions): worst contact error %.4f m, %d bad" % [worst, bad])
+	if bad > 0:
+		_fail("touch surfaces: %d combinations did not meet the ball with the right part of the boot" % bad)
 
 
 # Two identical runs must end in an identical state: match replays depend on it.

@@ -45,6 +45,16 @@ var foot_mass := 4.0               # effective striking mass (kg), used by FootC
 var kick_power := 1.0              # scales the foot speed a kick can reach
 var max_foot_speed := 24.0         # m/s a boot can be swung at
 var touch_reach := 0.55            # a landing within this of the ball is aimed at it
+# Touch surfaces (dribbling). The default kick strikes with the toe/laces straight behind the ball. A
+# touch with the inside or the outside of the boot turns the boot against the push direction and moves
+# the contact sphere to that side of the foot, so the ball is moved with the side of the foot instead
+# of being poked from behind. Yaw is in rad; fwd/side place the sphere in the boot's own frame (metres).
+var inside_yaw := 1.35             # boot turned outward: the inside of the foot faces the push
+var inside_fwd := 0.06
+var inside_side := 0.045
+var outside_yaw := 1.05            # boot turned inward: the outside of the foot faces the push
+var outside_fwd := 0.10
+var outside_side := 0.045
 
 # ---- inputs of the current step ---------------------------------------------------------------
 var pos := Vector2.ZERO
@@ -103,6 +113,10 @@ var _ball_r := 0.11
 var _foot_r := 0.065
 var _strike_fwd := 0.13            # strike sphere ahead of the foot origin
 var _strike_up := 0.065
+var _k_fwd := 0.13                 # contact sphere of the current kick, in the boot's frame
+var _k_side := 0.0                 # + towards the boot's left
+var _yaw_off := 0.0                # boot yaw against the kick direction
+var _surface := 0                  # 0 toe/laces, 1 inside of the foot, 2 outside of the foot
 var _support_xz := Vector2.ZERO    # where the standing foot of a kick is put, beside the ball
 var _support_yaw := 0.0
 
@@ -388,9 +402,11 @@ func sample_foot(i: int, back: float) -> Vector3:
         if i == kick_foot:
                 var t := maxf(0.0, kick_t - back)
                 var p := _kick_pos(t)
-                s_yaw = _n_yaw()
+                s_yaw = _n_yaw() + _yaw_off
                 var after := t - _tw - _ts
                 s_pitch = clampf(-0.35 + 0.8 * smoothstep(_tw, _tw + _ts, t), -0.5, 0.5) if after < 0.0 else 0.4 * (1.0 - smoothstep(0.0, _tf, after))
+                if _surface != 0:
+                        s_pitch *= 0.2         # side-of-the-foot touches keep the boot nearly flat
                 return p
         if swinging[i] != 0:
                 var t2 := maxf(0.0, swing_t[i] - back)
@@ -414,9 +430,11 @@ func sample_foot(i: int, back: float) -> Vector3:
 # rises all the way into the ball (constant acceleration over the last stretch).
 # begin_kick: foot to swing, direction on the ground, speed the boot should reach, seconds until it
 # meets the ball, wind-up length in metres (0 for a touch), follow-through seconds.
-func begin_kick(foot: int, dir: Vector2, boot_speed: float, t_contact: float, wind_dist: float, follow: float, rise: float = 0.0) -> void:
+# surface: 0 toe/laces (every kick), 1 inside of the foot, 2 outside of the foot (dribbling touches).
+func begin_kick(foot: int, dir: Vector2, boot_speed: float, t_contact: float, wind_dist: float, follow: float, rise: float = 0.0, surface: int = 0) -> void:
         if foot < 0 or foot > 1:
                 return
+        _set_surface(foot, surface)
         kick_foot = foot
         kick_t = 0.0
         kick_contact_t = maxf(0.03, t_contact)
@@ -440,15 +458,29 @@ func begin_kick(foot: int, dir: Vector2, boot_speed: float, t_contact: float, wi
                 land_xz[other] = _support_xz
                 land_yaw[other] = _support_yaw
 
+func _set_surface(foot: int, surface: int) -> void:
+        _surface = surface
+        _yaw_off = 0.0
+        _k_fwd = _strike_fwd
+        _k_side = 0.0
+        if surface == 1:
+                _yaw_off = side(foot) * inside_yaw
+                _k_fwd = inside_fwd
+                _k_side = -side(foot) * inside_side
+        elif surface == 2:
+                _yaw_off = -side(foot) * outside_yaw
+                _k_fwd = outside_fwd
+                _k_side = side(foot) * outside_side
+
 # Where the boot has to be: its striking sphere on the far side of the ball from the kick direction.
 func _aim_kick() -> void:
-        var d := Vector2(_n.x, _n.z)
-        var dn := d.normalized() if d.length_squared() > 0.0001 else fwd
         var t_left := maxf(0.0, kick_contact_t - kick_t)
         var b := ball_pos + ball_vel * t_left
         b.y = maxf(_ball_r, b.y)
         var centre := b - _n * (_ball_r + _foot_r)
-        var origin := centre - Vector3(dn.x * _strike_fwd, _strike_up, dn.y * _strike_fwd)
+        var bf := Vector2.from_angle(_n_yaw() + _yaw_off)
+        var boff := bf * _k_fwd + _left(bf) * _k_side
+        var origin := centre - Vector3(boff.x, _strike_up, boff.y)
         origin.y = maxf(0.0, origin.y)
         # A boot cannot go further than the leg reaches from the hip.
         var hip := pos + _left(fwd) * hip_half_width * side(kick_foot)
@@ -488,12 +520,13 @@ func _advance_kick(dt: float) -> void:
         var p := _kick_pos(kick_t)
         foot_xz[kick_foot] = Vector2(p.x, p.z)
         foot_h[kick_foot] = maxf(0.0, p.y)
-        foot_yaw[kick_foot] = _n_yaw()
+        foot_yaw[kick_foot] = _n_yaw() + _yaw_off
         if not kick_done and kick_t >= kick_contact_t:
                 kick_done = true
         if kick_t >= _tw + _ts + _tf:
                 var i := kick_foot
                 kick_foot = -1
+                _set_surface(i, 0)
                 swinging[i] = 1
                 swing_t[i] = 0.0
                 swing_T[i] = 0.22
@@ -513,6 +546,7 @@ func cancel_kick() -> void:
         if kick_foot >= 0:
                 var i := kick_foot
                 kick_foot = -1
+                _set_surface(i, 0)
                 swinging[i] = 1
                 swing_t[i] = 0.0
                 swing_T[i] = 0.2
@@ -528,7 +562,13 @@ func sphere_centre(i: int, k: int) -> Vector3:
         var o := _foot3(i)
         if k == 0:
                 return Vector3(o.x, o.y + 0.07, o.z)
-        return Vector3(o.x + f.x * _strike_fwd, o.y + _strike_up, o.z + f.y * _strike_fwd)
+        var fo := _strike_fwd
+        var so := 0.0
+        if i == kick_foot:
+                fo = _k_fwd
+                so = _k_side
+        var l := _left(f)
+        return Vector3(o.x + f.x * fo + l.x * so, o.y + _strike_up, o.z + f.y * fo + l.y * so)
 
 func sphere_radius(k: int) -> float:
         return 0.07 if k == 0 else _foot_r

@@ -117,6 +117,16 @@ Findings to confirm with the real run:
 3. **Walking cadence looks high and the steps short.** 2.29 steps/s with 0.61 m steps at 1.4 m/s; typical adult walking is closer to 1.8-2.0 steps/s with steps around 0.7 m. Candidates: `stance_base`, `swing_time_slow`. Tune only against the harness.
 4. **Swing-foot targets exceed IK reach from a jog upward** (1.11 at 3 m/s to 1.29 at 7.5 m/s). Either the IK shortens the stride visually, or `_predict_land` / the pelvis crouch need to account for reach.
 
+## Dribbling touch surfaces (inside / outside of the foot)
+
+Before this change every dribbling touch was a toe poke: the boot came from directly behind the ball and the contact sphere sat on the toe, whatever the direction of the push. Close control (the Messi style: short, frequent touches with the side of the foot) now uses the same swept boot but turns it and moves the contact sphere to the side of the foot.
+
+- `LocomotionCore.begin_kick(..., surface)`: 0 toe/laces (every pass, shot and cross, unchanged), 1 inside of the foot, 2 outside of the foot. The boot is turned against the push direction (`inside_yaw` 1.35 rad outward, `outside_yaw` 1.05 rad inward) and the contact sphere is placed on the medial or lateral side of the boot (`*_fwd`, `*_side`, metres in the boot's frame). Pitch is flattened for these touches.
+- `decisions.gd > _touch_plan` picks the surface without drawing a random number: a push toward the foot's own side is an outside touch, a push across the body is an inside touch, a straight carry at 3.5 m/s or more uses the outside, a ball behind or under the player is hooked with the outside. The ball's physics are unchanged (`strike()` still solves the boot velocity for the wanted ball velocity), so this changes the picture and the boot geometry, not match results.
+- All numbers are in `data/match.json > procedural_locomotion`; `"touch_surfaces": false` restores the old toe poke.
+
+Not done: the touch cadence and lead are still the simulation's (`_touch` lead, `touch_since` gate). If a Messi-like feel needs more frequent, closer touches, that is a gameplay change to tune with numbers (touches per second, ball distance at contact, loss rate against pressure), not a locomotion change. The new boot geometry has been parse-checked and its yaw/side signs verified on paper and in a Python check; it has not been run in Godot, so the look (ankle twist at 77 degrees, hip limits) needs an eye on a real replay.
+
 ## Acceptance criteria
 
 A change is not accepted because it looks good in one idle preview. It must pass:

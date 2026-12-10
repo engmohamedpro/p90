@@ -19,6 +19,7 @@ const LEG_PER_STATURE := 0.44          # hip to ankle, as a share of height (0.7
 
 var enabled := false                   # switched on by setup() from data/match.json
 var passive_contacts := true           # boots bump a ball that nobody is playing
+var touch_surfaces := true             # dribbling touches use the inside / outside of the boot
 var restitution := 0.55                # boot against ball
 var friction := 0.45                   # passive contacts; spins the ball
 var strike_friction := 0.0             # kicks keep the AI's intended direction exactly
@@ -32,6 +33,7 @@ func setup(sim, cfg: Dictionary) -> void:
 	_tuning = cfg.get("procedural_locomotion", {})
 	enabled = bool(_tuning.get("enabled", true))
 	passive_contacts = bool(_tuning.get("passive_contacts", true))
+	touch_surfaces = bool(_tuning.get("touch_surfaces", true))
 	restitution = float(_tuning.get("restitution", restitution))
 	friction = float(_tuning.get("friction", friction))
 	strike_friction = float(_tuning.get("strike_friction", strike_friction))
@@ -129,7 +131,9 @@ func end_action(p) -> void:
 			c.cancel_kick()
 
 # A dribbling touch is about to happen in `time` seconds: the boot goes to the ball.
-func begin_touch(sim, p, time: float) -> void:
+# surface 1 = inside of the foot, 2 = outside of the foot (0 = toe, the old look); dir_hint is the
+# direction the ball is about to be pushed, so the boot comes at the ball from the side.
+func begin_touch(sim, p, time: float, surface: int = 0, dir_hint: Vector2 = Vector2.ZERO) -> void:
 	if not enabled or p.is_gk or p.id < 0:
 		return
 	var c = cores[p.id]
@@ -137,7 +141,11 @@ func begin_touch(sim, p, time: float) -> void:
 		return
 	c.set_ball(sim.ball.pos, sim.ball.vel)
 	var dir: Vector2 = p.vel.normalized() if p.vel.length() > 0.5 else p.face
-	c.begin_kick(_side_foot(sim, p), dir, 4.0, time, 0.0, 0.12, 0.0)
+	if touch_surfaces and surface != 0 and dir_hint.length_squared() > 0.0001:
+		dir = dir_hint.normalized()
+	else:
+		surface = 0
+	c.begin_kick(_side_foot(sim, p), dir, 4.0, time, 0.0, 0.12, 0.0, surface)
 
 # The boot meets the ball: returns the velocity the ball actually leaves with.
 #   wanted: the velocity the AI asked for. The ball takes a real impulse from the boot.

@@ -806,7 +806,14 @@
     "elbow_run": 1.10,
     "legs_max_detail": 2,
     "upper_max_detail": 0,
-    "clip_blend_time": 0.12
+    "clip_blend_time": 0.12,
+    "touch_surfaces": true,
+    "inside_yaw": 1.35,
+    "inside_fwd": 0.06,
+    "inside_side": 0.045,
+    "outside_yaw": 1.05,
+    "outside_fwd": 0.10,
+    "outside_side": 0.045
   },
   "locomotion": {
     "walk": {
