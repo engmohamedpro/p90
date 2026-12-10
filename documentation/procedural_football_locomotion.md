@@ -85,6 +85,38 @@ Therefore the next work should be validation and targeted improvements, not a wh
 6. **Improve style variation only after correctness.** Store player gait style (cadence, stride preference, arm carriage, lean, turn response) as data. Keep variation bounded and deterministic from player ID/seed; never use per-frame random noise.
 7. **Profile at target scale.** Measure 22 players plus referee on low-end Android. Keep the existing detail tiers; skip expensive secondary motion and distant skeleton updates before reducing the quality of nearby players.
 
+## Gait metrics harness and first measurements
+
+`tests/gait_metrics.gd` is a headless harness for roadmap items 1-2. It steps `LocomotionCore` at 30 Hz with the body driven the way `match_sim.gd` drives a player (bounded acceleration, facing either the travel direction or held for strafing and backpedalling) and prints planted-foot drift, leg reach, cadence, step evenness, double-swing and airborne share, turn response and determinism:
+
+```
+godot --headless --path . --script res://tests/gait_metrics.gd
+```
+
+It ends with `GAIT-METRICS-PASS` / `GAIT-METRICS-FAIL`. Hard failures are the invariants (NaN, planted drift, steady-state planted leg past 1.05 leg lengths, double swing while walking, steps while idle, non-determinism). Everything else is a WARN. The cadence bands in it are my estimates from general gait biomechanics, not a cited dataset.
+
+**Status: the harness has not been run in Godot.** It was syntax-checked with `gdparse` only. The numbers below come from a line-by-line Python port of the non-kick path of `locomotion_core.gd` (same tuning from `data/match.json`, same scenarios). Treat them as a prediction to confirm with the real run, not as a measurement of the game.
+
+| scenario | steps/s | step length | both feet in the air | planted leg reach | swing foot reach |
+|---|---|---|---|---|---|
+| walk 1.0 m/s | 1.89 | 0.53 m | 0% | 1.01 | 1.04 |
+| walk 1.4 m/s | 2.29 | 0.61 m | 0% | 1.01 | 1.03 |
+| jog 3.0 m/s | 2.99 | 1.00 m | 10% | 1.03 | 1.11 |
+| run 5.0 m/s | 3.69 | 1.36 m | 25% | 1.02 | 1.20 |
+| sprint 7.5 m/s | 4.29 | 1.75 m | 43% | 1.00 | 1.29 |
+| start 0 to 5 m/s | | | | **1.68** | 1.87 |
+| cut 90 deg at 4 m/s | | | | 1.21 | 1.37 |
+| reverse 180 at 4 m/s | | | | 1.23 | 1.42 |
+
+Reach is hip-to-ankle distance in leg lengths. The view's two-bone IK clamps at 0.995 (`procedural_locomotion.gd`), so anything above that is a target the IK cannot reach and the visible foot is pulled off the planted world position.
+
+Findings to confirm with the real run:
+
+1. **Steady gait is clean.** No planted-foot drift, no double swing while walking, even step timing, flight share rising with speed (about 10% at a jog, 43% at a sprint, roughly the 0.04 s and 0.13 s of flight the code comments aim for).
+2. **Standing starts overstretch the trailing planted leg.** In the port the worst case is at about 3.3 m/s, 0.6 s into a start: the partner foot is 83% through its swing, the anti-phase gate (about 0.87 there) is still closed, and the gate applies even to a `forced` step, so the planted foot stays put while the pelvis moves on to 1.68 leg lengths. Cuts and reversals reach 1.2. Candidate fix, to evaluate only after the real run confirms it: let `forced` steps bypass the gate, or lower the gate while the planted leg is above ~1.0 reach, and check that it does not reintroduce the early-lift float the gate was added to remove.
+3. **Walking cadence looks high and the steps short.** 2.29 steps/s with 0.61 m steps at 1.4 m/s; typical adult walking is closer to 1.8-2.0 steps/s with steps around 0.7 m. Candidates: `stance_base`, `swing_time_slow`. Tune only against the harness.
+4. **Swing-foot targets exceed IK reach from a jog upward** (1.11 at 3 m/s to 1.29 at 7.5 m/s). Either the IK shortens the stride visually, or `_predict_land` / the pelvis crouch need to account for reach.
+
 ## Acceptance criteria
 
 A change is not accepted because it looks good in one idle preview. It must pass:

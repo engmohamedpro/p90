@@ -1,0 +1,349 @@
+extends SceneTree
+## Headless gait metrics for the procedural locomotion core (roadmap items 1-2 in
+## documentation/procedural_football_locomotion.md).
+##
+## Steps scripts/locomotion_core.gd at the match simulation rate (30 Hz). The body is driven the
+## way match_sim.gd drives a player: velocity moves toward a wanted velocity with a bounded
+## acceleration, and the facing is either the direction of travel (running) or held (a player
+## watching the ball while shuffling), so strafing and backpedalling are covered too.
+## No nodes, no rendering, nothing is added to the game.
+##
+## Run from the project root:
+##   godot --headless --path . --script res://tests/gait_metrics.gd
+## Exit code 0 on pass, 1 on any hard failure. Last line: GAIT-METRICS-PASS or GAIT-METRICS-FAIL.
+##
+## FAIL (hard): NaN, planted-foot drift, a planted leg past 1.05 leg lengths in steady running,
+## double swing for more than 5% of walking ticks, no steps while moving, steps while idle,
+## non-deterministic replay.
+## WARN (look at it): everything else, including leg reach during starts, stops and cuts, and the
+## cadence bands. Those bands are my estimates from general gait biomechanics, not a cited
+## dataset. A WARN is "measure, then decide", not necessarily a bug.
+##
+## Columns: stretch_p = worst hip-to-ankle distance of a PLANTED foot in leg lengths (the core
+## solves the pelvis from planted feet, so this should stay near 1.0); stretch_s = same for a
+## SWINGING foot (the view's two-bone IK clamps reach at 0.995, so more than that is a foot the
+## IK cannot reach).
+
+const Core := preload("res://scripts/locomotion_core.gd")
+const DT := 1.0 / 30.0
+const REFERENCE_HEIGHT := 1.82
+const SKIP_KEYS := ["enabled", "passive_contacts", "restitution", "friction", "strike_friction", "leg_length", "ankle_height", "hip_half_width"]
+const ACCEL_UP := 5.0      # m/s^2, typical role "accel" in data/match.json
+const ACCEL_DOWN := 7.5    # m/s^2, the sim's braking / turning value
+const FACE_TURN_RATE := 7.0 # rad/s, how fast the body turns toward its travel direction
+
+# speed (m/s) -> [min, max] steps per second, both feet counted.
+const CADENCE_BANDS := {
+	1.4: [1.7, 2.2],
+	3.0: [2.3, 3.1],
+	5.0: [2.7, 3.7],
+	7.5: [3.4, 4.8],
+}
+
+var _tuning: Dictionary = {}
+var _failures := 0
+var _warnings := 0
+
+
+func _init() -> void:
+	_load_tuning()
+	print("== P90 gait metrics (dt = %.4f s) ==" % DT)
+	var c := _make_core()
+	print("leg_length=%.3f m, tuning keys loaded=%d" % [c.leg_length, _tuning.size()])
+	print("%-22s %5s %6s %6s %6s %5s %9s %9s %8s %6s" % ["scenario", "steps", "step/s", "step_m", "dswing%", "air%", "stretch_p", "stretch_s", "drift_m", "evenCV"])
+	for sp in [0.0, 1.0, 1.4, 3.0, 5.0, 7.5]:
+		_check_steady(float(sp))
+	_check_start_stop()
+	_check_cut("cut 90 deg at 4 m/s", PI * 0.5)
+	_check_cut("reverse 180 at 4 m/s", PI)
+	_check_fixed_face("strafe 1.4 m/s", Vector2(0.0, 1.4), 0.0)
+	_check_fixed_face("strafe 3.0 m/s", Vector2(0.0, 3.0), 0.0)
+	_check_fixed_face("backpedal 2.0 m/s", Vector2(-2.0, 0.0), 0.0)
+	_check_shuffle()
+	_check_determinism()
+	print("failures=%d warnings=%d" % [_failures, _warnings])
+	print("GAIT-METRICS-PASS" if _failures == 0 else "GAIT-METRICS-FAIL")
+	quit(0 if _failures == 0 else 1)
+
+
+# ---- setup ------------------------------------------------------------------------------------
+func _load_tuning() -> void:
+	var f := FileAccess.open("res://data/match.json", FileAccess.READ)
+	if f == null:
+		_fail("cannot open res://data/match.json")
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		var section: Variant = (parsed as Dictionary).get("procedural_locomotion", {})
+		if section is Dictionary:
+			_tuning = section
+
+
+# Same construction as scripts/sim/foot_physics.gd: data tuning, then leg proportions from stature.
+func _make_core() -> Core:
+	var c := Core.new()
+	for key in _tuning:
+		if key in SKIP_KEYS:
+			continue
+		if key in c:
+			c.set(key, _tuning[key])
+	c.leg_length = REFERENCE_HEIGHT * 0.44
+	c.ankle_height = REFERENCE_HEIGHT * 0.047
+	c.hip_half_width = REFERENCE_HEIGHT * 0.048
+	c.stance_half_width = c.hip_half_width * 1.1
+	return c
+
+
+# ---- scenario runner ---------------------------------------------------------------------------
+# want_fn(t) -> Vector2: velocity the player wants. face_fn(t, vel, face) -> Vector2: facing for
+# this tick. Velocity follows the wanted velocity with ACCEL_UP when it has to speed up, ACCEL_DOWN
+# otherwise, like match_sim.gd does.
+func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: float) -> Dictionary:
+	var c := _make_core()
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var face: Vector2 = face_fn.call(0.0, vel, Vector2.RIGHT)
+	c.reset(pos, face)
+	var r := {
+		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
+		"drift": 0.0, "landings": 0, "land_times": [], "max_foot_speed": 0.0,
+		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "last_land": -1.0, "dist": 0.0,
+	}
+	var prev_swing := [0, 0]
+	var prev_xz := [c.foot_xz[0], c.foot_xz[1]]
+	var prev_vy: float = c.pelvis_vy
+	var steps := int(round(duration / DT))
+	for n in steps:
+		var t := (n + 1) * DT
+		var want: Vector2 = want_fn.call(t)
+		var rate := ACCEL_UP if want.length() > vel.length() else ACCEL_DOWN
+		vel = vel.move_toward(want, rate * DT)
+		pos += vel * DT
+		face = face_fn.call(t, vel, face)
+		c.step(DT, pos, vel, face)
+		var counted := t >= window_start
+		for i in 2:
+			var sw: int = c.swinging[i]
+			# Drift: a foot that was planted last tick and is planted now must not have moved.
+			if prev_swing[i] == 0 and sw == 0 and counted:
+				r["drift"] += (c.foot_xz[i] - prev_xz[i]).length()
+			if prev_swing[i] == 1 and sw == 0 and counted:
+				r["landings"] += 1
+				(r["land_times"] as Array).append(t)
+				r["last_land"] = t
+			prev_swing[i] = sw
+			prev_xz[i] = c.foot_xz[i]
+		if not _finite(c):
+			r["nan"] = true
+		if not counted:
+			prev_vy = c.pelvis_vy
+			continue
+		r["ticks"] += 1
+		r["dist"] += vel.length() * DT
+		if c.swinging[0] != 0 and c.swinging[1] != 0:
+			r["dswing"] += 1
+		if c.airborne:
+			r["air"] += 1
+		var left := Vector2(-face.y, face.x)
+		for i in 2:
+			var side := 1.0 if i == 0 else -1.0
+			var hip := pos + left * c.hip_half_width * side
+			var dxz: float = hip.distance_to(c.foot_xz[i])
+			var dy: float = c.pelvis_h - (c.foot_h[i] + c.ankle_height)
+			var ratio := sqrt(dxz * dxz + dy * dy) / c.leg_length
+			if c.swinging[i] == 0:
+				r["stretch_p"] = maxf(r["stretch_p"], ratio)
+				var off := absf(wrapf(c.foot_yaw[i] - face.angle(), -PI, PI))
+				r["max_planted_yaw"] = maxf(r["max_planted_yaw"], off)
+			else:
+				r["stretch_s"] = maxf(r["stretch_s"], ratio)
+			r["max_foot_speed"] = maxf(r["max_foot_speed"], c.foot_vel[i].length())
+		r["max_pelvis_acc"] = maxf(r["max_pelvis_acc"], absf(c.pelvis_vy - prev_vy) / DT)
+		prev_vy = c.pelvis_vy
+	r["core"] = c
+	r["window"] = float(r["ticks"]) * DT
+	return r
+
+
+func _finite(c: Core) -> bool:
+	var vals := [c.pelvis_h, c.pelvis_vy, c.sway, c.pelvis_yaw, c.lean_fwd, c.lean_side, c.elbow,
+			c.foot_xz[0].x, c.foot_xz[0].y, c.foot_xz[1].x, c.foot_xz[1].y,
+			c.foot_h[0], c.foot_h[1], c.arm_swing[0], c.arm_swing[1]]
+	for v in vals:
+		if is_nan(float(v)) or is_inf(float(v)):
+			return false
+	return true
+
+
+# Coefficient of variation of the gaps between consecutive landings (0 = perfectly even).
+func _even_cv(times: Array) -> float:
+	if times.size() < 4:
+		return -1.0
+	var gaps: Array = []
+	for k in range(1, times.size()):
+		gaps.append(float(times[k]) - float(times[k - 1]))
+	var mean := 0.0
+	for g in gaps:
+		mean += float(g)
+	mean /= gaps.size()
+	var var_sum := 0.0
+	for g in gaps:
+		var_sum += (float(g) - mean) * (float(g) - mean)
+	return sqrt(var_sum / gaps.size()) / maxf(mean, 0.0001)
+
+
+func _row(label: String, r: Dictionary) -> void:
+	var win: float = maxf(r["window"], 0.0001)
+	var steps: int = r["landings"]
+	var ticks: float = maxf(float(r["ticks"]), 1.0)
+	print("%-22s %5d %6.2f %6.2f %6.1f %5.1f %9.3f %9.3f %8.4f %6.3f" % [
+			label, steps, float(steps) / win, float(r["dist"]) / maxf(float(steps), 1.0),
+			100.0 * float(r["dswing"]) / ticks, 100.0 * float(r["air"]) / ticks,
+			r["stretch_p"], r["stretch_s"], r["drift"], _even_cv(r["land_times"])])
+
+
+# Face the direction of travel while running; otherwise keep the previous facing.
+func _face_travel(_t: float, vel: Vector2, face: Vector2) -> Vector2:
+	if vel.length() > 1.5:
+		var d := wrapf(vel.angle() - face.angle(), -PI, PI)
+		var m := FACE_TURN_RATE * DT
+		return Vector2.from_angle(face.angle() + clampf(d, -m, m))
+	return face
+
+
+# ---- checks -----------------------------------------------------------------------------------
+# Invariants that hold in every scenario. `steady` runs also hard-fail on a stretched planted leg.
+func _check_common(label: String, r: Dictionary, steady: bool) -> void:
+	if r["nan"]:
+		_fail("%s: NaN or inf in core outputs" % label)
+	if float(r["drift"]) > 0.01:
+		_fail("%s: planted foot drifted %.3f m in total" % [label, r["drift"]])
+	var sp: float = r["stretch_p"]
+	if steady and sp > 1.05:
+		_fail("%s: planted leg stretched to %.3f leg lengths" % [label, sp])
+	elif sp > 1.10:
+		_warn("%s: planted leg stretched to %.3f leg lengths (the view's IK clamps at 0.995, so the visible foot is pulled off its planted spot)" % [label, sp])
+	var ss: float = r["stretch_s"]
+	if ss > 1.05:
+		_warn("%s: swinging foot target %.3f leg lengths from the hip (beyond what IK can reach)" % [label, ss])
+
+
+func _check_steady(speed: float) -> void:
+	var label := "steady %.1f m/s" % speed
+	var want_fn := func(_t: float) -> Vector2: return Vector2(speed, 0.0)
+	var face_fn := func(_t: float, _v: Vector2, _f: Vector2) -> Vector2: return Vector2.RIGHT
+	var r := _run(13.0, want_fn, face_fn, 3.0)
+	_row(label, r)
+	_check_common(label, r, true)
+	var rate: float = float(r["landings"]) / maxf(float(r["window"]), 0.0001)
+	if speed <= 0.0:
+		if int(r["landings"]) != 0:
+			_fail("%s: %d steps while standing still" % [label, r["landings"]])
+		return
+	if int(r["landings"]) == 0:
+		_fail("%s: moving but no step ever landed" % label)
+		return
+	if speed < 2.2:
+		var frac := float(r["dswing"]) / maxf(float(r["ticks"]), 1.0)
+		if frac > 0.05:
+			_fail("%s: both feet swinging for %.1f%% of ticks at walking pace" % [label, 100.0 * frac])
+		elif int(r["dswing"]) > 0:
+			_warn("%s: both feet swinging for %d tick(s) at walking pace" % [label, r["dswing"]])
+		if int(r["air"]) > 0:
+			_warn("%s: airborne for %d tick(s) at walking pace" % [label, r["air"]])
+	if CADENCE_BANDS.has(speed):
+		var band: Array = CADENCE_BANDS[speed]
+		if rate < float(band[0]) or rate > float(band[1]):
+			_warn("%s: cadence %.2f steps/s outside plausibility band %.1f-%.1f" % [label, rate, band[0], band[1]])
+	var cv := _even_cv(r["land_times"])
+	if cv > 0.12:
+		_warn("%s: uneven stepping, landing-gap CV %.3f (long/short step alternation)" % [label, cv])
+
+
+# Stand 1 s, run to 5 m/s, hold, brake to a stop. The first strides after a standing start are
+# where a planted foot is most likely to be left behind.
+func _check_start_stop() -> void:
+	var label := "start/stop 0-5-0 m/s"
+	var want_fn := func(t: float) -> Vector2:
+		return Vector2(5.0, 0.0) if (t >= 1.0 and t < 5.5) else Vector2.ZERO
+	var r := _run(10.0, want_fn, _face_travel, 0.0)
+	_row(label, r)
+	_check_common(label, r, false)
+	var settle := float(r["last_land"]) - 5.5
+	print("   last foot landed %.2f s after the body was told to stop" % settle)
+	if settle > 1.5:
+		_warn("%s: feet still stepping %.2f s after the stop command" % [label, settle])
+	var c: Core = r["core"]
+	var worst := 0.0
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var rest: Vector2 = c.pos + Vector2(-c.fwd.y, c.fwd.x) * c.stance_half_width * side
+		worst = maxf(worst, (c.foot_xz[i] - rest).length())
+	print("   final foot offset from rest: %.3f m (idle_limit %.2f)" % [worst, c.idle_limit])
+	if worst > c.idle_limit + 0.05:
+		_warn("%s: feet ended %.3f m from rest" % [label, worst])
+
+
+# Run at 4 m/s along +x, then want a velocity `angle` radians to the left.
+func _check_cut(label: String, angle: float) -> void:
+	var want_fn := func(t: float) -> Vector2:
+		return Vector2(4.0, 0.0) if t < 4.0 else Vector2.from_angle(angle) * 4.0
+	var r := _run(9.0, want_fn, _face_travel, 2.0)
+	_row(label, r)
+	_check_common(label, r, false)
+	var c: Core = r["core"]
+	print("   max planted-foot yaw vs body: %.2f rad (turn_limit %.2f), max swing-foot speed %.1f m/s, max pelvis accel %.1f m/s^2" % [
+			r["max_planted_yaw"], c.turn_limit, r["max_foot_speed"], r["max_pelvis_acc"]])
+	if float(r["max_planted_yaw"]) > c.turn_limit * 1.6:
+		_warn("%s: a planted foot stayed %.2f rad off the body heading (twisted ankle)" % [label, r["max_planted_yaw"]])
+
+
+# Constant wanted velocity with the body held facing +x: strafing and backpedalling.
+func _check_fixed_face(label: String, want: Vector2, _unused: float) -> void:
+	var want_fn := func(_t: float) -> Vector2: return want
+	var face_fn := func(_t: float, _v: Vector2, _f: Vector2) -> Vector2: return Vector2.RIGHT
+	var r := _run(11.0, want_fn, face_fn, 3.0)
+	_row(label, r)
+	_check_common(label, r, true)
+	if int(r["landings"]) == 0:
+		_fail("%s: moving but no step ever landed" % label)
+	if want.length() < 2.2 and int(r["dswing"]) > 0:
+		var frac := float(r["dswing"]) / maxf(float(r["ticks"]), 1.0)
+		if frac > 0.05:
+			_fail("%s: both feet swinging for %.1f%% of ticks at walking pace" % [label, 100.0 * frac])
+
+
+# Jockeying: 1.4 m/s forward, then backward, every 1.5 s, always facing +x.
+func _check_shuffle() -> void:
+	var label := "shuffle fwd/back 1.4"
+	var want_fn := func(t: float) -> Vector2:
+		return Vector2(1.4, 0.0) if int(t / 1.5) % 2 == 0 else Vector2(-1.4, 0.0)
+	var face_fn := func(_t: float, _v: Vector2, _f: Vector2) -> Vector2: return Vector2.RIGHT
+	var r := _run(12.0, want_fn, face_fn, 3.0)
+	_row(label, r)
+	_check_common(label, r, false)
+
+
+# Two identical runs must end in an identical state: match replays depend on it.
+func _check_determinism() -> void:
+	var want_fn := func(t: float) -> Vector2:
+		return Vector2.from_angle(0.7 * sin(t * 0.8)) * (3.0 + 2.0 * sin(t))
+	var a := _run(8.0, want_fn, _face_travel, 0.0)
+	var b := _run(8.0, want_fn, _face_travel, 0.0)
+	var ca: Core = a["core"]
+	var cb: Core = b["core"]
+	var same: bool = ca.foot_xz == cb.foot_xz and ca.foot_h == cb.foot_h and ca.pelvis_h == cb.pelvis_h \
+			and ca.lean_fwd == cb.lean_fwd and a["landings"] == b["landings"]
+	print("determinism (2 identical runs): %s" % ("identical" if same else "DIFFERENT"))
+	if not same:
+		_fail("determinism: identical inputs produced different core state")
+
+
+func _fail(msg: String) -> void:
+	_failures += 1
+	print("FAIL: ", msg)
+
+
+func _warn(msg: String) -> void:
+	_warnings += 1
+	print("WARN: ", msg)
