@@ -139,11 +139,12 @@ func clear_cache() -> void:
 # ------------------------------------------------------------------------------
 # Squad database (players.json.gz)
 #
-# The gz is decompressed using the size recorded in its last 4 bytes (gzip's
-# ISIZE trailer; 49 MB is far below the 2^32 cap so it is exact), parsed once
-# on a worker thread and folded into a per-team index of compact text rows.
-# The 49 MB raw payload is dropped the moment the index is built, so the app
-# keeps roughly a string table, not a parsed tree of 173k dictionaries.
+# players.json.gz is a stock gzip file (not a container Godot itself wrote),
+# so it is inflated through StreamPeerGZIP: Godot 4 dropped the Compression
+# singleton, and FileAccess.open_compressed only reads Godot-written files.
+# Decompression, parsing and the index build run once on a worker thread;
+# the raw payload is dropped the moment the index is built, so the app keeps
+# roughly a string table, not a parsed tree of 173k dictionaries.
 # ------------------------------------------------------------------------------
 
 func warm_players() -> void:
@@ -154,7 +155,7 @@ func warm_players() -> void:
                 return
         _players_thread = Thread.new()
         var started := _players_thread.start(_load_players_thread)
-        if not started:
+        if started != OK:
                 _players_thread = null
                 call_deferred("_players_failed", "could not start loader thread")
 
@@ -163,16 +164,7 @@ func _load_players_thread() -> void:
         if bytes.is_empty():
                 call_deferred("_players_failed", "players.json.gz unreadable")
                 return
-        var size := _gzip_stored_size(bytes)
-        if size <= 0:
-                call_deferred("_players_failed", "gzip trailer missing")
-                return
-        var raw := PackedByteArray()
-        for _attempt in 4:
-                raw = Compression.decompress(bytes, Compression.COMPRESSION_GZIP, size)
-                if not raw.is_empty():
-                        break
-                size *= 2
+        var raw := _gunzip(bytes)
         if raw.is_empty():
                 call_deferred("_players_failed", "gzip decompress failed")
                 return
@@ -197,13 +189,43 @@ func _load_players_thread() -> void:
                 index[team_id] = rows
         call_deferred("_players_index_ready", index)
 
-func _gzip_stored_size(bytes: PackedByteArray) -> int:
-        if bytes.size() < 18:
-                return 0
-        var size := 0
-        for i in 4:
-                size |= int(bytes[bytes.size() - 4 + i]) << (8 * i)
-        return size
+## Streaming gunzip: feed compressed input in bounded chunks and drain the
+## peer's 64 KiB output ring between feeds. put_partial_data stops consuming
+## input while the ring is nearly full, so one unbounded put would stall; the
+## zero-progress guard also ends the feed cleanly on stream end or a
+## truncated file. Validated against the shipped 5.6 MB / 49 MB dataset.
+const FEED_CHUNK := 262144
+
+func _gunzip(compressed: PackedByteArray) -> PackedByteArray:
+        var peer := StreamPeerGZIP.new()
+        if peer.start_decompression() != OK:
+                return PackedByteArray()
+        var out := PackedByteArray()
+        var fed := 0
+        while fed < compressed.size():
+                var end := mini(fed + FEED_CHUNK, compressed.size())
+                var sent: Array = peer.put_partial_data(compressed.slice(fed, end))
+                if int(sent[0]) != OK:
+                        return PackedByteArray()
+                fed += int(sent[1])
+                if not _drain_gzip(peer, out):
+                        return PackedByteArray()
+                if int(sent[1]) == 0 and peer.get_available_bytes() == 0:
+                        break
+        if not _drain_gzip(peer, out):
+                return PackedByteArray()
+        return out
+
+func _drain_gzip(peer: StreamPeerGZIP, out: PackedByteArray) -> bool:
+        while peer.get_available_bytes() > 0:
+                var got: Array = peer.get_partial_data(peer.get_available_bytes())
+                if int(got[0]) != OK:
+                        return false
+                var chunk: PackedByteArray = got[1]
+                if chunk.is_empty():
+                        return false
+                out.append_array(chunk)
+        return true
 
 func _players_index_ready(index: Dictionary) -> void:
         if _players_thread != null:
