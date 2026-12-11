@@ -32,10 +32,6 @@ var _away_choices: VBoxContainer
 var _home_button: Button
 var _away_button: Button
 var _home_summary: Label
-var _home_country: Label
-var _away_country: Label
-var _home_league: Label
-var _away_league: Label
 var _home_crest: TextureRect
 var _away_crest: TextureRect
 var _home_crest_fallback: Label
@@ -45,6 +41,7 @@ var _status_label: Label
 var _start_button: Button
 var _heading_to_match := false
 var _image_nodes: Dictionary = {}
+var _selectors := {"home": {}, "away": {}}   # side -> "region" / "country" / "league" -> value Label
 
 
 func _ready() -> void:
@@ -260,15 +257,13 @@ func _build_team_face(parent: HBoxContainer, side: String) -> void:
         parent.add_child(panel)
         var column := VBoxContainer.new()
         column.alignment = BoxContainer.ALIGNMENT_CENTER
-        column.add_theme_constant_override("separation", 5)
+        column.add_theme_constant_override("separation", 4)
         panel.add_child(column)
-        var country := _label("COUNTRY", 11, MUTED)
-        country.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        if side == "home":
-                _home_country = country
-        else:
-                _away_country = country
-        column.add_child(country)
+        # Region, country and league each get their own arrows, so any club in the
+        # catalogue is reachable from this panel without leaving the screen.
+        _build_selector(column, side, "region", "المنطقة" if locale == "ar" else "REGION")
+        _build_selector(column, side, "country", "الدولة" if locale == "ar" else "COUNTRY")
+        _build_selector(column, side, "league", "الدوري" if locale == "ar" else "LEAGUE")
         var club := _label("SELECT YOUR TEAM" if side == "home" else "SELECT OPPONENT", 22, TEXT)
         club.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         club.add_theme_font_override("font", ThemeScript.font_display())
@@ -277,15 +272,14 @@ func _build_team_face(parent: HBoxContainer, side: String) -> void:
                 _home_summary = club
         else:
                 _away_summary = club
-        column.add_child(club)
         var crest := TextureRect.new()
-        crest.custom_minimum_size = Vector2(150, 142)
+        crest.custom_minimum_size = Vector2(150, 104)
         crest.size_flags_vertical = Control.SIZE_EXPAND_FILL
         crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
         column.add_child(crest)
-        var fallback := _label("⚽", 74, GOLD_LIGHT)
+        var fallback := _label("⚽", 64, GOLD_LIGHT)
         fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -296,27 +290,56 @@ func _build_team_face(parent: HBoxContainer, side: String) -> void:
         else:
                 _away_crest = crest
                 _away_crest_fallback = fallback
-        var arrows := HBoxContainer.new()
-        arrows.alignment = BoxContainer.ALIGNMENT_CENTER
-        arrows.add_theme_constant_override("separation", 26)
-        column.add_child(arrows)
-        var previous := Button.new()
-        previous.text = "◀"
-        previous.custom_minimum_size = Vector2(42, 34)
+        # Team row: the club name sits between its own arrows, like the rows above.
+        var team_row := HBoxContainer.new()
+        team_row.add_theme_constant_override("separation", 6)
+        column.add_child(team_row)
+        var previous := _arrow_button(-1)
         previous.pressed.connect(_cycle_team.bind(side, -1))
-        arrows.add_child(previous)
-        var next := Button.new()
-        next.text = "▶"
-        next.custom_minimum_size = Vector2(42, 34)
+        team_row.add_child(previous)
+        club.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        team_row.add_child(club)
+        var next := _arrow_button(1)
         next.pressed.connect(_cycle_team.bind(side, 1))
-        arrows.add_child(next)
-        var league := _label("LEAGUE", 12, GOLD_LIGHT)
-        league.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        if side == "home":
-                _home_league = league
-        else:
-                _away_league = league
-        column.add_child(league)
+        team_row.add_child(next)
+
+
+# One "◀  CAPTION / value  ▶" row.
+func _build_selector(column: VBoxContainer, side: String, key: String, caption: String) -> void:
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 6)
+        column.add_child(row)
+        var previous := _arrow_button(-1)
+        previous.pressed.connect(_cycle_level.bind(side, key, -1))
+        row.add_child(previous)
+        var text_box := VBoxContainer.new()
+        text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        text_box.alignment = BoxContainer.ALIGNMENT_CENTER
+        text_box.add_theme_constant_override("separation", 0)
+        row.add_child(text_box)
+        var caption_label := _label(caption, 9, MUTED)
+        caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        text_box.add_child(caption_label)
+        var value := _label("—", 13, GOLD_LIGHT if key == "league" else TEXT)
+        value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        text_box.add_child(value)
+        _selectors[side][key] = value
+        var next := _arrow_button(1)
+        next.pressed.connect(_cycle_level.bind(side, key, 1))
+        row.add_child(next)
+
+
+# Arrows point outwards on both edges; Arabic (RTL) mirrors the row, so swap the glyphs.
+func _arrow_button(direction: int) -> Button:
+        var button := Button.new()
+        var points_left := direction < 0
+        if locale == "ar":
+                points_left = not points_left
+        button.text = "◀" if points_left else "▶"
+        button.custom_minimum_size = Vector2(40, 34)
+        button.focus_mode = Control.FOCUS_NONE
+        button.add_theme_font_size_override("font_size", 14)
+        return button
 
 
 func _update_team_face(side: String) -> void:
@@ -328,12 +351,12 @@ func _update_team_face(side: String) -> void:
         var url := str(team.get("logo", "")) if not team.is_empty() else ""
         var crest: TextureRect = _home_crest if side == "home" else _away_crest
         var fallback: Label = _home_crest_fallback if side == "home" else _away_crest_fallback
-        var country_label: Label = _home_country if side == "home" else _away_country
+        var region_name := _localized(selected.region.get("name", {})) if not selected.region.is_empty() else "—"
         var team_label: Label = _home_summary if side == "home" else _away_summary
-        var league_label: Label = _home_league if side == "home" else _away_league
-        country_label.text = country_name.to_upper()
+        (_selectors[side]["region"] as Label).text = region_name.to_upper()
+        (_selectors[side]["country"] as Label).text = country_name.to_upper()
+        (_selectors[side]["league"] as Label).text = league_name.to_upper()
         team_label.text = team_name.to_upper()
-        league_label.text = league_name.to_upper()
         crest.texture = null
         fallback.visible = true
         if not url.is_empty():
@@ -366,6 +389,84 @@ func _cycle_team(side: String, direction: int) -> void:
         var next_index := posmod(current_index + direction, teams.size())
         selected.team = teams[next_index]
         _refresh()
+
+
+# Step region / country / league with the arrows. Everything below the changed level is
+# re-picked: the first country that has a league with clubs, that league, and its first club
+# (avoiding the club the other side already has). Countries and leagues without clubs are skipped.
+func _cycle_level(side: String, key: String, direction: int) -> void:
+        var selected: Dictionary = picks[side]
+        var items: Array = []
+        match key:
+                "region":
+                        items = _as_array(catalogue.get("regions", []))
+                "country":
+                        items = _as_array(selected.region.get("countries", []))
+                "league":
+                        items = _as_array(selected.country.get("leagues", []))
+        if items.is_empty():
+                return
+        var current_id := str(selected[key].get("id", ""))
+        var index := -1
+        for i in range(items.size()):
+                if items[i] is Dictionary and str(items[i].get("id", "")) == current_id:
+                        index = i
+                        break
+        if index < 0:
+                index = -1 if direction > 0 else items.size()
+        # Walk in the arrow's direction until something playable turns up (at most one lap).
+        for _lap in range(items.size()):
+                index = posmod(index + direction, items.size())
+                var item: Variant = items[index]
+                if not item is Dictionary:
+                        continue
+                var trial := selected.duplicate(true)
+                trial[key] = (item as Dictionary).duplicate(true)
+                var ok := false
+                match key:
+                        "region":
+                                ok = _settle_region(trial, side)
+                        "country":
+                                ok = _settle_country(trial, side)
+                        "league":
+                                ok = _settle_league(trial, side)
+                if ok:
+                        picks[side] = trial
+                        active_side = side
+                        _refresh()
+                        return
+
+
+func _settle_region(selected: Dictionary, side: String) -> bool:
+        for country in _as_array(selected.region.get("countries", [])):
+                if not country is Dictionary:
+                        continue
+                selected.country = (country as Dictionary).duplicate(true)
+                if _settle_country(selected, side):
+                        return true
+        return false
+
+
+func _settle_country(selected: Dictionary, side: String) -> bool:
+        for league in _as_array(selected.country.get("leagues", [])):
+                if not league is Dictionary:
+                        continue
+                selected.league = (league as Dictionary).duplicate(true)
+                if _settle_league(selected, side):
+                        return true
+        return false
+
+
+func _settle_league(selected: Dictionary, side: String) -> bool:
+        var teams := DataManager.get_teams_for_competition(str(selected.league.get("id", "")))
+        if teams.is_empty():
+                return false
+        var other_id := str(picks["away" if side == "home" else "home"].team.get("id", ""))
+        var choice: Dictionary = teams[0]
+        if str(choice.get("id", "")) == other_id and teams.size() > 1:
+                choice = teams[1]
+        selected.team = choice.duplicate(true)
+        return true
 
 
 
