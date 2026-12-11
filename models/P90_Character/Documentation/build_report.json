@@ -1,0 +1,138 @@
+{
+  "stage": "build",
+  "basemesh_name": "Human",
+  "height_iterations": 7,
+  "height_value": 0.7839,
+  "height_calibrated": true,
+  "height_m": 1.8538,
+  "fine_targets_applied": [
+    "torso/measure-shoulder-dist-incr.target.gz",
+    "torso/measure-waist-circ-decr.target.gz",
+    "torso/measure-hips-circ-decr.target.gz",
+    "torso/torso-muscle-dorsi-incr.target.gz",
+    "torso/torso-muscle-pectoral-incr.target.gz"
+  ],
+  "skin": "/home/z/.config/blender/4.5/extensions/.user/user_default/mpfb/data/skins/young_caucasian_male2/young_caucasian_male2.mhmat",
+  "rig": "Human.rig",
+  "assets_added": [
+    "low-poly.mhclo",
+    "eyebrow001.mhclo",
+    "eyelashes01.mhclo",
+    "short01.mhclo",
+    "namuhekam_male_polo_shirt.mhclo",
+    "cortu_jeans_shorts.mhclo",
+    "joepal_crude_high_socks.mhclo",
+    "shoes02.mhclo"
+  ],
+  "front_axis_y": -1.0,
+  "shirt_faces_removed": 297,
+  "shirt_cut_z": 1.072,
+  "shirt_extents": {
+    "xmax": 0.381,
+    "zmin": 1.048,
+    "zmax": 1.601
+  },
+  "painted": [
+    "P90_Jersey_Diffuse.png",
+    "P90_Shorts_Diffuse.png",
+    "P90_Socks_Diffuse.png",
+    "P90_Boots_Diffuse.png"
+  ],
+  "shorts_extents": {
+    "xmax": 0.172,
+    "zmin": 0.878,
+    "zmax": 1.122
+  },
+  "socks_extents": {
+    "xmax": 0.268,
+    "zmin": -0.011,
+    "zmax": 0.481
+  },
+  "shoes_extents": {
+    "xmax": 0.271,
+    "zmin": -0.021,
+    "zmax": 0.229
+  },
+  "stamp_orient": {
+    "90": {
+      "M": [
+        [
+          -0.0001,
+          1.0282
+        ],
+        [
+          1.0589,
+          0.0
+        ]
+      ],
+      "is_back": true
+    }
+  },
+  "stamps": {
+    "back_90": true,
+    "front_crest": "skipped_by_design"
+  },
+  "scene_mesh_stats": [
+    {
+      "name": "Human",
+      "verts": 10833,
+      "tris": 21526
+    },
+    {
+      "name": "Human.low-poly",
+      "verts": 96,
+      "tris": 172
+    },
+    {
+      "name": "Human.eyebrow001",
+      "verts": 124,
+      "tris": 192
+    },
+    {
+      "name": "Human.eyelashes01",
+      "verts": 250,
+      "tris": 368
+    },
+    {
+      "name": "Human.short01",
+      "verts": 2984,
+      "tris": 3678
+    },
+    {
+      "name": "Human.namuhekam_male_polo_shirt",
+      "verts": 1856,
+      "tris": 3512
+    },
+    {
+      "name": "Human.cortu_jeans_shorts",
+      "verts": 285,
+      "tris": 500
+    },
+    {
+      "name": "Human.joepal_crude_high_socks",
+      "verts": 360,
+      "tris": 696
+    },
+    {
+      "name": "Human.shoes02",
+      "verts": 1594,
+      "tris": 3064
+    }
+  ],
+  "bone_count": 53,
+  "bone_names_sample": [
+    "Root",
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "clavicle_l",
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l",
+    "index_01_l",
+    "index_02_l",
+    "index_03_l"
+  ],
+  "blend": "/home/z/my-project/download/P90_Character/P90_Player_01.blend"
+}

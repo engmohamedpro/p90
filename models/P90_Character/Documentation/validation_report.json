@@ -1,0 +1,785 @@
+{
+  "stage": "validation",
+  "files": {
+    "HQ": {
+      "path": "/home/z/my-project/download/P90_Character/P90_Player_01.glb",
+      "exists": true,
+      "bytes": 20137324,
+      "importer_artifacts_skipped": [
+        "Icosphere"
+      ],
+      "meshes": [
+        {
+          "name": "Human.cortu_jeans_shorts_export_hq",
+          "verts": 290,
+          "tris": 500,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.cortu_jeans_shorts"
+          ]
+        },
+        {
+          "name": "Human.eyebrow001_export_hq",
+          "verts": 124,
+          "tris": 192,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyebrow001"
+          ]
+        },
+        {
+          "name": "Human.eyelashes01_export_hq",
+          "verts": 250,
+          "tris": 368,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyelashes01"
+          ]
+        },
+        {
+          "name": "Human.joepal_crude_high_socks_export_hq",
+          "verts": 394,
+          "tris": 696,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.joepal_crude_high_socks"
+          ]
+        },
+        {
+          "name": "Human.low-poly_export_hq",
+          "verts": 96,
+          "tris": 172,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.low-poly"
+          ]
+        },
+        {
+          "name": "Human.namuhekam_male_polo_shirt_export_hq",
+          "verts": 1996,
+          "tris": 3512,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.namuhekam_male_polo_shirt"
+          ]
+        },
+        {
+          "name": "Human.shoes02_export_hq",
+          "verts": 1738,
+          "tris": 3064,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.shoes02"
+          ]
+        },
+        {
+          "name": "Human.short01_export_hq",
+          "verts": 3050,
+          "tris": 3678,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.short01"
+          ]
+        },
+        {
+          "name": "Human_export_hq",
+          "verts": 44764,
+          "tris": 86104,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.body"
+          ]
+        }
+      ],
+      "armatures": [
+        {
+          "name": "Human.rig_export_hq",
+          "bone_count": 53,
+          "root_bones": [
+            "Root"
+          ],
+          "hierarchy_sample": [
+            [
+              "Root",
+              null
+            ],
+            [
+              "pelvis",
+              "Root"
+            ],
+            [
+              "spine_01",
+              "pelvis"
+            ],
+            [
+              "spine_02",
+              "spine_01"
+            ],
+            [
+              "spine_03",
+              "spine_02"
+            ],
+            [
+              "clavicle_l",
+              "spine_03"
+            ],
+            [
+              "upperarm_l",
+              "clavicle_l"
+            ],
+            [
+              "lowerarm_l",
+              "upperarm_l"
+            ]
+          ],
+          "has_spine": true,
+          "has_hands": true,
+          "has_legs": true,
+          "has_feet": true,
+          "has_head_neck": true
+        }
+      ],
+      "images": [
+        {
+          "name": "brown_eye",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "eyebrow001",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "eyelashes01",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "jean_shorts_norm",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "P90_Boots_Diffuse-shoes02_diffuse",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "P90_Jersey_Diffuse-Polo_Base_Color",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "P90_Shorts_Diffuse-jean_shorts_diff",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "P90_Socks_Diffuse-CrudeHighSocksDiffuse",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "short01_diffuse",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        },
+        {
+          "name": "young_lightskinned_male_diffuse2",
+          "size": [
+            2048,
+            2048
+          ],
+          "px_megapixels": 4.19
+        }
+      ],
+      "total_tris": 98286,
+      "total_verts": 52702,
+      "checks": {
+        "meshes_have_uv": true,
+        "meshes_have_materials": true,
+        "meshes_have_armature_modifier": true,
+        "single_armature": true,
+        "skeleton_complete": true,
+        "textures_loaded": true
+      }
+    },
+    "LOD0": {
+      "path": "/home/z/my-project/download/P90_Character/P90_Player_01_LOD0.glb",
+      "exists": true,
+      "bytes": 5225012,
+      "importer_artifacts_skipped": [
+        "Icosphere"
+      ],
+      "meshes": [
+        {
+          "name": "Human.cortu_jeans_shorts_export.001",
+          "verts": 290,
+          "tris": 500,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.cortu_jeans_shorts"
+          ]
+        },
+        {
+          "name": "Human.eyebrow001_export.001",
+          "verts": 124,
+          "tris": 192,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyebrow001"
+          ]
+        },
+        {
+          "name": "Human.eyelashes01_export.001",
+          "verts": 250,
+          "tris": 368,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyelashes01"
+          ]
+        },
+        {
+          "name": "Human.joepal_crude_high_socks_export.001",
+          "verts": 394,
+          "tris": 696,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.joepal_crude_high_socks"
+          ]
+        },
+        {
+          "name": "Human.low-poly_export.001",
+          "verts": 96,
+          "tris": 172,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.low-poly"
+          ]
+        },
+        {
+          "name": "Human.namuhekam_male_polo_shirt_export.001",
+          "verts": 1996,
+          "tris": 3512,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.namuhekam_male_polo_shirt"
+          ]
+        },
+        {
+          "name": "Human.shoes02_export.001",
+          "verts": 1738,
+          "tris": 3064,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.shoes02"
+          ]
+        },
+        {
+          "name": "Human.short01_export.001",
+          "verts": 3050,
+          "tris": 3678,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.short01"
+          ]
+        },
+        {
+          "name": "Human_export.001",
+          "verts": 11622,
+          "tris": 21526,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.body"
+          ]
+        }
+      ],
+      "armatures": [
+        {
+          "name": "Human.rig_export.001",
+          "bone_count": 53,
+          "root_bones": [
+            "Root"
+          ],
+          "hierarchy_sample": [
+            [
+              "Root",
+              null
+            ],
+            [
+              "pelvis",
+              "Root"
+            ],
+            [
+              "spine_01",
+              "pelvis"
+            ],
+            [
+              "spine_02",
+              "spine_01"
+            ],
+            [
+              "spine_03",
+              "spine_02"
+            ],
+            [
+              "clavicle_l",
+              "spine_03"
+            ],
+            [
+              "upperarm_l",
+              "clavicle_l"
+            ],
+            [
+              "lowerarm_l",
+              "upperarm_l"
+            ]
+          ],
+          "has_spine": true,
+          "has_hands": true,
+          "has_legs": true,
+          "has_feet": true,
+          "has_head_neck": true
+        }
+      ],
+      "images": [
+        {
+          "name": "brown_eye",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "eyebrow001",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "eyelashes01",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "jean_shorts_norm",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Boots_Diffuse-shoes02_diffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Jersey_Diffuse-Polo_Base_Color",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Shorts_Diffuse-jean_shorts_diff",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Socks_Diffuse-CrudeHighSocksDiffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "short01_diffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "young_lightskinned_male_diffuse2",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        }
+      ],
+      "total_tris": 33708,
+      "total_verts": 19560,
+      "checks": {
+        "meshes_have_uv": true,
+        "meshes_have_materials": true,
+        "meshes_have_armature_modifier": true,
+        "single_armature": true,
+        "skeleton_complete": true,
+        "textures_loaded": true
+      }
+    },
+    "LOD1": {
+      "path": "/home/z/my-project/download/P90_Character/P90_Player_01_LOD1.glb",
+      "exists": true,
+      "bytes": 4594564,
+      "importer_artifacts_skipped": [
+        "Icosphere"
+      ],
+      "meshes": [
+        {
+          "name": "Human.cortu_jeans_shorts_export.001",
+          "verts": 147,
+          "tris": 224,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.cortu_jeans_shorts"
+          ]
+        },
+        {
+          "name": "Human.eyebrow001_export.001",
+          "verts": 69,
+          "tris": 86,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyebrow001"
+          ]
+        },
+        {
+          "name": "Human.eyelashes01_export.001",
+          "verts": 142,
+          "tris": 165,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.eyelashes01"
+          ]
+        },
+        {
+          "name": "Human.joepal_crude_high_socks_export.001",
+          "verts": 193,
+          "tris": 312,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.joepal_crude_high_socks"
+          ]
+        },
+        {
+          "name": "Human.low-poly_export.001",
+          "verts": 48,
+          "tris": 76,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.low-poly"
+          ]
+        },
+        {
+          "name": "Human.namuhekam_male_polo_shirt_export.001",
+          "verts": 981,
+          "tris": 1580,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.namuhekam_male_polo_shirt"
+          ]
+        },
+        {
+          "name": "Human.shoes02_export.001",
+          "verts": 837,
+          "tris": 1378,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.shoes02"
+          ]
+        },
+        {
+          "name": "Human.short01_export.001",
+          "verts": 1815,
+          "tris": 1654,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.short01"
+          ]
+        },
+        {
+          "name": "Human_export.001",
+          "verts": 5345,
+          "tris": 9686,
+          "uv_layers": 1,
+          "armature_modifier": true,
+          "vertex_groups": 53,
+          "materials": [
+            "Human.body"
+          ]
+        }
+      ],
+      "armatures": [
+        {
+          "name": "Human.rig_export.001",
+          "bone_count": 53,
+          "root_bones": [
+            "Root"
+          ],
+          "hierarchy_sample": [
+            [
+              "Root",
+              null
+            ],
+            [
+              "pelvis",
+              "Root"
+            ],
+            [
+              "spine_01",
+              "pelvis"
+            ],
+            [
+              "spine_02",
+              "spine_01"
+            ],
+            [
+              "spine_03",
+              "spine_02"
+            ],
+            [
+              "clavicle_l",
+              "spine_03"
+            ],
+            [
+              "upperarm_l",
+              "clavicle_l"
+            ],
+            [
+              "lowerarm_l",
+              "upperarm_l"
+            ]
+          ],
+          "has_spine": true,
+          "has_hands": true,
+          "has_legs": true,
+          "has_feet": true,
+          "has_head_neck": true
+        }
+      ],
+      "images": [
+        {
+          "name": "brown_eye",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "eyebrow001",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "eyelashes01",
+          "size": [
+            512,
+            512
+          ],
+          "px_megapixels": 0.26
+        },
+        {
+          "name": "jean_shorts_norm",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Boots_Diffuse-shoes02_diffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Jersey_Diffuse-Polo_Base_Color",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Shorts_Diffuse-jean_shorts_diff",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "P90_Socks_Diffuse-CrudeHighSocksDiffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "short01_diffuse",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        },
+        {
+          "name": "young_lightskinned_male_diffuse2",
+          "size": [
+            1024,
+            1024
+          ],
+          "px_megapixels": 1.05
+        }
+      ],
+      "total_tris": 15161,
+      "total_verts": 9577,
+      "checks": {
+        "meshes_have_uv": true,
+        "meshes_have_materials": true,
+        "meshes_have_armature_modifier": true,
+        "single_armature": true,
+        "skeleton_complete": true,
+        "textures_loaded": true
+      }
+    }
+  },
+  "pose_test_bones_available": [
+    "Root",
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "clavicle_l",
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l",
+    "index_01_l",
+    "index_02_l",
+    "index_03_l",
+    "middle_01_l",
+    "middle_02_l",
+    "middle_03_l"
+  ],
+  "pose_applied": {
+    "thigh_x_50": true,
+    "calf_x_minus_65": true,
+    "upperarm_z_45": true,
+    "lowerarm_y_minus_60": true,
+    "spine_z_25": true
+  },
+  "pose_renders": [
+    "/home/z/my-project/download/P90_Character/Previews/preview_pose_front.png",
+    "/home/z/my-project/download/P90_Character/Previews/preview_pose_side.png"
+  ],
+  "turnaround_renders": [
+    "/home/z/my-project/download/P90_Character/Previews/glb_preview_front.png",
+    "/home/z/my-project/download/P90_Character/Previews/glb_preview_back.png",
+    "/home/z/my-project/download/P90_Character/Previews/glb_preview_left.png"
+  ]
+}

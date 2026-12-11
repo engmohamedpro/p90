@@ -1,0 +1,15 @@
+{
+  "stage": "export",
+  "armature": "Human.rig",
+  "export_basemesh": "Human_export",
+  "hq_junk_removed": [],
+  "hq_body_shapekeys_baked": true,
+  "hq_tris": 98286,
+  "hq_bytes": 20137324,
+  "lod_junk_removed": [],
+  "lod0_tris": 33708,
+  "lod0_textures": 14,
+  "lod0_bytes": 5225012,
+  "lod1_tris": 15161,
+  "lod1_bytes": 4594564
+}
