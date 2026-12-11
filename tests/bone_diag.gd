@@ -7,11 +7,7 @@
 # Usage: godot --headless --path . --script res://tests/bone_diag.gd
 extends SceneTree
 
-const MODELS := [
-	"res://models/player_02.glb",
-	"res://models/player_03.glb",
-	"res://models/player_01.glb",
-]
+const MODELS := ["res://models/player_01.glb"]
 
 
 func _measure(path: String) -> void:
