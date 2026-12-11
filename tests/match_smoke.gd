@@ -1,6 +1,6 @@
 extends SceneTree
 ## Smoke test: boots the real match scene headless for a few seconds of frames
-## and verifies that all players spawned, and verifies that all 23 players plus the referee use P90_Character.
+## and verifies that all 22 players plus the referee use P90_Character.
 ## Run: godot --headless --path . --script res://tests/match_smoke.gd
 ## Exit 0 on pass. Last line: MATCH-SMOKE-PASS / MATCH-SMOKE-FAIL.
 
