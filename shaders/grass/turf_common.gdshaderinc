@@ -27,8 +27,8 @@ uniform float stripe_width = 5.5;                                   // 3 bands p
 uniform float stripe_strength : hint_range(0.0, 1.0) = 1.0;
 uniform float cross_cut : hint_range(0.0, 1.0) = 0.3;               // second, perpendicular pass (checkerboard)
 uniform float cross_cut_width = 6.8;
-uniform float mower_overlap = 0.14;                                 // metres of soft blend at a band edge
-uniform float mower_wobble = 0.12;                                  // metres a band edge drifts off straight
+uniform float mower_overlap = 0.04;                                 // metres of blend each side of a band edge (crisp, still anti-aliased)
+uniform float mower_wobble = 0.0;                                   // metres a band edge drifts off straight (0: laser-guided, as at pro stadiums)
 
 uniform vec2 turf_min = vec2(-55.7, -37.2);                         // matches the perimeter LED boards
 uniform vec2 turf_max = vec2(55.7, 37.2);

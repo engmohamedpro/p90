@@ -56,7 +56,9 @@ colour and lean always match the turf under it.
   away from the camera show their lit flanks. So, as on TV:
   - stripes swap light and dark when the camera moves to the other end;
   - stripes are strongest at grazing angles and fade (but don't vanish) looking straight down;
-  - band edges blend over a 14 cm mower overlap and drift ±12 cm off straight.
+  - band edges are dead straight (laser-guided mowing, as at pro stadiums) and crisp: they blend
+    over 8 cm, widened only as much as needed to stay anti-aliased in the distance.
+    `mower_wobble` can add a hand-mown drift back if ever wanted.
 - **Colour variation.** Five noise layers at roughly 3 mm, 30 cm, 3 m, 30 m and 80 m, each rotated
   by a different angle (34°, −69°, 17°) so no two layers share a grid with each other or with
   the pitch axes. The 80 m layer breaks up the 33 m repeat of the broad layer. Hue drifts slightly
