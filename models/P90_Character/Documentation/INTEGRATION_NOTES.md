@@ -52,7 +52,12 @@ any of them — verified by the integration test.
 | `scripts/pose_rig.gd` | one `var want := …` → `var want: Vector3 = …` | the committed file did not parse at all (see §5) |
 | `models/P90_Character/.gdignore` | stop the editor importing the asset folder | source assets, not game resources; also unblocks headless imports (§5) |
 
-## 4. Tests (all executed, exit 0)
+## 4. Validation coverage after the all-player rollout
+
+The original avatar-01 integration and gait checks passed before this rollout.
+The three tests below have been updated for the single-model roster, but were
+not executable in the GitHub editing environment; run them locally with the
+commands in the README before shipping.
 
 - **`tests/bone_diag.gd`** — rest-pose geometry of the single canonical avatar:
   skeleton facing +X and root facing +Z.
@@ -62,8 +67,8 @@ any of them — verified by the integration test.
   It checks pelvis height, foot grounding, facing, leg swing, NaNs and the baked kit.
 - **`tests/match_smoke.gd`** — boots the real `scenes/match.tscn` headless and
   requires **23 × P90 (53 bones), 0 legacy skeletons**.
-- **`tests/gait_metrics.gd`** (pre-existing) — `GAIT-METRICS-PASS`, no
-  regression from the ankle-floor change.
+- **`tests/gait_metrics.gd`** (pre-existing) — previously passed after the
+  ankle-floor change; rerun as part of the local regression suite.
 
 ## 5. What was actually broken before this commit
 
