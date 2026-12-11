@@ -740,6 +740,8 @@
     "pass_keep_value": 0.035,
     "turnover_cost": 0.2,
     "decision_noise": 0.012,
+    "decision_temperature": 0.008,
+    "decision_margin": 0.025,
     "tackle_rate": 0.27,
     "foul_chance": 0.11,
     "slide_rate": 0.35,
