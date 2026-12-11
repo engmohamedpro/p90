@@ -609,7 +609,7 @@ func _press(sim, team: int, bl: Vector2, pressing_intensity: float = 0.55, defen
 				var third = sim.players[ranked[2][1]]
 				var third_distance: float = third.pos.distance_to(carrier.pos)
 				var cover_radius: float = float(sim.tune.get("press_counter_cover_radius", 18.0)) if counter else lerpf(float(sim.tune.get("press_cover_radius_min", 10.0)), float(sim.tune.get("press_cover_radius_max", 16.0)), pressing_intensity)
-				if third_distance < cover_radius and third.role not in ["CB", "GK"] and not third.busy():
+				if third_distance < cover_radius and not ["CB", "GK"].has(third.role) and not third.busy():
 					var lateral := Vector2(-goal_dir.y, goal_dir.x)
 					var cover_side := 1.0 if (third.pos - carrier.pos).dot(lateral) >= 0.0 else -1.0
 					third.target = carrier.pos.lerp(second.target, float(sim.tune.get("press_cover_lerp", 0.52))) + lateral * cover_side * float(sim.tune.get("press_cover_width", 2.8)) + goal_dir * float(sim.tune.get("press_cover_depth", 1.1))
