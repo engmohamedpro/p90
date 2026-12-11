@@ -544,14 +544,40 @@ func _choose(sim, p) -> void:
 				if mate_chance < xg(sim, p, p.pos) * 1.25:
 					o[0] = float(o[0]) - shot_look * 0.07
 
-	var best_option: Array = []
+	var scored_options: Array = []
 	var best_score := -1e9
 	for o in options:
 		var score: float = o[0] + TacticalAwareness.action_adjustment(sim, p, String(o[1]), o[2])
-		score += sim.gauss(t.decision_noise)
-		if score > best_score:
-			best_score = score
-			best_option = o
+		score += sim.gauss(float(t.get("decision_noise", 0.012)))
+		scored_options.append({"option": o, "score": score})
+		best_score = maxf(best_score, score)
+
+	# Players do not always pick the mathematically top-scored action. When two
+	# options are nearly equal, creativity and tactical freedom allow a different
+	# viable choice. Clear advantages remain dominant; this is not coin-flip AI.
+	var creativity := TacticalAwareness.mental(p, "creativity", TacticalAwareness.mental(p, "flair", 0.5))
+	var discipline := TacticalAwareness.mental(p, "decisions")
+	var team_freedom := clampf(float(_tactical(sim, p.team, "creative_freedom", 0.5)), 0.0, 1.0)
+	var temperature := float(t.get("decision_temperature", 0.008))
+	temperature *= lerpf(0.55, 1.55, creativity)
+	temperature *= lerpf(1.2, 0.72, discipline)
+	temperature *= lerpf(0.75, 1.25, team_freedom)
+	temperature = maxf(0.001, temperature)
+	var margin := float(t.get("decision_margin", 0.025))
+	var total_weight := 0.0
+	var weights: Array[float] = []
+	for entry in scored_options:
+		var delta: float = float(entry.score) - best_score
+		var weight := exp(clampf(delta / temperature, -12.0, 0.0)) if delta >= -margin else 0.0
+		weights.append(weight)
+		total_weight += weight
+	var roll := sim.rng.randf() * total_weight
+	var best_option: Array = scored_options[0].option
+	for i in scored_options.size():
+		roll -= weights[i]
+		if roll <= 0.0 and weights[i] > 0.0:
+			best_option = scored_options[i].option
+			break
 	_execute(sim, p, best_option[1], best_option[2])
 
 func _execute(sim, p, type: String, data: Dictionary) -> void:
