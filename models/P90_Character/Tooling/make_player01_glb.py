@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Build models/player_01.glb (the gameplay avatar) from the P90_Character LOD0 GLB.
+"""Build models/player_01.glb (the gameplay avatar) from the P90_Character LOD1 GLB.
+
+NOTE: LOD1 is used on purpose. The exported LOD0 body skin mesh is corrupt
+(it ends at y=1.667 m, so the top of the head is missing and the face floats
+below the hair, with holes at neck, chest and hips); HQ and LOD1 are intact.
 
 Runs on plain Python 3 (no Blender): the P90_Character GLBs are already built
 and validated; this step only adapts the gameplay copy to the game's avatar
@@ -36,7 +40,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-SRC = os.path.join(REPO, "models", "P90_Character", "P90_Player_01_LOD0.glb")
+SRC = os.path.join(REPO, "models", "P90_Character", "P90_Player_01_LOD1.glb")
 DST = os.path.join(REPO, "models", "player_01.glb")
 
 RENAME = {

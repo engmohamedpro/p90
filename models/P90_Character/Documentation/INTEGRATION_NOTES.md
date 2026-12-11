@@ -24,9 +24,8 @@ skeleton space and +Z in root space.
 
 ## 2. What was built: `models/player_01.glb`
 
-A copy of `P90_Player_01_LOD0.glb` (33,708 tris, 53 bones, metres) with three
-changes and nothing else — geometry, weights, UVs, materials and bind matrices
-untouched (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible):
+A copy of `P90_Player_01_LOD1.glb` (15,161 tris, 53 bones, metres) with four
+changes — geometry, weights, UVs and bind matrices untouched (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible):
 
 1. **Bone rename** — MPFB `game_engine` names → the Bip01 convention above
    (including the legacy `Finger{d}/Finger{d}1/Finger{d}2` finger pattern).
@@ -70,6 +69,17 @@ commands in the README before shipping.
 - **`tests/gait_metrics.gd`** (pre-existing) — previously passed after the
   ankle-floor change; rerun as part of the local regression suite.
 
+## 4b. Visual-corruption fix (2026-12-11)
+
+Players rendered with a floating face under the hair, missing neck/chest/hip skin and
+see-through kit layers. Two causes, both in the asset, found by rendering the GLBs in
+Godot 4.7 (software GL) — the headless tests could not see either:
+
+1. `P90_Player_01_LOD0.glb` has a corrupt body skin mesh (Y range 0.31–1.667 m; HQ and
+   LOD1 reach 1.85 m). The game GLB is now built from LOD1, whose body is intact.
+2. Every material was exported `alphaMode: BLEND`. `make_player01_glb.py` now writes
+   OPAQUE for body/jersey/shorts/socks/boots and MASK for hair, eyebrows, lashes, eyes.
+
 ## 5. What was actually broken before this commit
 
 1. **The committed game code did not compile.** `scripts/pose_rig.gd` failed
@@ -91,10 +101,8 @@ commands in the README before shipping.
    kit. The model has no blend shapes, so body shape, skin and hair variation
    are not available. Distinct home/away/keeper/referee kits need materials
    authored for the MakeHuman UVs; the old texture override does not match.
-2. The gameplay mesh is 33.7 K tris per participant (about 775 K tris for 23
-   instances). The 15.2 K LOD1 exists in the source asset folder, but runtime
-   distance-based LOD swapping is not wired yet; that is the next performance
-   optimization for lower-end phones.
+2. The gameplay mesh is 15.2 K tris per participant (about 350 K tris for 23
+   instances). Runtime distance-based LOD is not wired yet.
 
 ## 7. Reverting
 

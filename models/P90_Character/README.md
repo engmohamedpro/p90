@@ -10,15 +10,15 @@ and now used by every on-pitch participant (both teams, both keepers and the ref
 P90_Character/
 ├── P90_Player_01.blend          # source scene (MPFB2 human + rig + kit)
 ├── P90_Player_01.glb            # HQ / presentation   98,286 tris  (2048 tex)
-├── P90_Player_01_LOD0.glb       # gameplay            33,708 tris  (1024 tex)
-├── P90_Player_01_LOD1.glb       # distance / crowd    15,161 tris  (1024 tex)
+├── P90_Player_01_LOD0.glb       # DO NOT USE: body skin mesh is corrupt (cut-off head, holes)
+├── P90_Player_01_LOD1.glb       # gameplay + crowd    15,161 tris  (1024 tex)
 ├── Textures/                    # P90 kit textures (2048 PNG source)
 ├── Documentation/               # production notes + validation + integration
 ├── Previews/                    # renders (front/back/side + pose tests)
 └── Tooling/                     # the full regeneration pipeline scripts
 ```
 
-The game itself loads `models/player_01.glb` — a copy of LOD0 whose bones are
+The game itself loads `models/player_01.glb` — a copy of LOD1 (15,161 tris; the LOD0 export has a corrupt body mesh) whose bones are
 renamed to the game's Bip01 convention and rotated into its two facing spaces
 (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible). Quick Match
 and the demo roster assign it to all 22 players and the referee. The legacy
