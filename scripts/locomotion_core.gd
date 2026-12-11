@@ -45,16 +45,18 @@ var foot_mass := 4.0               # effective striking mass (kg), used by FootC
 var kick_power := 1.0              # scales the foot speed a kick can reach
 var max_foot_speed := 24.0         # m/s a boot can be swung at
 var touch_reach := 0.55            # a landing within this of the ball is aimed at it
-# Touch surfaces (dribbling). The default kick strikes with the toe/laces straight behind the ball. A
-# touch with the inside or the outside of the boot turns the boot against the push direction and moves
-# the contact sphere to that side of the foot, so the ball is moved with the side of the foot instead
-# of being poked from behind. Yaw is in rad; fwd/side place the sphere in the boot's own frame (metres).
-var inside_yaw := 1.35             # boot turned outward: the inside of the foot faces the push
+# Touch surfaces (dribbling). Contact sphere offsets are in the boot's own frame (metres).
+# 1 = inside edge, 2 = outside edge, 3 = outside-front/toe edge for a running push.
+# Surface 3 keeps the toe pointed mostly forward while presenting the outside-front corner.
+var inside_yaw := 1.35
 var inside_fwd := 0.06
 var inside_side := 0.045
-var outside_yaw := 1.05            # boot turned inward: the outside of the foot faces the push
+var outside_yaw := 1.05
 var outside_fwd := 0.10
 var outside_side := 0.045
+var outside_toe_yaw := 0.48
+var outside_toe_fwd := 0.145
+var outside_toe_side := 0.065
 
 # ---- inputs of the current step ---------------------------------------------------------------
 var pos := Vector2.ZERO
@@ -473,6 +475,10 @@ func _set_surface(foot: int, surface: int) -> void:
                 _yaw_off = -side(foot) * outside_yaw
                 _k_fwd = outside_fwd
                 _k_side = side(foot) * outside_side
+        elif surface == 3:
+                _yaw_off = -side(foot) * outside_toe_yaw
+                _k_fwd = outside_toe_fwd
+                _k_side = side(foot) * outside_toe_side
 
 # Where the boot has to be: its striking sphere on the far side of the ball from the kick direction.
 func _aim_kick() -> void:
