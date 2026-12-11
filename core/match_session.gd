@@ -164,10 +164,8 @@ func _roster_entry(player: Dictionary, slot_index: int, side: String) -> Diction
         else:
                 stable_seed = hash(str(player.get("name", ""))) + slot_index
         var tone: Array = SKIN_TONES[absi(stable_seed) % SKIN_TONES.size()]
-        # The home outfield wears P90_Player_01 (models/player_01.glb, the
-        # P90_Character asset with its baked charcoal/gold kit); keepers and the
-        # away team stay on the legacy texture-kitted avatars.
-        var avatar := "01" if side == "home" and slot_index > 0 else ("03" if absi(stable_seed) % 2 == 1 else "02")
+        # Every slot uses the canonical P90 character, including both keepers.
+        var avatar := "01"
         var entry := {
                 "avatar": avatar,
                 "kit": "gk_home" if slot_index == 0 else side,
