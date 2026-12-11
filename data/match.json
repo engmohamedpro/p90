@@ -1,5 +1,8 @@
 {
-  "broadcast": {"channel": "beIN", "tag": "SPORTS 1"},
+  "broadcast": {
+    "channel": "beIN",
+    "tag": "SPORTS 1"
+  },
   "teams": [
     {
       "name": "FALCONS",
@@ -62,20 +65,20 @@
         "name": "possession",
         "keep": 1.3,
         "risk": 0.85,
-        "line": 4.0,
+        "line": 4,
         "counter": 1.5,
         "press": 1.2,
         "tri": 1.35,
         "direct": 0.8,
-        "runs": 1.0,
-        "short": 1.0
+        "runs": 1,
+        "short": 1
       },
       "tactics": {
         "mentality": "positive",
         "attacking_style": "possession",
         "defensive_block": "high",
         "marking": "zonal",
-        "line_height": 0.80,
+        "line_height": 0.8,
         "pressing_intensity": 0.84,
         "passing_directness": 0.34,
         "tempo": 0.84,
@@ -148,22 +151,22 @@
       "formation": "4-2-3-1",
       "style": {
         "name": "transition",
-        "keep": 1.0,
-        "risk": 1.0,
-        "line": -6.0,
+        "keep": 1,
+        "risk": 1,
+        "line": -6,
         "counter": 0.8,
         "press": 0.9,
         "tri": 0.9,
-        "direct": 1.0,
-        "runs": 1.0,
-        "short": 0.0
+        "direct": 1,
+        "runs": 1,
+        "short": 0
       },
       "tactics": {
         "mentality": "balanced",
         "attacking_style": "direct",
         "defensive_block": "mid",
         "marking": "zonal",
-        "line_height": 0.60,
+        "line_height": 0.6,
         "pressing_intensity": 0.66,
         "passing_directness": 0.72,
         "tempo": 0.78,
@@ -221,7 +224,7 @@
           3
         ],
         "oop": [
-          0.0,
+          0,
           -7
         ]
       },
@@ -236,7 +239,7 @@
           3
         ],
         "oop": [
-          0.0,
+          0,
           7
         ]
       },
@@ -388,7 +391,7 @@
           3
         ],
         "oop": [
-          0.0,
+          0,
           -7
         ]
       },
@@ -403,7 +406,7 @@
           3
         ],
         "oop": [
-          0.0,
+          0,
           7
         ]
       },
@@ -529,17 +532,17 @@
       "heading": 0.5,
       "control": 0.85,
       "height": 1.033,
-      "shoot_w": 0.0,
+      "shoot_w": 0,
       "dribble_w": 0.1,
-      "cross_w": 0.0,
+      "cross_w": 0,
       "through_w": 0.3,
-      "switch_w": 1.0,
+      "switch_w": 1,
       "clear_w": 1.6,
       "risk": 1.8,
-      "press": 0.0,
-      "mark": 0.0,
-      "run_rate": 0.0,
-      "support": 0.0
+      "press": 0,
+      "mark": 0,
+      "run_rate": 0,
+      "support": 0
     },
     "CB": {
       "mass": 84,
@@ -557,14 +560,14 @@
       "height": 1.017,
       "shoot_w": 0.35,
       "dribble_w": 0.35,
-      "cross_w": 0.0,
+      "cross_w": 0,
       "through_w": 0.45,
       "switch_w": 1.3,
       "clear_w": 1.7,
       "risk": 1.45,
       "press": 0.5,
       "mark": 0.7,
-      "run_rate": 0.0,
+      "run_rate": 0,
       "support": 0.4
     },
     "FB": {
@@ -616,8 +619,8 @@
       "risk": 1.2,
       "press": 0.7,
       "mark": 0.45,
-      "run_rate": 0.0,
-      "support": 1.0
+      "run_rate": 0,
+      "support": 1
     },
     "CM": {
       "mass": 74,
@@ -637,13 +640,13 @@
       "dribble_w": 0.8,
       "cross_w": 0.5,
       "through_w": 1.2,
-      "switch_w": 1.0,
+      "switch_w": 1,
       "clear_w": 0.8,
       "risk": 0.95,
       "press": 0.72,
       "mark": 0.4,
       "run_rate": 0.036,
-      "support": 1.0
+      "support": 1
     },
     "AM": {
       "mass": 70,
@@ -676,7 +679,7 @@
       "strength": 0.48,
       "balance": 0.83,
       "top_speed": 8.8,
-      "accel": 6.0,
+      "accel": 6,
       "passing": 0.76,
       "shooting": 0.72,
       "dribbling": 0.88,
@@ -742,18 +745,18 @@
     "decision_noise": 0.012,
     "decision_temperature": 0.008,
     "decision_margin": 0.025,
-    "run_lane_ahead": 8.0,
+    "run_lane_ahead": 8,
     "run_lane_lateral": 0.72,
-    "run_lane_space_min": 2.0,
-    "run_lane_space_range": 8.0,
+    "run_lane_space_min": 2,
+    "run_lane_space_range": 8,
     "run_lane_bonus_min": 0.62,
     "run_lane_bonus_max": 1.28,
     "run_crowd_penalty": 0.72,
     "support_lane_preference": 0.42,
     "support_lane_bias": 0.045,
-    "press_cover_radius_min": 10.0,
-    "press_cover_radius_max": 16.0,
-    "press_counter_cover_radius": 18.0,
+    "press_cover_radius_min": 10,
+    "press_cover_radius_max": 16,
+    "press_counter_cover_radius": 18,
     "press_cover_lerp": 0.52,
     "press_cover_width": 2.8,
     "press_cover_depth": 1.1,
@@ -769,7 +772,7 @@
     "carry_speed": 0.72,
     "press_speed": 6.6,
     "press_sprint": 2.8,
-    "cover_depth": 6.0,
+    "cover_depth": 6,
     "cut_reach": 0.84,
     "block_reach": 0.95,
     "box_tackle": 2.2,
@@ -782,9 +785,9 @@
     "duel_interval": 0.65,
     "pitch_surface": "auto",
     "fatigue_max": 0.16,
-    "chase_range": 28.0,
+    "chase_range": 28,
     "chase_sprinters": 2,
-    "chase_sprint_range": 22.0,
+    "chase_sprint_range": 22,
     "chase_fatigue_cutoff": 0.65,
     "shot_look_bonus": 0.08,
     "one_touch_rate": 0.7,
@@ -793,12 +796,12 @@
   "procedural_locomotion": {
     "enabled": true,
     "passive_contacts": true,
-    "foot_mass": 4.0,
+    "foot_mass": 4,
     "restitution": 0.55,
     "friction": 0.45,
-    "strike_friction": 0.0,
-    "kick_power": 1.0,
-    "max_foot_speed": 24.0,
+    "strike_friction": 0,
+    "kick_power": 1,
+    "max_foot_speed": 24,
     "touch_reach": 0.55,
     "stance_base": 0.56,
     "stance_per_speed": 0.19,
@@ -812,15 +815,15 @@
     "overlap_per_speed": 0.055,
     "side_limit": 0.28,
     "idle_limit": 0.22,
-    "turn_limit": 0.80,
-    "stretch_limit": 0.80,
+    "turn_limit": 0.8,
+    "stretch_limit": 0.8,
     "bob_max": 0.09,
-    "lean_per_speed": 0.020,
+    "lean_per_speed": 0.02,
     "lean_max": 0.26,
-    "twist_amount": 0.20,
-    "arm_swing_amount": 0.90,
-    "elbow_walk": 0.30,
-    "elbow_run": 1.10,
+    "twist_amount": 0.2,
+    "arm_swing_amount": 0.9,
+    "elbow_walk": 0.3,
+    "elbow_run": 1.1,
     "legs_max_detail": 2,
     "upper_max_detail": 0,
     "clip_blend_time": 0.12,
@@ -829,7 +832,7 @@
     "inside_fwd": 0.06,
     "inside_side": 0.045,
     "outside_yaw": 1.05,
-    "outside_fwd": 0.10,
+    "outside_fwd": 0.1,
     "outside_side": 0.045
   },
   "locomotion": {
@@ -848,14 +851,12 @@
     "idle_speed": 0.1,
     "min_rate": 0.42,
     "max_rate": 1.48,
-    "speed_smooth_time": 0.10
+    "speed_smooth_time": 0.1
   },
   "anthropometry": {
     "reference_height_m": 1.82,
     "avatar_height_m": {
-      "01": 1.854,
-      "02": 1.804,
-      "03": 1.826
+      "01": 1.854
     },
     "referee_height_m": 1.8
   },
@@ -878,7 +879,7 @@
     "key_player_radius": 25,
     "safe_frame": 0.8,
     "ball_hard_limit": 0.85,
-    "aim_z": 4.0
+    "aim_z": 4
   },
   "graphics": {
     "quality": "auto",
@@ -1093,7 +1094,7 @@
     "crowd_home": "183882",
     "crowd_home_share": 0.22,
     "ads": {
-      "hold": 9.0,
+      "hold": 9,
       "transition": 0.9,
       "stagger": 0.3,
       "custom_ads": true
@@ -1108,9 +1109,9 @@
       "saturation": 0.96,
       "glow": 0.72,
       "lamp_glow": 7.5,
-      "board_glow": 2.0,
+      "board_glow": 2,
       "crowd_brightness": 0.34,
-      "camera_flashes": 0.0,
+      "camera_flashes": 0,
       "haze": 0.0009
     }
   },
