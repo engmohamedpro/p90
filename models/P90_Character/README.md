@@ -2,7 +2,7 @@
 
 First P90 football player character. Generated with MPFB2 2.0.18 +
 Blender 4.5 LTS, fully scripted (see `Tooling/`), validated in Godot 4.8,
-and now playing in the match as the home team's outfield (avatar `01`).
+and now used by every on-pitch participant (both teams, both keepers and the referee).
 
 ## Files
 
@@ -21,8 +21,8 @@ P90_Character/
 The game itself loads `models/player_01.glb` — a copy of LOD0 whose bones are
 renamed to the game's Bip01 convention and rotated into its two facing spaces
 (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible). Quick Match
-and the demo roster both wear it for the ten home outfield players; keepers,
-the away team and the referee stay on the legacy texture-kitted avatars.
+and the demo roster assign it to all 22 players and the referee. The legacy
+`player_02.glb` and `player_03.glb` avatars have been removed from the project.
 
 ## Using in Godot 4
 
