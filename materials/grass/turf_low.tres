@@ -5,10 +5,10 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_turf")
-shader_parameter/grass_light = Color(0.39, 0.46, 0.21, 1)
-shader_parameter/grass_dark = Color(0.33, 0.39, 0.17, 1)
-shader_parameter/grass_worn = Color(0.35, 0.37, 0.19, 1)
-shader_parameter/grass_dry = Color(0.43, 0.43, 0.23, 1)
+shader_parameter/grass_light = Color(0.25, 0.48, 0.17, 1)
+shader_parameter/grass_dark = Color(0.19, 0.40, 0.13, 1)
+shader_parameter/grass_worn = Color(0.30, 0.38, 0.17, 1)
+shader_parameter/grass_dry = Color(0.31, 0.45, 0.18, 1)
 shader_parameter/soil_color = Color(0.3, 0.26, 0.17, 1)
 shader_parameter/stripe_width = 5.5
 shader_parameter/stripe_strength = 1.0
@@ -17,5 +17,5 @@ shader_parameter/surface_wear = 0.18
 shader_parameter/moisture = 0.08
 shader_parameter/density_variation = 0.35
 shader_parameter/cleat_density = 0.22
-shader_parameter/colour_variation = 0.6
+shader_parameter/colour_variation = 0.45
 shader_parameter/flat_light = 0.14

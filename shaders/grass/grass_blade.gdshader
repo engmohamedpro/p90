@@ -97,9 +97,9 @@ void fragment() {
 	// Godot flips the normal of back faces when culling is off; the blade normals are already bent
 	// up towards the sky, so undo that, or the back of every blade would face the ground and go black.
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	// Darker in the sward, a touch lighter and warmer at the cut tips.
+	// Darker in the sward, a touch lighter at the cut tips.
 	vec3 colour = v_colour * mix(root_shade, 1.12, smoothstep(0.0, 0.85, t));
-	colour = mix(colour, colour * vec3(1.07, 1.05, 0.86), smoothstep(0.7, 1.0, t) * 0.45);
+	colour = mix(colour, colour * vec3(1.03, 1.06, 0.95), smoothstep(0.7, 1.0, t) * 0.45);
 	ALBEDO = colour * (1.0 - flat_light);
 	EMISSION = colour * flat_light;
 	float dew = clamp(moisture * 0.9 + 0.04, 0.0, 1.0);

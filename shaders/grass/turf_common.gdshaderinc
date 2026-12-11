@@ -10,12 +10,13 @@
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 
-// Colours. grass_light / grass_dark are the two ends of the mowing stripe (the names match the
+// Colours: a deep, saturated broadcast green (Premier League / La Liga match-day turf).
+// grass_light / grass_dark are the two ends of the mowing stripe (the names match the
 // legacy pitch.gdshader so the same material parameters carry over).
-uniform vec3 grass_light : source_color = vec3(0.39, 0.46, 0.21);
-uniform vec3 grass_dark : source_color = vec3(0.33, 0.39, 0.17);
-uniform vec3 grass_worn : source_color = vec3(0.35, 0.37, 0.19);
-uniform vec3 grass_dry : source_color = vec3(0.43, 0.43, 0.23);      // thatch showing through thin turf
+uniform vec3 grass_light : source_color = vec3(0.25, 0.48, 0.17);
+uniform vec3 grass_dark : source_color = vec3(0.19, 0.40, 0.13);
+uniform vec3 grass_worn : source_color = vec3(0.30, 0.38, 0.17);
+uniform vec3 grass_dry : source_color = vec3(0.31, 0.45, 0.18);      // thin turf: paler green, not straw
 uniform vec3 soil_color : source_color = vec3(0.30, 0.26, 0.17);     // only ever a hint, never mud
 uniform vec3 line_color : source_color = vec3(0.92, 0.93, 0.90);
 uniform vec3 walkway_color : source_color = vec3(0.065, 0.072, 0.082);
@@ -37,7 +38,7 @@ uniform float surface_wear : hint_range(0.0, 1.0) = 0.18;
 uniform float moisture : hint_range(0.0, 1.0) = 0.08;
 uniform float density_variation : hint_range(0.0, 1.0) = 0.35;
 uniform float cleat_density : hint_range(0.0, 1.0) = 0.22;
-uniform float colour_variation : hint_range(0.0, 1.0) = 0.6;
+uniform float colour_variation : hint_range(0.0, 1.0) = 0.45;
 
 // Bounce-light floor so unlit areas never crush to black (same meaning as in the legacy shader).
 uniform float flat_light : hint_range(0.0, 1.0) = 0.14;
@@ -162,8 +163,8 @@ float cleat_marks(vec2 field, float traffic, float px) {
 
 // Natural hue drift: slightly yellow-green in places, slightly blue-green in others.
 vec3 turf_hue(vec3 colour, float drift, float drift2) {
-	vec3 warm = colour * vec3(1.06, 1.02, 0.86);
-	vec3 cool = colour * vec3(0.93, 1.0, 1.08);
+	vec3 warm = colour * vec3(1.03, 1.02, 0.93);
+	vec3 cool = colour * vec3(0.94, 1.0, 1.05);
 	vec3 tinted = mix(warm, cool, smoothstep(0.25, 0.75, drift));
 	return mix(colour, tinted, colour_variation) * (1.0 + (drift2 - 0.5) * 0.10 * colour_variation);
 }
