@@ -672,15 +672,15 @@ func set_skin(tint: Color) -> void:
 
 # ---- kit colours and goalkeeper gloves --------------------------------------------------------
 const KIT_SHADER := preload("res://shaders/kit.gdshader")
-# garment (a part of the baked material's name) -> [base colour key, trim colour key] in a Kits dictionary
+# garment (a part of the baked material's name) -> [kit group, shader `garment` id]
 const KIT_PARTS := {
-	"polo_shirt": ["shirt", "shirt_trim"],
-	"jeans_shorts": ["shorts", "shorts_trim"],
-	"crude_high_socks": ["socks", "socks_trim"],
-	"shoes02": ["boots", "boots_trim"],
+	"polo_shirt": ["shirt", 0],
+	"jeans_shorts": ["shorts", 1],
+	"crude_high_socks": ["socks", 2],
+	"shoes02": ["boots", 3],
 }
 
-# Recolours the baked charcoal-and-gold kit (see shaders/kit.gdshader). `kit` comes from Kits.
+# Dresses the avatar in a kit from Kits (patterns, trim and boots are drawn by shaders/kit.gdshader).
 func set_kit(kit: Dictionary) -> void:
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
@@ -690,13 +690,14 @@ func set_kit(kit: Dictionary) -> void:
 			for part: String in KIT_PARTS:
 				if not base.resource_name.contains(part):
 					continue
-				var keys: Array = KIT_PARTS[part]
+				var group: String = KIT_PARTS[part][0]
 				var own := ShaderMaterial.new()
 				own.shader = KIT_SHADER
 				own.set_shader_parameter("kit_tex", base.albedo_texture)
-				own.set_shader_parameter("base_color", kit[keys[0]])
-				own.set_shader_parameter("trim_color", kit[keys[1]])
-				own.set_shader_parameter("roughness_value", 0.35 if part == "shoes02" else 0.84)
+				own.set_shader_parameter("garment", int(KIT_PARTS[part][1]))
+				var spec: Dictionary = kit[group]
+				for key: String in spec:
+					own.set_shader_parameter(key, spec[key])
 				mesh.set_surface_override_material(i, own)
 	if kit.has("gloves") and _is_keeper:
 		add_gloves(kit.gloves)

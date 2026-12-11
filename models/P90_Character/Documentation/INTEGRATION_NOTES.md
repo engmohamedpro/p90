@@ -117,3 +117,11 @@ The avatar is data: restore the ten `"avatar"` lines in `data/roster.json`,
 the line in `core/match_session.gd::_roster_entry`, and the match is exactly
 as before. The other changes (ankle floor, parse fix, .gdignore) are strict
 improvements that stand on their own.
+
+## Football kit pipeline (football_kit.py)
+
+`make_player01_glb.py` calls `Tooling/football_kit.py` (numpy, via `glb_mesh.py`) to reshape the kit:
+- procedural loose shorts (hip tube + two D-shaped leg tubes), loose shirt with straight hem and collar ring flag
+- socks with the foot section removed; football boots with a low toe box, sole plate and 10 studs per foot
+- UV2 carries bind-pose (x,y) and COLOR_0 per-vertex flags (sleeve, collar, outer-leg side, boot z), used by `shaders/kit.gdshader` to draw stripes, hoops, halves, sash, bands, cuffs and trims in body space
+- `scripts/kits.gd` holds real-club / nation colour schemes (no crests or sponsors) plus generated designs, clash handling, keeper and referee kits

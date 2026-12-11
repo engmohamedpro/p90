@@ -452,7 +452,7 @@ func roster_key(p) -> String:
 # Every body is created once here; nothing is instantiated during play.
 func _spawn() -> void:
 	var blob := _player_contact_shadow()
-	var kits := Kits.build(Color(str(cfg.teams[0].get("color", "c8102e"))), Color(str(cfg.teams[1].get("color", "1b2a5e"))))
+	var kits := Kits.build(cfg.teams[0], cfg.teams[1])
 	for i in 23:
 		var p = sim.players[i] if i < 22 else sim.referee
 		var key := roster_key(p) if i < 22 else "referee"
@@ -463,7 +463,10 @@ func _spawn() -> void:
 		var kit_key := "referee"
 		if i < 22:
 			kit_key = ("gk_" if p.is_gk else "") + ("home" if p.team == 0 else "away")
-		view.set_kit(kits[kit_key])
+		var kit: Dictionary = kits[kit_key].duplicate(true)
+		if kit_key != "referee":
+			kit.boots = Kits.boots_for(i, p.is_gk)
+		view.set_kit(kit)
 		_apply_identity(view, p, key, entry, 0)
 		view.set_procedural(cfg.get("procedural_locomotion", {}))
 		views.append(view)

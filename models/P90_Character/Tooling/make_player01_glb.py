@@ -24,7 +24,8 @@ A fourth change fixes the material alpha modes (the Blender export marks every
 material BLEND, which Godot draws unsorted and without depth writes, so skin,
 jersey, shorts, socks and boots show through each other and flicker/cut):
 solid surfaces become OPAQUE, cut-out cards (hair, eyebrows, lashes, eyes) MASK.
-A fifth change reshapes the skin-tight kit into loose football shorts and shirt.
+A fifth change (football_kit.py) rebuilds the kit as football kit: loose shorts and shirt,
+football boots with studs, and body-space pattern coordinates (TEXCOORD_1) for the kit shader.
 
 Geometry, weights, UVs and bind matrices are untouched. Facing and
 heights are verified engine-side by tests/bone_diag.gd and
@@ -38,6 +39,9 @@ import math
 import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import football_kit  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -142,90 +146,10 @@ def fix_materials(doc):
         print("  material %-34s -> %s" % (mat.get("name"), mode))
 
 
-def _smooth(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3.0 - 2.0 * t)
-
-
-def _positions(doc, chunks, node_name_part, attribute="POSITION"):
-    """Yield (accessor, float32 view of `attribute` data) for matching mesh nodes."""
-    import numpy as np
-    buf = chunks[1][1]
-    for node in doc["nodes"]:
-        if "mesh" not in node or node_name_part not in node.get("name", ""):
-            continue
-        for prim in doc["meshes"][node["mesh"]]["primitives"]:
-            acc = doc["accessors"][prim["attributes"][attribute]]
-            view = doc["bufferViews"][acc["bufferView"]]
-            if view.get("byteStride") not in (None, 12):
-                raise ValueError("interleaved POSITION not supported")
-            off = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
-            arr = np.frombuffer(buf, dtype="<f4", count=acc["count"] * 3, offset=off).reshape(-1, 3)
-            yield acc, arr  # arr is a writable view into the chunk (bytearray)
-
-
-def loosen_kit(doc, chunks):
-    """Turn the skin-tight MPFB kit into loose pro football shorts and shirt.
-
-    Pure vertex reshaping in bind pose (skin weights/UVs untouched, so rigging is
-    unchanged): shorts lengthen to just above the knee and flare; the shirt gets
-    longer (covers the waistband) and boxier. Tunables are in metres.
-    """
-    import numpy as np
-    SHORTS_TOP, SHORTS_HEM_OLD, SHORTS_HEM_NEW = 1.02, 0.878, 0.64
-    k = (SHORTS_TOP - SHORTS_HEM_NEW) / (SHORTS_TOP - SHORTS_HEM_OLD)
-    LEG_X, LEG_Z, FLARE, EASE = 0.095, 0.02, 0.60, 0.14
-    for acc, v in _positions(doc, chunks, "shorts"):
-        x, y, z = v[:, 0].copy(), v[:, 1].copy(), v[:, 2].copy()
-        for i in range(len(v)):
-            t = max(0.0, (SHORTS_TOP - y[i]) / (SHORTS_TOP - SHORTS_HEM_OLD))
-            # 0 only at the crotch seam itself; hem vertices always count as "on the leg"
-            side = _smooth(abs(x[i]) / 0.012)
-            if y[i] < SHORTS_TOP:
-                cx = math.copysign(LEG_X, x[i]) if x[i] else 0.0
-                rel = x[i] - cx
-                outer = (rel * cx) > 0.0                   # side of the leg facing away from the midline
-                flare = FLARE if outer else 0.25 * FLARE   # inner edge flares less so the legs never cross
-                f = 1.0 + (EASE + flare * _smooth(t)) * side
-                x[i] = cx + rel * f
-                zf = (EASE + 0.8 * FLARE * _smooth(t)) if z[i] > LEG_Z else (0.03 + 0.5 * FLARE * _smooth(t))   # roomy front, snug rear
-                z[i] = LEG_Z + (z[i] - LEG_Z) * (1.0 + zf * side)
-                y[i] = SHORTS_TOP - (SHORTS_TOP - y[i]) * (1.0 + (k - 1.0) * side)
-            else:  # waistband: a touch of ease so it clears the hips
-                x[i] *= 1.07
-        v[:, 0], v[:, 1], v[:, 2] = x, y, z
-        acc["min"], acc["max"] = [float(a) for a in v.min(0)], [float(a) for a in v.max(0)]
-
-    SHIRT_TOP, SHIRT_HEM_OLD, SHIRT_HEM_NEW = 1.38, 1.048, 0.90
-    ks = (SHIRT_TOP - SHIRT_HEM_NEW) / (SHIRT_TOP - SHIRT_HEM_OLD)
-    for acc, v in _positions(doc, chunks, "polo_shirt"):
-        for i in range(len(v)):
-            torso = 1.0 - _smooth((abs(v[i, 0]) - 0.20) / 0.06)   # sleeves (|x|>0.26) untouched
-            if torso <= 0.0:
-                continue
-            y = v[i, 1]
-            t = max(0.0, (SHIRT_TOP - y) / (SHIRT_TOP - SHIRT_HEM_OLD))
-            chest = _smooth((1.50 - y) / 0.20)                       # gentle boxiness over the chest
-            f = 1.0 + torso * (0.05 * chest + 0.24 * _smooth(t))
-            v[i, 0] *= f
-            v[i, 2] = 0.03 + (v[i, 2] - 0.03) * (f + (0.14 if v[i, 2] > 0.03 else 0.30) * torso * _smooth(t))   # extra depth at the hem so the shorts never poke through
-            if y < SHIRT_TOP:
-                v[i, 1] = SHIRT_TOP - (SHIRT_TOP - y) * (1.0 + (ks - 1.0) * torso)
-        acc["min"], acc["max"] = [float(a) for a in v.min(0)], [float(a) for a in v.max(0)]
-
-    # Socks: grow a few millimetres along the normals around the ankle so the boot collar stays inside.
-    for (acc, v), (_, n) in zip(_positions(doc, chunks, "socks"), _positions(doc, chunks, "socks", "NORMAL")):
-        for i in range(len(v)):
-            g = 1.0 - _smooth((v[i, 1] - 0.10) / 0.22)          # full at the ankle, gone by the calf
-            v[i] += n[i] * (0.006 * g)
-        acc["min"], acc["max"] = [float(a) for a in v.min(0)], [float(a) for a in v.max(0)]
-    print("  kit loosened: football shorts (to above knee) + loose shirt + sock clearance")
-
-
 def main():
     doc, chunks = read_glb(SRC)
     fix_materials(doc)
-    loosen_kit(doc, chunks)
+    football_kit.build(doc, chunks[1][1])
     nodes = doc["nodes"]
     renamed = {}
     for node in nodes:
