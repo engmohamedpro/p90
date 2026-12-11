@@ -1,7 +1,7 @@
 # P90_Player_01 — Game Integration Notes (2026-12-11)
 
-How the P90_Character asset became avatar `01` in the match: what the game
-expects, what was built, what had to change, and the tests that prove it.
+How the P90_Character asset became the only match avatar for all 23 on-pitch
+participants: what the game expects, what was built, and the tests that prove it.
 Everything below was executed headless on Godot 4.7.stable (the project's own
 engine version); all numbers are from the actual runs.
 
@@ -19,9 +19,8 @@ targets) and `ragdoll_body.gd` (falls). An avatar is expected to provide:
 | View space (what `view.rotation.y = atan2(face.x, -face.y)` aims) | +Z forward |
 | Ankle-height floor in `calibrate_from_rest` | written for cm skeletons at 0.01 scale (see §3) |
 
-Measured with `tests/bone_diag.gd`, the reference avatars (player_02/03:
-80 bones, centimetre skeleton under a root node that carries a −90° Y rotation
-and a 0.01 scale) face exactly +X in skeleton space and +Z in root space.
+Measured with `tests/bone_diag.gd`, the canonical P90 avatar faces +X in
+skeleton space and +Z in root space.
 
 ## 2. What was built: `models/player_01.glb`
 
@@ -46,38 +45,23 @@ any of them — verified by the integration test.
 
 | File | Change | Why |
 |---|---|---|
-| `core/match_session.gd` | Quick-Match roster: home outfield (slots 1–10) get avatar `01` | the generated roster decides bodies |
-| `data/roster.json` | demo roster: same change, 10 avatar lines | the match scene's fallback roster |
+| `core/match_session.gd` | Every Quick-Match slot gets avatar `01` | one canonical model for both teams and keepers |
+| `data/roster.json` | All 23 entries, including referee, use avatar `01` | same model in demo matches |
 | `data/match.json` | `anthropometry.avatar_height_m["01"] = 1.854` | stature scaling divides by the avatar's native height |
-| `scripts/procedural_locomotion.gd` | ankle floor `maxf(3.0, drop)` → `maxf(0.03 / unit, drop)` (and the toe-fallback `10.0` → `0.1 / unit`) | the 3.0 floor was centimetre skeleton units; on a metres-scaled avatar it put the pelvis 3 m in the air. For legacy avatars `0.03 / 0.01 = 3.0` exactly — zero behaviour change |
+| `scripts/procedural_locomotion.gd` | ankle floor `maxf(3.0, drop)` → `maxf(0.03 / unit, drop)` (and the toe-fallback `10.0` → `0.1 / unit`) | the 3.0 floor was centimetre skeleton units; on a metres-scaled avatar it put the pelvis 3 m in the air. the old centimetre-rig floor is no longer needed by the active roster |
 | `scripts/pose_rig.gd` | one `var want := …` → `var want: Vector3 = …` | the committed file did not parse at all (see §5) |
 | `models/P90_Character/.gdignore` | stop the editor importing the asset folder | source assets, not game resources; also unblocks headless imports (§5) |
 
 ## 4. Tests (all executed, exit 0)
 
-- **`tests/bone_diag.gd`** — rest-pose geometry of all three avatars side by
-  side: skeleton facing +X and root facing +Z for player_01/02/03 alike.
-- **`tests/player01_integration.gd`** — the full `PlayerView` pipeline on
-  avatar 01 **and** legacy 02 through idle / walk / jog / sprint / sideways
-  shuffle / pass / shot / header / fall (ragdoll) / get-up / celebration, with
-  numeric assertions (pelvis-height bands, feet near the ground, facing,
-  leg swing, NaN checks, P90 kit intact). Result: `PLAYER01-INTEGRATION-PASS`,
-  with the new avatar inside the legacy envelope:
-
-  | phase | pelvis 01 (m) | pelvis 02 (m) | stride 01 | stride 02 |
-  |---|---|---|---|---|
-  | idle | 0.933–0.943 | 0.845–0.854 | — | — |
-  | jog | 0.854–0.913 | 0.781–0.820 | 1.02 m | 0.90 m |
-  | sprint | 0.843–0.921 | 0.792–0.835 | 1.09 m | 0.98 m |
-  | shot | 0.912–0.968 | 0.830–0.886 | 0.60 m | 0.65 m |
-  | header (jump) | up to 1.223 | up to 1.109 | — | — |
-  | fall → get-up | 0.093 → 0.981 | 0.036 → 0.891 | — | — |
-
-  (01 stands taller and strides longer because its legs are 0.926 m vs the
-  legacy 0.803 m — a body-proportion difference, not a defect; both are scaled
-  to the same 1.82 m reference stature by their `avatar_height_m` entries.)
+- **`tests/bone_diag.gd`** — rest-pose geometry of the single canonical avatar:
+  skeleton facing +X and root facing +Z.
+- **`tests/player01_integration.gd`** — the full `PlayerView` pipeline on the
+  canonical avatar in both keeper and outfield modes through idle / walk / jog /
+  sprint / sideways shuffle / pass / shot / header / fall / get-up / celebration.
+  It checks pelvis height, foot grounding, facing, leg swing, NaNs and the baked kit.
 - **`tests/match_smoke.gd`** — boots the real `scenes/match.tscn` headless and
-  counts skeletons: **10 × P90 (53 bones) + 13 × legacy (80 bones) = 23**.
+  requires **23 × P90 (53 bones), 0 legacy skeletons**.
 - **`tests/gait_metrics.gd`** (pre-existing) — `GAIT-METRICS-PASS`, no
   regression from the ankle-floor change.
 
@@ -98,16 +82,14 @@ any of them — verified by the integration test.
 
 ## 6. Known limitations (honest list)
 
-1. All ten home outfield players share one baked body and haircut — this
-   avatar has no blend shapes (the legacy `muscle/waist/face_slim/hair_crop`
-   system cannot vary it), and team-kit texture variants would need kit
-   textures painted for MakeHuman UVs. Shirt numbers come from the Label3D.
-2. Keepers, the away team and the referee still use the legacy avatars.
-3. 33.7 K tris per outfield player (inside the 25–45 K gameplay budget of the
-   brief, but ~4× the legacy avatar). A runtime LOD swap to the 15.2 K LOD1
-   for distant players is the obvious next optimization.
-4. Skin tone / hair colour per player is not applied to this avatar yet (its
-   baked skin shows); the `set_skin`/`set_hair` passes skip it safely.
+1. All 23 participants share the same baked body, haircut and charcoal/gold
+   kit. The model has no blend shapes, so body shape, skin and hair variation
+   are not available. Distinct home/away/keeper/referee kits need materials
+   authored for the MakeHuman UVs; the old texture override does not match.
+2. The gameplay mesh is 33.7 K tris per participant (about 775 K tris for 23
+   instances). The 15.2 K LOD1 exists in the source asset folder, but runtime
+   distance-based LOD swapping is not wired yet; that is the next performance
+   optimization for lower-end phones.
 
 ## 7. Reverting
 
