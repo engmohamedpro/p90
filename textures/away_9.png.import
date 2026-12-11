@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cn3311pe36kyo"
-path="res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.ctex"
+path.s3tc="res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.s3tc.ctex"
+path.etc2="res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.etc2.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/away_9.png"
-dest_files=["res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.ctex"]
+dest_files=["res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.s3tc.ctex", "res://.godot/imported/away_9.png-592bb7f81886229e4a18b8e50bfbd2ba.etc2.ctex"]
 
 [params]
 

@@ -1,7 +1,8 @@
 # P90_Player_01
 
 First P90 football player character. Generated with MPFB2 2.0.18 +
-Blender 4.5 LTS, fully scripted (see `Tooling/`), validated in Godot 4.8.
+Blender 4.5 LTS, fully scripted (see `Tooling/`), validated in Godot 4.8,
+and now playing in the match as the home team's outfield (avatar `01`).
 
 ## Files
 
@@ -12,10 +13,16 @@ P90_Character/
 ├── P90_Player_01_LOD0.glb       # gameplay            33,708 tris  (1024 tex)
 ├── P90_Player_01_LOD1.glb       # distance / crowd    15,161 tris  (1024 tex)
 ├── Textures/                    # P90 kit textures (2048 PNG source)
-├── Documentation/               # production notes + validation report + JSON
+├── Documentation/               # production notes + validation + integration
 ├── Previews/                    # renders (front/back/side + pose tests)
 └── Tooling/                     # the full regeneration pipeline scripts
 ```
+
+The game itself loads `models/player_01.glb` — a copy of LOD0 whose bones are
+renamed to the game's Bip01 convention and rotated into its two facing spaces
+(`Tooling/make_player01_glb.py`, plain Python, byte-reproducible). Quick Match
+and the demo roster both wear it for the ten home outfield players; keepers,
+the away team and the referee stay on the legacy texture-kitted avatars.
 
 ## Using in Godot 4
 
@@ -23,6 +30,16 @@ Drop the GLB into the project; all three LODs share the same 53-bone
 `game_engine` skeleton (UE-style names: `spine_01`, `upperarm_l`, ...),
 so animation retargeting and LOD swaps are drop-in. Character height
 1.854 m, Y-up, meters. Rest pose (A-pose), no morph targets.
+
+## Headless checks (Godot 4.7, from the project root)
+
+```
+godot --headless --path . --script res://tests/bone_diag.gd
+godot --headless --path . --script res://tests/player01_integration.gd
+godot --headless --path . --script res://tests/match_smoke.gd
+```
+
+See `Documentation/INTEGRATION_NOTES.md` for the full story.
 
 ## Kit
 

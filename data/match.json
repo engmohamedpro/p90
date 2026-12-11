@@ -836,6 +836,7 @@
   "anthropometry": {
     "reference_height_m": 1.82,
     "avatar_height_m": {
+      "01": 1.854,
       "02": 1.804,
       "03": 1.826
     },

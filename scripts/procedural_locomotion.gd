@@ -149,8 +149,11 @@ func calibrate_from_rest() -> void:
                 _foot_rest[i] = _skel.get_bone_global_rest(_foot[i]).basis.orthonormalized()
         var toe := _skel.find_bone(bone_names.get("toe_l", "Bip01 L Toe0"))
         var unit := _skel.global_transform.basis.y.length()
-        var drop := _skel.get_bone_global_rest(_foot[0]).origin.y - (_skel.get_bone_global_rest(toe).origin.y if toe >= 0 else _skel.get_bone_global_rest(_foot[0]).origin.y - 10.0)
-        _ankle_units = maxf(3.0, drop)
+        var drop := _skel.get_bone_global_rest(_foot[0]).origin.y - (_skel.get_bone_global_rest(toe).origin.y if toe >= 0 else _skel.get_bone_global_rest(_foot[0]).origin.y - 0.1 / maxf(0.0001, unit))
+        # 3 cm floor for the ankle height, expressed in this skeleton's own units:
+        # the legacy avatars are centimetre skeletons at 0.01 scale, P90_Player_01
+        # is metres at 1.0 — 0.03 / unit gives 3.0 for the former and 0.03 for the latter.
+        _ankle_units = maxf(0.03 / maxf(0.0001, unit), drop)
         ankle_metres = _ankle_units * unit
         _measure()
         push_tuning(core)

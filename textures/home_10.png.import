@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buh7wide22517"
-path="res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.ctex"
+path.s3tc="res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.s3tc.ctex"
+path.etc2="res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.etc2.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/home_10.png"
-dest_files=["res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.ctex"]
+dest_files=["res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.s3tc.ctex", "res://.godot/imported/home_10.png-508acccd17a5a28b15794933aceb9961.etc2.ctex"]
 
 [params]
 
