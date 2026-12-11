@@ -1,7 +1,6 @@
 extends SceneTree
 ## Smoke test: boots the real match scene headless for a few seconds of frames
-## and verifies that all players spawned, including the ten P90_Character
-## bodies on the home outfield.
+## and verifies that all players spawned, and verifies that all 23 players plus the referee use P90_Character.
 ## Run: godot --headless --path . --script res://tests/match_smoke.gd
 ## Exit 0 on pass. Last line: MATCH-SMOKE-PASS / MATCH-SMOKE-FAIL.
 
@@ -38,12 +37,12 @@ func _run() -> void:
 				p90 += 1
 			80:
 				legacy += 1
-	print("skeletons on the pitch: p90=%d legacy=%d total=%d" % [p90, legacy, skels.size()])
-	if p90 < 10:
-		print("  expected >= 10 P90 skeletons (home outfield), got %d" % p90)
+	print("skeletons on the pitch: P90=%d non-P90=%d total=%d" % [p90, legacy, skels.size()])
+	if p90 != 23:
+		print("  expected 23 P90 skeletons (both teams, keepers and referee), got %d" % p90)
 		fails += 1
-	if legacy < 3:
-		print("  expected >= 3 legacy skeletons (away, keepers, referee), got %d" % legacy)
+	if legacy != 0:
+		print("  expected 0 legacy skeletons, got %d" % legacy)
 		fails += 1
 	if skels.size() != 23:
 		print("  expected 23 skeletons total, got %d" % skels.size())
