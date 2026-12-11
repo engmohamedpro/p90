@@ -2,3 +2,11 @@ root = true
 
 [*]
 charset = utf-8
+
+# Project convention: GDScript uses tabs (matches Godot's default and the
+# majority of this repo). External editors pick this up for new lines;
+# per-file detection stays authoritative in VS Code (detectIndentation).
+# To repair a file that already mixes tabs and spaces: python tools/fix_indent.py
+[*.gd]
+indent_style = tab
+indent_size = 4
