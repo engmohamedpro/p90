@@ -16,7 +16,12 @@ contract. Three changes, nothing else:
    view.rotation.y = atan2(face.x, -face.y), which assumes +Z forward in the
    GLB root (view) space. player_02's own root carries exactly this rotation.
 
-Geometry, weights, UVs, materials and bind matrices are untouched. Facing and
+A fourth change fixes the material alpha modes (the Blender export marks every
+material BLEND, which Godot draws unsorted and without depth writes, so skin,
+jersey, shorts, socks and boots show through each other and flicker/cut):
+solid surfaces become OPAQUE, cut-out cards (hair, eyebrows, lashes, eyes) MASK.
+
+Geometry, weights, UVs and bind matrices are untouched. Facing and
 heights are verified engine-side by tests/bone_diag.gd and
 tests/player01_integration.gd (Godot 4.7 headless).
 
@@ -111,8 +116,30 @@ def rot_y(deg: float):
     return [0.0, math.sin(half), 0.0, math.cos(half)]
 
 
+# material name -> (alphaMode, alphaCutoff). Anything not listed is OPAQUE.
+CUTOUT = {
+    "Human.eyebrow001": ("MASK", 0.35),
+    "Human.eyelashes01": ("MASK", 0.35),
+    "Human.short01": ("MASK", 0.5),        # hair
+    "Human.low-poly": ("MASK", 0.5),       # eyes
+}
+
+
+def fix_materials(doc):
+    for mat in doc.get("materials", []):
+        mode, cutoff = CUTOUT.get(mat.get("name"), ("OPAQUE", None))
+        if mode == "OPAQUE":
+            mat.pop("alphaMode", None)      # glTF default
+            mat.pop("alphaCutoff", None)
+        else:
+            mat["alphaMode"] = mode
+            mat["alphaCutoff"] = cutoff
+        print("  material %-34s -> %s" % (mat.get("name"), mode))
+
+
 def main():
     doc, chunks = read_glb(SRC)
+    fix_materials(doc)
     nodes = doc["nodes"]
     renamed = {}
     for node in nodes:
