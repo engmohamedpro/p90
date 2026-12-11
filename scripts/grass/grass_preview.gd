@@ -40,6 +40,7 @@ func _ready() -> void:
 	_build_props()
 	_build_ui()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	get_viewport().set("anisotropic_filtering_level", 3)      # 8x, as the high tier in quality.gd
 	set_camera(0)
 	set_lighting(lighting)
 	set_tier(tier)

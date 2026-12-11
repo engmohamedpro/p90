@@ -10,13 +10,13 @@
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 
-// Colours: a deep, saturated broadcast green (Premier League / La Liga match-day turf).
+// Colours: a natural, moderately saturated match-day green (as broadcast from top stadiums).
 // grass_light / grass_dark are the two ends of the mowing stripe (the names match the
 // legacy pitch.gdshader so the same material parameters carry over).
-uniform vec3 grass_light : source_color = vec3(0.25, 0.48, 0.17);
-uniform vec3 grass_dark : source_color = vec3(0.19, 0.40, 0.13);
-uniform vec3 grass_worn : source_color = vec3(0.30, 0.38, 0.17);
-uniform vec3 grass_dry : source_color = vec3(0.31, 0.45, 0.18);      // thin turf: paler green, not straw
+uniform vec3 grass_light : source_color = vec3(0.32, 0.47, 0.22);
+uniform vec3 grass_dark : source_color = vec3(0.25, 0.39, 0.17);
+uniform vec3 grass_worn : source_color = vec3(0.34, 0.40, 0.19);
+uniform vec3 grass_dry : source_color = vec3(0.38, 0.45, 0.22);      // thin turf: paler green, not straw
 uniform vec3 soil_color : source_color = vec3(0.30, 0.26, 0.17);     // only ever a hint, never mud
 uniform vec3 line_color : source_color = vec3(0.92, 0.93, 0.90);
 uniform vec3 walkway_color : source_color = vec3(0.065, 0.072, 0.082);

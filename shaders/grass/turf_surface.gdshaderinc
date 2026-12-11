@@ -2,7 +2,8 @@
 // Each variant switches features on with #define before including this file:
 //   TURF_NORMALS      blade-scale normal detail + mowing nap in the normal (2 reads)
 //   TURF_IRREGULAR    low-frequency ground undulation in the normal (2 extra reads)
-//   TURF_DETAIL       blade grain and anisotropic mowing streaks (2 reads)
+//   TURF_DETAIL       blade grain, mowing streaks and the coarse cut-leaf texture (3 reads)
+//   TURF_LEAVES       fine cut-leaf texture for close-ups (1 read)
 //   TURF_DRIFT2       second, rotated macro colour layer that breaks up tiling (1 read)
 //   TURF_CLEATS       stud scuffs (ALU only, fades out with distance)
 //   TURF_WOBBLE       mown band edges that drift off straight (1 read, shared with wear)
@@ -43,11 +44,27 @@ void fragment() {
 	float streaks = texture(noise, field * vec2(0.55, 0.11) + vec2(0.53, 0.12)).b;    // streaks along the mow (z)
 	float detail_fade = 1.0 - smoothstep(0.006, 0.03, px);
 	float streak_fade = 1.0 - smoothstep(0.05, 0.25, px);
+	// Cut-blade texture: white noise stretched about 10x along the mowing direction, so single
+	// texels read as leaves and the gaps between them, not as round mottling. Coarse layer:
+	// ~1.2 x 12 cm tufts for mid range; fine layer (high tier): ~3 mm x 3 cm leaves for close-ups.
+	float leaves_coarse = texture(noise, ROT_C * (field * vec2(0.16, 0.016)) + vec2(0.17, 0.83)).r;
+	float coarse_fade = 1.0 - smoothstep(0.012, 0.06, px);
+#ifdef TURF_LEAVES
+	float leaves_fine = texture(noise, ROT_C * (field * vec2(0.65, 0.065)) + vec2(0.61, 0.27)).r;
+	float fine_fade = 1.0 - smoothstep(0.003, 0.012, px);
+#else
+	float leaves_fine = 0.5;
+	float fine_fade = 0.0;
+#endif
 #else
 	float grain = 0.5;
 	float streaks = 0.5;
 	float detail_fade = 0.0;
 	float streak_fade = 0.0;
+	float leaves_coarse = 0.5;
+	float coarse_fade = 0.0;
+	float leaves_fine = 0.5;
+	float fine_fade = 0.0;
 #endif
 
 	// --- paint ---
@@ -68,6 +85,9 @@ void fragment() {
 		+ (streaks - 0.5) * 0.10 * streak_fade
 		+ (grain - 0.5) * 0.10 * detail_fade
 		+ (drift - 0.5) * 0.06;
+	// Leaf shadows darken more than leaf tops brighten (the sward is self-shadowing).
+	float leaf = (leaves_coarse - 0.5) * coarse_fade * 0.75 + (leaves_fine - 0.5) * fine_fade;
+	shade *= 1.0 + leaf * mix(0.30, 0.20, step(0.0, leaf));
 	turf *= shade;
 
 	// Density variation: thin areas show a little dry thatch, never bare soil.

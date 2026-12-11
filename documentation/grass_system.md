@@ -61,6 +61,13 @@ colour and lean always match the turf under it.
   by a different angle (34°, −69°, 17°) so no two layers share a grid with each other or with
   the pitch axes. The 80 m layer breaks up the 33 m repeat of the broad layer. Hue drifts slightly
   yellow-green or blue-green, and each band gets a ±2 % tone of its own.
+- **Cut-leaf texture.** White noise stretched about 10× along the mowing direction, so texels
+  read as leaves and the shadowed gaps between them instead of round, blurry mottling: a
+  1.2 × 12 cm layer for mid range (medium and high) and a 3 mm × 3 cm layer for close-ups (high).
+  Leaf shadows darken more than leaf tops brighten.
+- **Palette.** A natural match-day green (light stripe sRGB 0.32 / 0.47 / 0.22, dark 0.25 / 0.39 /
+  0.17, hue about 93°), at the same brightness as the original olive palette, so the exposure
+  and floodlight balance are unchanged.
 - **Density variation.** Thin areas let a little dry thatch colour through. They never show bare soil.
 - **Wear.** A traffic map covers the goalmouths, the keeper's line, the penalty spots, kick-off, a
   faint central lane, and the assistant referees' strips (outside the touchline, the right-hand
@@ -82,8 +89,8 @@ colour and lean always match the turf under it.
 
 | Tier | Texture reads / px | Normal map | Specular | Cleats | Extra |
 |---|---|---|---|---|---|
-| high | 11 | nap + blade + undulation | yes | yes | 2nd macro layer, band wobble |
-| medium | 7 | nap + blade | yes | yes | band wobble |
+| high | 13 | nap + blade + undulation | yes | yes | coarse + fine cut-leaf texture, 2nd macro layer, band wobble |
+| medium | 8 | nap + blade | yes | yes | coarse cut-leaf texture, band wobble |
 | low | 2 | none | off (`specular_disabled`, Lambert) | no | — |
 
 ## 3D blades
@@ -121,11 +128,18 @@ colour and lean always match the turf under it.
    hidden according to its nearest distance. Off-turf and behind-camera chunks are skipped.
 5. Godot frustum-culls each chunk by its AABB. One chunk is one draw call.
 
+## Sharpness settings (`scripts/quality.gd`)
+
+- Below full render resolution (low 65 %, medium 80 %), the 3D view is upscaled with AMD FSR 1.0
+  (`"upscale": "fsr"`, sharpness 0.2) instead of a soft bilinear stretch.
+- Anisotropic filtering: medium 4×, high 8× (was 2× / 4×). The turf is seen at shallow angles from
+  the broadcast gantry, where low anisotropy is the main source of blur.
+
 ## Quality presets (`grass_quality.gd`)
 
 | | low | medium | high |
 |---|---|---|---|
-| Turf shader | low (2 reads) | medium (7 reads) | high (11 reads) |
+| Turf shader | low (2 reads) | medium (8 reads) | high (13 reads) |
 | 3D blades | off | on | on |
 | Chunk / pool | — | 2.5 m / 6 × 6 | 2.5 m / 10 × 10 |
 | Tufts per m², LOD0 / LOD1 | — | 40 / 16 | 72 / 28 |

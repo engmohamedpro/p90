@@ -156,6 +156,10 @@ func apply_quality(tier: String, rebuild_crowd: bool = true) -> void:
         viewport.set("msaa_3d", int(q.msaa))
         viewport.set("anisotropic_filtering_level", int(q.aniso))
         viewport.scaling_3d_scale = float(q.scale)
+        # Below full resolution, FSR 1.0 upscales and sharpens instead of a soft bilinear stretch.
+        var fsr := str(q.get("upscale", "bilinear")) == "fsr" and float(q.scale) < 1.0
+        viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR
+        viewport.fsr_sharpness = 0.2
         Engine.max_fps = int(q.fps)
         sun.shadow_enabled = bool(q.shadows)
         sun.directional_shadow_max_distance = minf(float(q.shadow_distance), float(cfg.graphics.shadow_distance))
