@@ -250,7 +250,9 @@ func _consider_steps(dt: float) -> void:
                         # feet lift together and turned the gait into a bound with moonwalk
                         # floats; a fixed 0.7 gave limping walks with random hops.
                         var gate := clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
-                        if swing_t[j] / swing_T[j] < gate:
+                        # Emergency steps bypass the anti-phase gate. Otherwise a planted ankle can
+                        # remain locked after the hip-to-foot reach is exceeded during starts/cuts.
+                        if not forced and swing_t[j] / swing_T[j] < gate:
                                 continue
                 elif j != kick_foot and speed < 2.2 and not forced:
                         # Walk stride centring: at walking speeds the anti-phase gate sits at
