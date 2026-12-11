@@ -279,11 +279,11 @@ func _attack(sim, team: int, dt: float) -> void:
 			for mate in sim.team_players(team):
 				if mate.id != p.id and mate.run_t > 0.0 and mate.role != "CB" and mate.role != "DM":
 					committed_runs += 1
-			var run_lane_u := minf(line - 1.2, sim.local(p.pos, team).x + 8.0)
-			var run_lane := sim.world(run_lane_u, clampf(lat * 0.72, -25.0, 25.0), team)
+			var run_lane_u := minf(line - 1.2, sim.local(p.pos, team).x + float(sim.tune.get("run_lane_ahead", 8.0)))
+			var run_lane := sim.world(run_lane_u, clampf(lat * float(sim.tune.get("run_lane_lateral", 0.72)), -25.0, 25.0), team)
 			var lane_space := TacticalAwareness.nearest_opponent(sim, team, run_lane)
-			var lane_bonus := lerpf(0.62, 1.28, clampf((lane_space - 2.0) / 8.0, 0.0, 1.0))
-			var crowd_factor := 1.0 / (1.0 + float(committed_runs) * 0.72)
+			var lane_bonus := lerpf(float(sim.tune.get("run_lane_bonus_min", 0.62)), float(sim.tune.get("run_lane_bonus_max", 1.28)), clampf((lane_space - float(sim.tune.get("run_lane_space_min", 2.0))) / maxf(0.1, float(sim.tune.get("run_lane_space_range", 8.0))), 0.0, 1.0))
+			var crowd_factor := 1.0 / (1.0 + float(committed_runs) * float(sim.tune.get("run_crowd_penalty", 0.72)))
 			var rate: float = float(p.r.run_rate) * transition_boost * attack_boost * sim.style(team, "runs") * lerpf(0.6, 1.45, run_instruction) * lane_bonus * crowd_factor
 			if ahead and time and p.run_t >= 0.0 and sim.rng.randf() < rate * dt:
 				p.run_t = 1.4 + sim.rng.randf() * 1.2
@@ -365,8 +365,8 @@ func _open_spot(sim, carrier, p, base: Vector2, team: int, radius: float, hold_l
 		var score := TacticalAwareness.support_position_score(sim, carrier, p, team, q, base)
 		var candidate_local: Vector2 = sim.local(q, team)
 		var base_local: Vector2 = sim.local(base, team)
-		var lane_delta := absf(candidate_local.y - (base_local.y + lane_preference * radius * 0.42))
-		score += (1.0 - clampf(lane_delta / maxf(1.0, radius), 0.0, 1.0)) * creativity * 0.045
+		var lane_delta := absf(candidate_local.y - (base_local.y + lane_preference * radius * float(sim.tune.get("support_lane_preference", 0.42))))
+		score += (1.0 - clampf(lane_delta / maxf(1.0, radius), 0.0, 1.0)) * creativity * float(sim.tune.get("support_lane_bias", 0.045))
 		if score > best_score:
 			best_score = score
 			best = q
@@ -608,11 +608,11 @@ func _press(sim, team: int, bl: Vector2, pressing_intensity: float = 0.55, defen
 			if ranked.size() > 2 and (counter or pressing_intensity >= 0.52):
 				var third = sim.players[ranked[2][1]]
 				var third_distance: float = third.pos.distance_to(carrier.pos)
-				var cover_radius: float = 18.0 if counter else lerpf(10.0, 16.0, pressing_intensity)
+				var cover_radius: float = float(sim.tune.get("press_counter_cover_radius", 18.0)) if counter else lerpf(float(sim.tune.get("press_cover_radius_min", 10.0)), float(sim.tune.get("press_cover_radius_max", 16.0)), pressing_intensity)
 				if third_distance < cover_radius and third.role not in ["CB", "GK"] and not third.busy():
 					var lateral := Vector2(-goal_dir.y, goal_dir.x)
 					var cover_side := 1.0 if (third.pos - carrier.pos).dot(lateral) >= 0.0 else -1.0
-					third.target = carrier.pos.lerp(second.target, 0.52) + lateral * cover_side * 2.8 + goal_dir * 1.1
+					third.target = carrier.pos.lerp(second.target, float(sim.tune.get("press_cover_lerp", 0.52))) + lateral * cover_side * float(sim.tune.get("press_cover_width", 2.8)) + goal_dir * float(sim.tune.get("press_cover_depth", 1.1))
 					third.sprint = false
 					third.pace = 1.08
 					third.hurry = 3.2 + pressing_intensity * 1.2
