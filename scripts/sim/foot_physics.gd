@@ -122,7 +122,7 @@ func begin_kick_action(sim, p, name: String, data: Dictionary) -> void:
 			rise = 0.38
 			wind = 0.5
 	c.set_ball(ball.pos, ball.vel)
-	# Ground passes are struck with the inside edge of the boot. Crosses and shots
+	# Passes are struck with the inside edge of the boot. Crosses and shots
 	# keep their instep/laces contact unless a later technique explicitly overrides it.
 	var surface := 1 if name == "pass" else 0
 	c.begin_kick(foot, dir, hint, p.act_contact, wind, 0.2, rise, surface)
