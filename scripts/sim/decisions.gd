@@ -571,7 +571,7 @@ func _choose(sim, p) -> void:
 		var weight := exp(clampf(delta / temperature, -12.0, 0.0)) if delta >= -margin else 0.0
 		weights.append(weight)
 		total_weight += weight
-	var roll := sim.rng.randf() * total_weight
+	var roll: float = sim.rng.randf() * total_weight
 	var best_option: Array = scored_options[0].option
 	for i in scored_options.size():
 		roll -= weights[i]

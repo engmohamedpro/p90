@@ -280,7 +280,7 @@ func _attack(sim, team: int, dt: float) -> void:
 				if mate.id != p.id and mate.run_t > 0.0 and mate.role != "CB" and mate.role != "DM":
 					committed_runs += 1
 			var run_lane_u := minf(line - 1.2, sim.local(p.pos, team).x + float(sim.tune.get("run_lane_ahead", 8.0)))
-			var run_lane := sim.world(run_lane_u, clampf(lat * float(sim.tune.get("run_lane_lateral", 0.72)), -25.0, 25.0), team)
+			var run_lane: Vector2 = sim.world(run_lane_u, clampf(lat * float(sim.tune.get("run_lane_lateral", 0.72)), -25.0, 25.0), team)
 			var lane_space := TacticalAwareness.nearest_opponent(sim, team, run_lane)
 			var lane_bonus := lerpf(float(sim.tune.get("run_lane_bonus_min", 0.62)), float(sim.tune.get("run_lane_bonus_max", 1.28)), clampf((lane_space - float(sim.tune.get("run_lane_space_min", 2.0))) / maxf(0.1, float(sim.tune.get("run_lane_space_range", 8.0))), 0.0, 1.0))
 			var crowd_factor := 1.0 / (1.0 + float(committed_runs) * float(sim.tune.get("run_crowd_penalty", 0.72)))
