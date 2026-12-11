@@ -1,9 +1,6 @@
 extends SceneTree
 ## Integration test: the P90_Character avatar (models/player_01.glb) driven
-## through the game's own PlayerView pipeline, exactly the way main.gd drives
-## the legacy avatars — same setup call, same state dictionary, same per-frame
-## position/rotation writes. The legacy avatar (02) runs the same phase suite
-## as the reference envelope.
+## through the game's own PlayerView pipeline as both an outfield player and keeper.
 ##
 ## Run: godot --headless --path . --script res://tests/player01_integration.gd
 ## Exit 0 on pass. Last line: PLAYER01-INTEGRATION-PASS / PLAYER01-INTEGRATION-FAIL.
@@ -17,7 +14,7 @@ extends SceneTree
 ##     get-up / a celebration: pelvis height, feet near the ground, facing
 ##     forward, swinging legs, no NaN anywhere
 ##   - the P90 kit is not overridden by the team-kit texture pass
-##   - the legacy avatar behaves the same as before (regression envelope)
+##   - keeper and outfield setup both work on the single canonical model
 
 const PlayerView := preload("res://scripts/player_view.gd")
 
@@ -59,7 +56,7 @@ func _run() -> void:
         var kit: Texture2D = load("res://textures/home_1.png")
 
         _run_avatar("01", cfg, meta, kit, true)
-        _run_avatar("02", cfg, meta, kit, false)
+        _run_avatar("01", cfg, meta, kit, false)
 
         if _fails == 0:
                 print("PLAYER01-INTEGRATION-PASS")
@@ -69,12 +66,12 @@ func _run() -> void:
                 quit(1)
 
 
-func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture2D, is_new: bool) -> void:
-        _avatar_name = avatar
-        print("---- avatar %s%s ----" % [avatar, " (P90_Character)" if is_new else " (legacy reference)"])
+func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture2D, keeper: bool) -> void:
+        _avatar_name = "%s%s" % [avatar, " keeper" if keeper else " outfield"]
+        print("---- P90_Character / %s ----" % ("keeper" if keeper else "outfield"))
         var view := PlayerView.new()
         root.add_child(view)
-        view.setup(avatar, kit, cfg.locomotion, meta, false, 0.123)
+        view.setup(avatar, kit, cfg.locomotion, meta, keeper, 0.123)
         var native: float = float(cfg.anthropometry.avatar_height_m[avatar])
         var tall: float = REFERENCE_HEIGHT / native
         view.scale = Vector3(tall, tall, tall)
@@ -89,10 +86,9 @@ func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture
         print("  bones=%d leg=%.3f m ankle=%.3f m stand_h=%.3f m scale=%.3f" % [
                         _skel.get_bone_count(), view._loco.leg_metres, view._loco.ankle_metres,
                         view._loco.leg_metres + view._loco.ankle_metres, tall])
-        if is_new and absf(view._loco.ankle_metres - 0.067 * tall) > 0.03:
+        if absf(view._loco.ankle_metres - 0.067 * tall) > 0.03:
                 _fail("ankle height %.3f m is not the ~7 cm ankle of this rig (unit bug?)" % view._loco.ankle_metres)
-        if is_new:
-                _check_kit_intact(view)
+        _check_kit_intact(view)
         view.set_detail(1)
         view.set_detail(0)
         view.set_lite(true)
