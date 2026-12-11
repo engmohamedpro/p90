@@ -1801,7 +1801,9 @@ func _touch_plan(sim, p) -> Dictionary:
 	if absf(turn) > 0.12:
 		surface = 2 if (turn > 0.0) == (p.touch_foot > 0.0) else 1
 	elif p.vel.length() >= 3.5:
-		surface = 2
+		# At running pace, push with the outside-front corner of the boot.
+		# This is a toe-side contact, not a sole roll or a broad outside-foot poke.
+		surface = 3
 	return {"surface": surface, "dir": p.face.rotated(turn)}
 
 func _touch(sim, p) -> void:
