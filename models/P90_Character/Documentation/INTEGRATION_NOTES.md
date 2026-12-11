@@ -80,6 +80,13 @@ Godot 4.7 (software GL) — the headless tests could not see either:
 2. Every material was exported `alphaMode: BLEND`. `make_player01_glb.py` now writes
    OPAQUE for body/jersey/shorts/socks/boots and MASK for hair, eyebrows, lashes, eyes.
 
+### Loose kit (2026-12-11)
+
+The MPFB kit was skin-tight (boxer-like shorts ending high on the thigh, a cropped shirt).
+`make_player01_glb.py::loosen_kit` reshapes the shorts and shirt vertices in bind pose: shorts
+lengthen to just above the knee and flare, the shirt gets longer and boxier. Skin weights and UVs are
+untouched. Tunables (metres) are the constants at the top of that function.
+
 ## 5. What was actually broken before this commit
 
 1. **The committed game code did not compile.** `scripts/pose_rig.gd` failed
