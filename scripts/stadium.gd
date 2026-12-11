@@ -4,6 +4,9 @@ extends Node3D
 const Ball := preload("res://scripts/sim/ball.gd")
 const Crowd := preload("res://scripts/crowd.gd")
 const AdBoards := preload("res://scripts/ad_boards.gd")
+const PitchGrass := preload("res://scripts/grass/pitch_grass.gd")
+const TurfNoise := preload("res://scripts/grass/turf_noise.gd")
+const GrassQuality := preload("res://scripts/grass/grass_quality.gd")
 
 var _nets: Array = []
 var _hit_net := -1
@@ -20,6 +23,8 @@ var _crowd_seed := 0
 var _pitch_node: MeshInstance3D = null
 var _pitch_full: ShaderMaterial = null
 var _pitch_lite: ShaderMaterial = null
+var pitch_grass: PitchGrass = null   # the turf + 3D blade system (null with "turf": "legacy")
+var _grass_tier := "high"
 
 # The one atmosphere: a Champions League night match. Every key can be overridden from
 # "environment" > "lighting" in data/match.json, so tuning never needs a code change.
@@ -504,6 +509,17 @@ func _pitch(rng: RandomNumberGenerator, environment_options: Dictionary) -> void
 	var noise := _turf_noise(rng)
 	var wear := clampf(float(environment_options.get("surface_wear", 0.18)), 0.0, 1.0)
 	var wet := clampf(float(environment_options.get("moisture", 0.12)), 0.0, 1.0)
+	# The P90 grass system (scripts/grass/): tiered turf shaders plus 3D blades near the camera.
+	# "turf": "legacy" in data/match.json > environment keeps the original two-shader pitch.
+	if str(environment_options.get("turf", "p90")) != "legacy":
+		pitch_grass = PitchGrass.new()
+		pitch_grass.name = "Pitch"
+		pitch_grass.auto_build = false
+		add_child(pitch_grass)
+		pitch_grass.build(noise, {"surface_wear": wear, "moisture": wet})
+		pitch_grass.set_quality(_grass_tier)
+		_pitch_node = pitch_grass.surface
+		return
 	# Two materials over one plane: the full turf and a cheap one for weak GPUs (set_pitch_lite).
 	_pitch_full = ShaderMaterial.new()
 	_pitch_full.shader = preload("res://shaders/pitch.gdshader")
@@ -521,8 +537,17 @@ func _pitch(rng: RandomNumberGenerator, environment_options: Dictionary) -> void
 
 # Quality tiers (see quality.gd). The cheap turf has the same lines and stripes.
 func set_pitch_lite(on: bool) -> void:
+	if pitch_grass != null:
+		pitch_grass.set_turf_tier("low" if on else str(GrassQuality.preset(_grass_tier).turf))
+		return
 	if _pitch_node != null:
 		_pitch_node.material_override = _pitch_lite if on else _pitch_full
+
+# The grass tier (scripts/grass/grass_quality.gd): turf shader and 3D blade budget together.
+func set_grass_quality(tier: String) -> void:
+	_grass_tier = tier
+	if pitch_grass != null:
+		pitch_grass.set_quality(tier)
 
 # Every lit surface loops over every visible floodlight per pixel, so fewer lights is the
 # biggest single lighting saving. The ones left are brightened so the exposure stays the same.
@@ -553,34 +578,7 @@ func set_crowd_budget(budget: int) -> void:
 # Three channels for the turf shader: R white noise (blade grain), G broad smooth noise
 # (10 m patches and wear), B finer smooth noise (mowing streaks). Seamless, so it can repeat.
 func _turf_noise(rng: RandomNumberGenerator) -> ImageTexture:
-	const SIZE := 512
-	var broad := FastNoiseLite.new()
-	broad.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	broad.seed = rng.randi() % 100000
-	broad.frequency = 0.012
-	broad.fractal_type = FastNoiseLite.FRACTAL_FBM
-	broad.fractal_octaves = 3
-	var fine := FastNoiseLite.new()
-	fine.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	fine.seed = rng.randi() % 100000
-	fine.frequency = 0.04
-	fine.fractal_type = FastNoiseLite.FRACTAL_FBM
-	fine.fractal_octaves = 2
-	var broad_image: Image = broad.get_seamless_image(SIZE, SIZE)
-	var fine_image: Image = fine.get_seamless_image(SIZE, SIZE)
-	broad_image.convert(Image.FORMAT_L8)
-	fine_image.convert(Image.FORMAT_L8)
-	var broad_bytes := broad_image.get_data()
-	var fine_bytes := fine_image.get_data()
-	var bytes := PackedByteArray()
-	bytes.resize(SIZE * SIZE * 3)
-	for i in SIZE * SIZE:
-		bytes[i * 3] = rng.randi() & 0xFF
-		bytes[i * 3 + 1] = broad_bytes[i]
-		bytes[i * 3 + 2] = fine_bytes[i]
-	var image := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, bytes)
-	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	return TurfNoise.build(rng)
 
 # Frame to the laws of the game (7.32 x 2.44 m inside) and a shaded diamond net that moves.
 func _goal(side: float) -> void:

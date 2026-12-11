@@ -170,6 +170,7 @@ func apply_quality(tier: String, rebuild_crowd: bool = true) -> void:
                 _vignette.visible = int(q.grade) == 1
         stadium.set_floodlight_count(int(q.floodlights))
         stadium.set_pitch_lite(bool(q.lite_pitch))
+        stadium.set_grass_quality(tier)
         if rebuild_crowd:
                 stadium.set_crowd_budget(Quality.crowd_budget(tier, int(cfg.graphics.get("crowd_instances", 0))))
         for view in views:
