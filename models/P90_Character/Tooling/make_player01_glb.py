@@ -147,15 +147,15 @@ def _smooth(t):
     return t * t * (3.0 - 2.0 * t)
 
 
-def _positions(doc, chunks, node_name_part):
-    """Yield (accessor, float32 view of POSITION data) for matching mesh nodes."""
+def _positions(doc, chunks, node_name_part, attribute="POSITION"):
+    """Yield (accessor, float32 view of `attribute` data) for matching mesh nodes."""
     import numpy as np
     buf = chunks[1][1]
     for node in doc["nodes"]:
         if "mesh" not in node or node_name_part not in node.get("name", ""):
             continue
         for prim in doc["meshes"][node["mesh"]]["primitives"]:
-            acc = doc["accessors"][prim["attributes"]["POSITION"]]
+            acc = doc["accessors"][prim["attributes"][attribute]]
             view = doc["bufferViews"][acc["bufferView"]]
             if view.get("byteStride") not in (None, 12):
                 raise ValueError("interleaved POSITION not supported")
@@ -180,7 +180,7 @@ def loosen_kit(doc, chunks):
         for i in range(len(v)):
             t = max(0.0, (SHORTS_TOP - y[i]) / (SHORTS_TOP - SHORTS_HEM_OLD))
             # 0 only at the crotch seam itself; hem vertices always count as "on the leg"
-            side = 1.0 if t > 0.85 else _smooth(abs(x[i]) / 0.012)
+            side = _smooth(abs(x[i]) / 0.012)
             if y[i] < SHORTS_TOP:
                 cx = math.copysign(LEG_X, x[i]) if x[i] else 0.0
                 rel = x[i] - cx
@@ -212,7 +212,14 @@ def loosen_kit(doc, chunks):
             if y < SHIRT_TOP:
                 v[i, 1] = SHIRT_TOP - (SHIRT_TOP - y) * (1.0 + (ks - 1.0) * torso)
         acc["min"], acc["max"] = [float(a) for a in v.min(0)], [float(a) for a in v.max(0)]
-    print("  kit loosened: football shorts (to above knee) + loose shirt")
+
+    # Socks: grow a few millimetres along the normals around the ankle so the boot collar stays inside.
+    for (acc, v), (_, n) in zip(_positions(doc, chunks, "socks"), _positions(doc, chunks, "socks", "NORMAL")):
+        for i in range(len(v)):
+            g = 1.0 - _smooth((v[i, 1] - 0.10) / 0.22)          # full at the ankle, gone by the calf
+            v[i] += n[i] * (0.006 * g)
+        acc["min"], acc["max"] = [float(a) for a in v.min(0)], [float(a) for a in v.max(0)]
+    print("  kit loosened: football shorts (to above knee) + loose shirt + sock clearance")
 
 
 def main():

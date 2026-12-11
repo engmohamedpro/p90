@@ -661,9 +661,132 @@ func set_skin(tint: Color) -> void:
 			elif material.resource_name == "opacity":
 				# Hair cards share the head's tint, so hair and scalp stay one colour.
 				_own_material(mesh, i).albedo_color = tint
+			elif material.resource_name == "Human.body":
+				# The P90 body (face, arms, legs) is one pale texture; the tone multiplies onto it.
+				var skin := _own_material(mesh, i)
+				skin.albedo_color = Color(lerpf(1.0, tint.r, 0.8), lerpf(1.0, tint.g, 0.8), lerpf(1.0, tint.b, 0.8))
+				skin.roughness = 0.62
 	_sweat = 0.0
 	if _lite:
 		_lite_pass(true)
+
+# ---- kit colours and goalkeeper gloves --------------------------------------------------------
+const KIT_SHADER := preload("res://shaders/kit.gdshader")
+# garment (a part of the baked material's name) -> [base colour key, trim colour key] in a Kits dictionary
+const KIT_PARTS := {
+	"polo_shirt": ["shirt", "shirt_trim"],
+	"jeans_shorts": ["shorts", "shorts_trim"],
+	"crude_high_socks": ["socks", "socks_trim"],
+	"shoes02": ["boots", "boots_trim"],
+}
+
+# Recolours the baked charcoal-and-gold kit (see shaders/kit.gdshader). `kit` comes from Kits.
+func set_kit(kit: Dictionary) -> void:
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var base: StandardMaterial3D = mesh.mesh.surface_get_material(i)
+			if base == null or base.albedo_texture == null:
+				continue
+			for part: String in KIT_PARTS:
+				if not base.resource_name.contains(part):
+					continue
+				var keys: Array = KIT_PARTS[part]
+				var own := ShaderMaterial.new()
+				own.shader = KIT_SHADER
+				own.set_shader_parameter("kit_tex", base.albedo_texture)
+				own.set_shader_parameter("base_color", kit[keys[0]])
+				own.set_shader_parameter("trim_color", kit[keys[1]])
+				own.set_shader_parameter("roughness_value", 0.35 if part == "shoes02" else 0.84)
+				mesh.set_surface_override_material(i, own)
+	if kit.has("gloves") and _is_keeper:
+		add_gloves(kit.gloves)
+
+var _gloves: Array = []
+# Goalkeeper gloves, grown from the body mesh itself: every triangle whose three corners are
+# weighted to a hand or finger bone is copied, pushed out along its normals, and skinned to the same
+# skeleton, so the glove follows every finger exactly.
+func add_gloves(colour: Color) -> void:
+	for glove: MeshInstance3D in _gloves:
+		glove.queue_free()
+	_gloves.clear()
+	for body: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if body.mesh == null or body.skin == null or not body.mesh.surface_get_material(0).resource_name == "Human.body":
+			continue
+		var arrays := body.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var per: int = bones.size() / verts.size()
+		# Which of the mesh's bind slots are hand or finger bones.
+		var is_hand := {}
+		for b in body.skin.get_bind_count():
+			var bone_name := body.skin.get_bind_name(b)
+			if bone_name == "" and body.skin.get_bind_bone(b) >= 0:
+				bone_name = _skel.get_bone_name(body.skin.get_bind_bone(b))
+			if bone_name.contains("Hand") or bone_name.contains("Finger"):
+				is_hand[b] = true
+		var hand_w := PackedFloat32Array()
+		hand_w.resize(verts.size())
+		for v in verts.size():
+			var sum := 0.0
+			for k in per:
+				if is_hand.has(bones[v * per + k]):
+					sum += weights[v * per + k]
+			hand_w[v] = sum
+		var remap := {}
+		var out_v := PackedVector3Array()
+		var out_n := PackedVector3Array()
+		var out_uv := PackedVector2Array()
+		var out_b := PackedInt32Array()
+		var out_w := PackedFloat32Array()
+		var out_i := PackedInt32Array()
+		for t in range(0, indices.size(), 3):
+			var a := indices[t]
+			var b := indices[t + 1]
+			var c := indices[t + 2]
+			if hand_w[a] < 0.55 or hand_w[b] < 0.55 or hand_w[c] < 0.55:
+				continue
+			for vi in [a, b, c]:
+				if not remap.has(vi):
+					remap[vi] = out_v.size()
+					out_v.append(verts[vi] + normals[vi] * 0.0045)
+					out_n.append(normals[vi])
+					out_uv.append(uvs[vi] if uvs.size() == verts.size() else Vector2.ZERO)
+					for k in per:
+						out_b.append(bones[vi * per + k])
+						out_w.append(weights[vi * per + k])
+				out_i.append(remap[vi])
+		if out_i.is_empty():
+			return
+		var glove_arrays := []
+		glove_arrays.resize(Mesh.ARRAY_MAX)
+		glove_arrays[Mesh.ARRAY_VERTEX] = out_v
+		glove_arrays[Mesh.ARRAY_NORMAL] = out_n
+		glove_arrays[Mesh.ARRAY_TEX_UV] = out_uv
+		glove_arrays[Mesh.ARRAY_BONES] = out_b
+		glove_arrays[Mesh.ARRAY_WEIGHTS] = out_w
+		glove_arrays[Mesh.ARRAY_INDEX] = out_i
+		var glove_mesh := ArrayMesh.new()
+		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0
+		glove_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, glove_arrays, [], {}, flags)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = colour
+		material.roughness = 0.62
+		material.rim_enabled = true
+		material.rim = 0.25
+		glove_mesh.surface_set_material(0, material)
+		var glove := MeshInstance3D.new()
+		glove.mesh = glove_mesh
+		glove.name = "Gloves"
+		body.get_parent().add_child(glove)
+		glove.skeleton = glove.get_path_to(body.get_node(body.skeleton))
+		glove.skin = body.skin
+		glove.lod_bias = body.lod_bias
+		_gloves.append(glove)
+		return
 
 # One player's frame. Keys (all optional):
 #   muscle   -0.6 wiry .. 1 powerful (legs, arms, chest, neck)
