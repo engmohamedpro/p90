@@ -147,15 +147,16 @@ var _act_time := 0.0
 var _act_serial := -1
 var _idle_style := 0
 
-func setup(avatar: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
+func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
 	_c = config
 	_meta = meta
-	_avatar = avatar
+	# P90 uses one canonical character asset for outfield players, keepers and referee.
+	_avatar = "01"
 	for gi in 3:
 		_gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
 	_lean = Node3D.new()
 	add_child(_lean)
-	var body: Node3D = load("res://models/player_%s.glb" % avatar).instantiate()
+	var body: Node3D = load("res://models/player_01.glb").instantiate()
 	_lean.add_child(body)
 	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		mesh.lod_bias = 1.2
