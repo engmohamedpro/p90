@@ -247,13 +247,12 @@ func _consider_steps(dt: float) -> void:
                 var hip_d := hip_xz.distance_to(foot_xz[i])
                 var hip_dy := pelvis_h - (foot_h[i] + ankle_height)
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
-                # Separate an early recovery request from a true emergency. The resting
-                # leg already sits near 0.985 of its length vertically, so using 0.98 as a
-                # forced threshold makes both feet lift even while standing.
+                # Reach can request a recovery step, but it must obey anti-phase.
+                # The pelvis solver can lower over the remaining support foot while its
+                # partner finishes swinging. Only displacement/yaw emergencies may bypass
+                # the gate; reach alone must never create an unplanned flight phase.
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
-                var reach_emergency := leg_length * 1.04
                 want = want or hip_reach > reach_trigger
-                forced = forced or hip_reach > reach_emergency
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
