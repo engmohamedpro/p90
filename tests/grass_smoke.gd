@@ -110,6 +110,9 @@ func _run() -> void:
 	root.add_child(stadium)
 	stadium.build(2026, {"surface_wear": 0.18, "moisture": 0.08}, 200)
 	_check(stadium.pitch_grass != null, "stadium builds the P90 grass pitch")
+	_check(stadium.crowd != null, "stadium creates the instanced crowd node")
+	if stadium.crowd != null:
+		_check(stadium.crowd.count > 0 and stadium.crowd.count <= 200, "stadium populates a bounded crowd MultiMesh (got %d)" % stadium.crowd.count)
 	if stadium.pitch_grass != null:
 		_check(stadium.get_node_or_null("Pitch/PitchSurface") != null, "PitchSurface node exists")
 		stadium.set_pitch_lite(true)
