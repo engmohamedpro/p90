@@ -238,9 +238,16 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 		if r == 0:
 			_quad(walls, Vector3(-w2, 0.0, zf), Vector3(w2, 0.0, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1))
 		else:
-			# Each terrace row samples its own horizontal slice of the full crowd photo.
-			# This keeps spectator scale consistent across the complete stand height.
-			var repeat_u := float(tier.width) / 32.0
+			# Each riser samples one horizontal band of the crowd photo. Calculate the
+			# horizontal repeat from the real texture aspect ratio and this band's physical
+			# height; a fixed 32 m tile stretched spectators across wide stands.
+			var texture_aspect := 2.0
+			var crowd_material := riser_material as StandardMaterial3D
+			if crowd_material != null and crowd_material.albedo_texture != null:
+				var crowd_texture := crowd_material.albedo_texture
+				texture_aspect = float(crowd_texture.get_width()) / maxf(float(crowd_texture.get_height()), 1.0)
+			var band_aspect := texture_aspect * float(rows)
+			var repeat_u := float(tier.width) / maxf(rise * band_aspect, 0.001)
 			var v_bottom := float(r + 1) / float(rows)
 			var v_top := float(r) / float(rows)
 			_quad(risers, Vector3(-w2, y - rise, zf), Vector3(w2, y - rise, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1),
