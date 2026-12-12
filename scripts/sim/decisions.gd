@@ -1280,6 +1280,11 @@ func _strike(sim, p) -> void:
 				sigma *= 0.8
 			else:
 				velocity = ball.solve_ground(to, data.arrive)
+				# A firm grass pass is not a mathematically perfect 2D roll:
+				# the instep/inside-foot strike gives it a small, distance-scaled hop.
+				# Keep it low; long balls and driven/lofted passes use their own solvers.
+				velocity.y = 0.55 + clampf(d / 20.0, 0.0, 1.0) * 0.65
+				turn = ball.spin_for(to, 5.0, 0.0)
 				ball.pos.y = ball.R
 				sigma *= 0.55
 	if not turn.is_finite() and absf(float(data.get("curve", 0.0))) > 0.01:
@@ -1847,8 +1852,9 @@ func _touch(sim, p) -> void:
 		var gap_vec: Vector2 = spot - ball.ground()
 		var pull: Vector2 = p.vel * 0.95 + gap_vec.normalized() * clampf(gap_vec.length() / 0.30, 1.4, 4.2)
 		pull = pull.rotated(sim.gauss((1.0 - skill) * 0.10))
-		ball.vel = sim.feet.strike(sim, p, Vector3(pull.x, 0.0, pull.y), true)
-		ball.spin = ball.rolling_spin(ball.vel)
+		var hook_lift := clampf(0.62 + speed * 0.045 + (1.0 - control) * 0.18, 0.62, 1.0)
+		ball.vel = sim.feet.strike(sim, p, Vector3(pull.x, hook_lift, pull.y), true)
+		ball.spin = ball.rolling_spin(ball.vel) + Vector3(0.0, 0.7, 0.0)
 		p.touch_since = 0.0
 		return
 	var want: Vector2 = carry_point - ball.ground()
@@ -1877,8 +1883,11 @@ func _touch(sim, p) -> void:
 		way = (kept - ball.ground()).normalized()
 		push = speed * 0.8
 	push *= 1.0 + sim.gauss((1.0 - skill) * 0.08)
-	ball.vel = sim.feet.strike(sim, p, Vector3(way.x * push, 0.0, way.y * push), true)
-	ball.spin = ball.rolling_spin(ball.vel)
+	# A boot touch can lift the ball a few centimetres; pace and poor control
+	# increase the hop slightly, while the ball still settles through real gravity.
+	var touch_lift := clampf(0.72 + speed * 0.045 + (1.0 - control) * 0.22, 0.72, 1.15)
+	ball.vel = sim.feet.strike(sim, p, Vector3(way.x * push, touch_lift, way.y * push), true)
+	ball.spin = ball.rolling_spin(ball.vel) + Vector3(0.0, 0.9, 0.0)
 	p.touch_since = 0.0
 
 # First player along the ball's path this step gets a chance to play it.
