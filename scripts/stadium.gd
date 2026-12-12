@@ -121,18 +121,9 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	_pitch(rng, environment_options)
 	for side in [-1.0, 1.0]:
 		_goal(side)
-	if crowd_budget > 0:
-		crowd = Crowd.new()
-		var home: Variant = environment_options.get("crowd_home", "")
-		if str(home) != "":
-			crowd.home_color = Color(str(home))
-		crowd.home_share = clampf(float(environment_options.get("crowd_home_share", crowd.home_share)), 0.0, 1.0)
-		add_child(crowd)
-		crowd.build(_tiers, rng, crowd_density, crowd_budget)
-		crowd.set_shade(float(_look.crowd_brightness), float(_look.camera_flashes))
-		_crowd_budget = crowd_budget
-		_crowd_density = crowd_density
-		_crowd_seed = random_seed
+	# Crowd is baked into the stand material; deliberately do not spawn per-fan objects.
+	crowd = null
+	_crowd_budget = 0
 	_roof_and_floodlights()
 	_corner_flags()
 	_pitchside_props()
@@ -245,12 +236,10 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 		if r == 0:
 			_quad(walls, Vector3(-w2, 0.0, zf), Vector3(w2, 0.0, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1))
 		else:
-			# One painted row of spectators per riser; each row is shifted so the faces do not line up.
-			var v0 := float(r % 16) / 16.0
-			var u0 := float(r) * 0.37
+			# Each riser is a photographic crowd strip; repeat along the stand width.
+			var repeat_u := float(tier.width) / 32.0
 			_quad(risers, Vector3(-w2, y - rise, zf), Vector3(w2, y - rise, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1),
-				Vector2(u0, v0 + 1.0 / 16.0), Vector2(u0 + float(tier.width) / 32.0, v0 + 1.0 / 16.0),
-				Vector2(u0 + float(tier.width) / 32.0, v0), Vector2(u0, v0))
+				Vector2(0.0, 1.0), Vector2(repeat_u, 1.0), Vector2(repeat_u, 0.0), Vector2(0.0, 0.0))
 		# Side walls fill the stair profile down to the ground.
 		_quad(walls, Vector3(-w2, 0.0, zf), Vector3(-w2, 0.0, zb), Vector3(-w2, y, zb), Vector3(-w2, y, zf), Vector3(-1, 0, 0))
 		_quad(walls, Vector3(w2, 0.0, zf), Vector3(w2, 0.0, zb), Vector3(w2, y, zb), Vector3(w2, y, zf), Vector3(1, 0, 0))
@@ -741,25 +730,12 @@ func advance(delta: float) -> void:
 	if _hit_time > 2.5:
 		_hit_net = -1
 
-func _crowd_material(rng: RandomNumberGenerator, density: float) -> StandardMaterial3D:
-	var image := Image.create(512, 256, false, Image.FORMAT_RGB8)
-	image.fill(Color("2c2d31"))
-	for row in 16:
-		var x := rng.randi_range(0, 5)
-		while x < 505:
-			var y := row * 16
-			if rng.randf() > (1.0 - density) * 0.65:
-				var shirt: Color = CROWD[rng.randi() % CROWD.size()]
-				var dy := rng.randi_range(-1, 1)
-				image.fill_rect(Rect2i(x + 1, y + 6 + dy, 5, 9), shirt)
-				image.fill_rect(Rect2i(x, y + 8 + dy, 7, 7), shirt)
-				image.fill_rect(Rect2i(x + 2, y + 2 + dy, 3, 4), SKIN[rng.randi() % SKIN.size()])
-			x += rng.randi_range(7, 9)
-	image.generate_mipmaps()
+func _crowd_material(_rng: RandomNumberGenerator, _density: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.albedo_texture = preload("res://assets/crowd/p90_crowd_broadcast.jpg")
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return material
 
 func _flat(colour: Color) -> StandardMaterial3D:
