@@ -50,7 +50,7 @@ func _init() -> void:
 	print("== P90 gait metrics (dt = %.4f s) ==" % DT)
 	var c := _make_core()
 	print("leg_length=%.3f m, tuning keys loaded=%d" % [c.leg_length, _tuning.size()])
-	print("%-22s %5s %6s %6s %6s %5s %9s %9s %8s %6s" % ["scenario", "steps", "step/s", "step_m", "dswing%", "air%", "stretch_p", "stretch_s", "drift_m", "evenCV"])
+	print("%-22s %5s %6s %6s %6s %5s %9s %9s %8s %8s %6s" % ["scenario", "steps", "step/s", "step_m", "dswing%", "air%", "stretch_p", "stretch_s", "reach_xz", "drift_m", "evenCV"])
 	for sp in [0.0, 1.0, 1.4, 3.0, 5.0, 7.5]:
 		_check_steady(float(sp))
 	_check_start_stop()
@@ -107,7 +107,7 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 	c.reset(pos, face)
 	var r := {
 		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
-		"drift": 0.0, "landings": 0, "land_times": [], "max_foot_speed": 0.0,
+		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "max_foot_speed": 0.0,
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "last_land": -1.0, "dist": 0.0,
 	}
 	var prev_swing := [0, 0]
@@ -154,6 +154,8 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 			var ratio := sqrt(dxz * dxz + dy * dy) / c.leg_length
 			if c.swinging[i] == 0:
 				r["stretch_p"] = maxf(r["stretch_p"], ratio)
+				var core_hip := pos + Vector2(-c.fwd.y, c.fwd.x) * c.hip_half_width * side
+				r["reach_xz_p"] = maxf(r["reach_xz_p"], core_hip.distance_to(c.foot_xz[i]) / c.leg_length)
 				var off := absf(wrapf(c.foot_yaw[i] - face.angle(), -PI, PI))
 				r["max_planted_yaw"] = maxf(r["max_planted_yaw"], off)
 			else:
@@ -197,10 +199,10 @@ func _row(label: String, r: Dictionary) -> void:
 	var win: float = maxf(r["window"], 0.0001)
 	var steps: int = r["landings"]
 	var ticks: float = maxf(float(r["ticks"]), 1.0)
-	print("%-22s %5d %6.2f %6.2f %6.1f %5.1f %9.3f %9.3f %8.4f %6.3f" % [
+	print("%-22s %5d %6.2f %6.2f %6.1f %5.1f %9.3f %9.3f %8.3f %8.4f %6.3f" % [
 			label, steps, float(steps) / win, float(r["dist"]) / maxf(float(steps), 1.0),
 			100.0 * float(r["dswing"]) / ticks, 100.0 * float(r["air"]) / ticks,
-			r["stretch_p"], r["stretch_s"], r["drift"], _even_cv(r["land_times"])])
+			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"], _even_cv(r["land_times"])])
 
 
 # Face the direction of travel while running; otherwise keep the previous facing.
