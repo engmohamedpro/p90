@@ -100,15 +100,22 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = random_seed
 	_look = lighting_settings(environment_options)
-	var crowd_density := clampf(float(environment_options.get("crowd_density", 0.82)), 0.2, 1.0)
+	_crowd_density = clampf(float(environment_options.get("crowd_density", 0.82)), 0.2, 1.0)
+	_crowd_seed = random_seed
+	_stand_index = 0
+	_tiers.clear()
 	# Crowd art is optional: a missing texture must never prevent the pitch or lights from building.
-	var crowd_look := _crowd_material(rng, crowd_density)
+	var crowd_look := _crowd_material(rng, _crowd_density)
 	_architecture(crowd_look)
+	# The painted risers are the backdrop; this MultiMesh supplies the actual seated fans.
+	crowd = Crowd.new()
+	crowd.name = "InstancedCrowd"
+	add_child(crowd)
+	_crowd_budget = 0
+	set_crowd_budget(crowd_budget)
 	_pitch(rng, environment_options)
 	for side in [-1.0, 1.0]:
 		_goal(side)
-	crowd = null
-	_crowd_budget = 0
 	_roof_and_floodlights()
 	_corner_flags()
 	_pitchside_props()
