@@ -256,7 +256,8 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         # 1. pelvis
         _twist(_pelvis, Vector3.UP, cur[CH_YAW])
         _twist(_pelvis, Vector3(0, 0, 1), -cur[CH_PITCH])
-        _twist(_pelvis, Vector3(1, 0, 0), -cur[CH_ROLL])
+        _o_phase(c, dt)
+        _twist(_pelvis, Vector3(1, 0, 0), -cur[CH_ROLL] - _o_pelvis_roll)
         var extra := _fw * cur[CH_FWD] + Vector3.UP * cur[CH_LIFT] + _lw * cur[CH_SIDE]
         loco._pelvis_pose(c, 1.0, extra)
         # 2. trunk (the core's lean, then the action's bend on top; the body's own pitch is not doubled)
@@ -286,6 +287,7 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _twist(_neck, Vector3(0, 0, 1), -hp * 0.5)
         _twist(_head, Vector3(0, 0, 1), -hp * 0.5)
         _twist(_head, Vector3.UP, hy)
+        _organic(c, dt)
         _keep_trunk_above_ground()
         # 3. arms
         for i in 2:
@@ -330,7 +332,7 @@ func _arm(c, i: int) -> void:
         var th2: float = th + c.elbow
         var a: float = _len_u[i]
         var b: float = _len_f[i]
-        var hang := s + Vector3(sin(th) * a + sin(th2) * b, -cos(th) * a - cos(th2) * b, sgn * 0.075 * upm)
+        var hang := s + Vector3(sin(th) * a + sin(th2) * b, -cos(th) * a - cos(th2) * b, sgn * (0.085 + 0.075 * smoothstep(1.0, 6.0, c.speed)) * upm)   # elbows out a little at pace: no hands crossing the chest
         var goal := hang
         var bb := CH_ARM + i * 4
         var w := clampf(cur[bb + 3], 0.0, 1.0)
@@ -425,3 +427,77 @@ func _keep_trunk_above_ground() -> void:
         var parent := _skel.get_bone_parent(_pelvis)
         var pb := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
         _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + pb.inverse() * (inv.basis * Vector3(0.0, worst, 0.0)))
+
+
+# ---- the organic layer ---------------------------------------------------------------------------------------
+# What makes a body look like flesh on a frame rather than a stack of rigid parts, added on top of whatever the
+# action asked for. Every term is driven by the gait core or by the body's own motion:
+#  - the pelvis drops on the side of the swinging leg and the spine leans back over the standing leg
+#  - the head stays level against all of that
+#  - the trunk and the head are soft masses on springs, kicked by the vertical deceleration of each footfall,
+#    so every step shakes the chest and nods the head a little (more at pace)
+#  - the chest and shoulders rise and fall with breathing, quicker the harder the player runs
+#  - standing still, the weight moves slowly from one leg to the other
+var _o_pelvis_roll := 0.0
+var _o_tilt := 0.0                    # smoothed: +1 left leg swinging, -1 right leg swinging
+var _o_chest := Vector2.ZERO          # pitch of the chest on its spring: [value, velocity]
+var _o_head := Vector2.ZERO
+var _o_side := Vector2.ZERO           # chest roll lagging the sideways acceleration
+var _o_prev_vy := 0.0
+var _o_clock := 0.0
+var _o_breath := randf() * TAU
+var _o_shift := randf() * TAU
+
+func _o_swing(c, i: int) -> float:
+        if c.swinging[i] == 0:
+                return 0.0
+        return sin(PI * clampf(c.swing_t[i] / maxf(0.01, c.swing_T[i]), 0.0, 1.0))
+
+func _o_phase(c, dt: float) -> void:
+        var sp := smoothstep(0.3, 6.5, c.speed)
+        var target := _o_swing(c, 0) - _o_swing(c, 1)
+        if c.kick_foot >= 0 and not c.kick_done:
+                target = 0.0
+        _o_tilt = lerpf(_o_tilt, target, 1.0 - exp(-dt / 0.04)) if dt > 0.0 else target
+        # A still player shifts weight slowly: the same hip drop, at a lazy rhythm.
+        var idle := 1.0 - smoothstep(0.2, 1.2, c.speed)
+        var weight_shift := sin(_o_clock * 0.55 + _o_shift) * 0.035 * idle
+        _o_pelvis_roll = 0.075 * sp * _o_tilt + weight_shift
+
+static func _o_spring(s: Vector2, target: float, k: float, d: float, force: float, dt: float) -> Vector2:
+        var left := minf(dt, 0.1)
+        while left > 0.0001:
+                var h := minf(left, 1.0 / 120.0)
+                left -= h
+                s.y += ((target - s.x) * k - s.y * d + force) * h
+                s.x += s.y * h
+        return s
+
+func _organic(c, dt: float) -> void:
+        if dt <= 0.0:
+                return
+        _o_clock += dt
+        var sp := smoothstep(0.3, 6.5, c.speed)
+        var ay: float = clampf((c.pelvis_vy - _o_prev_vy) / dt, -30.0, 30.0)
+        _o_prev_vy = c.pelvis_vy
+        var a_side: float = clampf(c.accel.dot(Vector2(-c.fwd.y, c.fwd.x)), -8.0, 8.0)
+        # Footfall impacts: a soft chest, and a head that lags behind it.
+        _o_chest = _o_spring(_o_chest, 0.0, 75.0, 7.5, 0.20 * ay, dt)
+        _o_head = _o_spring(_o_head, 0.0, 45.0, 5.0, 0.26 * ay, dt)
+        _o_side = _o_spring(_o_side, 0.0, 55.0, 6.0, -0.035 * a_side, dt)
+        var tilt := _o_tilt * sp
+        # Spine back over the standing leg, shoulders level, head level.
+        var spine_roll := -0.05 * tilt - _o_side.x * 0.5
+        _twist(_spine1, Vector3(1, 0, 0), -spine_roll)
+        _twist(_spine2, Vector3(1, 0, 0), -spine_roll)
+        _twist(_head, Vector3(1, 0, 0), 0.03 * tilt + 0.0 * _o_side.x)
+        # Soft chest: pitch kicked by each footfall; the head follows with a lag and keeps the eyes level.
+        var chest_nod := clampf(_o_chest.x, -0.12, 0.12)
+        _twist(_spine2, Vector3(0, 0, 1), -chest_nod)
+        _twist(_head, Vector3(0, 0, 1), (clampf(_o_head.x, -0.14, 0.14) - 0.6 * chest_nod) * -1.0)
+        # Breathing.
+        var rate := 1.3 + 2.4 * sp
+        var breath := sin(_o_clock * rate + _o_breath)
+        _twist(_spine2, Vector3(0, 0, 1), -breath * (0.010 + 0.016 * sp))
+        for i in 2:
+                _twist(_clav[i], Vector3(1, 0, 0), (-1.0 if i == 0 else 1.0) * (breath * 0.012 + clampf(_o_chest.x, -0.1, 0.1) * 0.5))

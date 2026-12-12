@@ -81,7 +81,7 @@ func _begin_receive(sim, p, incoming: Vector3) -> void:
 	ball.spin = ball.rolling_spin(ball.vel)
 	p.touch_since = 0.0
 	var left := Vector2(-p.face.y, p.face.x)
-	p.touch_foot = 1.0 if (ball.ground() - p.pos).dot(left) > 0.12 else -1.0
+	p.touch_foot = sim.feet.strong_side(sim, p)
 
 # Score open exit angles around the receiver so first touches accelerate into
 # space away from pressing defenders and pick a realistic pro control style.
@@ -1806,7 +1806,7 @@ func _dribble(sim, p, dt: float) -> void:
 	var settled: bool = speed < 0.8 and d < 0.95 and ahead > 0.40 and d > 0.42 and (carry_point - ball.ground()).length() < 0.9
 	if (at_feet or behind) and not settled:
 		p.touch_prep = 0.09
-		p.touch_foot = 1.0 if rel.dot(left) > 0.12 else -1.0
+		p.touch_foot = sim.feet.strong_side(sim, p)
 		var plan := _touch_plan(sim, p)
 		sim.feet.begin_touch(sim, p, 0.09, int(plan.surface), plan.dir)
 

@@ -33,6 +33,7 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 	match action:
 		"":
 			_stance(s, run)
+			_touch_react(core, run)
 		"pass", "shot", "cross", "fake_shot":
 			_kick(action, side, t, contact, core != null and core.kick_active())
 		"punt":
@@ -51,6 +52,7 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 			_stumble(action, t, length)
 		"cut_l", "cut_r", "stop":
 			_stance(s, run)
+			_touch_react(core, run)
 		"gk_catch", "gk_scoop", "gk_jump", "gk_punch":
 			_gk_claim(action, s, t, contact, length)
 		"gk_dive_low_l", "gk_dive_low_r", "gk_dive_high_l", "gk_dive_high_r":
@@ -69,6 +71,9 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 			_stance(s, run)
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
+func free_lat(free: int) -> float:
+	return 1.0 if free == 0 else -1.0
+
 func _ramp(t: float, a: float, b: float) -> float:
 	return smoothstep(a, b, t)
 
@@ -116,6 +121,31 @@ func _stance(s: Dictionary, run: float) -> void:
 		rig.hand(1, 0.12 * k, 1.70 * k, -0.10 * k, 1.0)
 		rig.trunk(0.14, 0.0, 0.0, 0.35, 0.0)
 
+
+# A dribbling touch moves the whole body: the trunk and head dip over the ball as the boot reaches for it, the hips
+# roll toward the touching side, the far arm goes out for balance, and it all settles after the contact.
+func _touch_react(core, run: float) -> void:
+	if core == null or core.kick_foot < 0:
+		return
+	var i: int = core.kick_foot
+	var lat := 1.0 if i == 0 else -1.0                 # + the player's left
+	var reach := clampf(core.kick_t / maxf(0.03, core.kick_contact_t), 0.0, 1.0)
+	var a := smoothstep(0.0, 1.0, reach)
+	if core.kick_done:
+		a *= 1.0 - smoothstep(0.0, 0.22, core.kick_t - core.kick_contact_t)
+	var pace := 0.55 + 0.45 * run
+	rig.tgt[Rig.CH_LIFT] += -0.025 * k * a * pace
+	rig.tgt[Rig.CH_ROLL] += lat * 0.05 * a * pace
+	rig.tgt[Rig.CH_YAW] += lat * 0.06 * a * pace
+	rig.tgt[Rig.CH_SPITCH] += 0.09 * a * pace
+	rig.tgt[Rig.CH_SROLL] += -lat * 0.06 * a * pace
+	rig.tgt[Rig.CH_SYAW] += -lat * 0.10 * a * pace
+	rig.tgt[Rig.CH_HPITCH] += 0.22 * a
+	var far := 1 - i
+	var out := (-lat) * (0.50 + 0.12 * a) * k
+	if run < 0.5:
+		rig.hand(far, 0.10 * k, 1.08 * k, out, 0.55 * a)
+
 # ---- kicking (legs come from the gait core's wind-up and swing; this is the rest of the body) ------------------
 func _kick(action: String, side: float, t: float, c: float, core_leg: bool) -> void:
 	var kicking := 1 if side > 0.0 else 0
@@ -125,7 +155,7 @@ func _kick(action: String, side: float, t: float, c: float, core_leg: bool) -> v
 	var follow := _ramp(t, c * 0.55, c + 0.05) * (1.0 - _ramp(t, c + 0.18, c + 0.5))
 	var power := 1.0 if action == "shot" else (0.8 if action == "cross" else 0.6)
 	# Trunk coils against the boot, then whips through; the free arm swings out the other way.
-	rig.body(-0.03 * k * wind - 0.02 * k * follow, 0.0, 0.0, 0.0, 0.0, 0.0)
+	rig.body(-0.05 * k * wind - 0.03 * k * follow, 0.0, 0.0, -0.06 * wind * power, 0.07 * free_lat(free) * wind, side * (-0.16 * wind + 0.22 * follow) * power)
 	rig.trunk(0.10 * wind + 0.20 * follow * power, -0.10 * side * follow, (-0.35 * wind + 0.45 * follow) * side * power)
 	rig.hand(free, 0.10 * k, 1.20 * k, lat_free * (0.55 + 0.25 * wind) * k, clampf(wind + follow, 0.0, 1.0))
 	rig.hand(kicking, -0.15 * k, 1.05 * k, -lat_free * 0.28 * k, 0.8 * clampf(wind + follow, 0.0, 1.0))
@@ -227,8 +257,8 @@ func _receive(action: String, variant: String, side: float, t: float, c: float, 
 	var active := _ramp(t, 0.0, maxf(0.05, c)) * (1.0 - _ramp(t, c + 0.08, c + 0.36))
 	if action == "chest" or variant in ["chest", "chest_turn", "chest_cushion"]:
 		var wide := 0.45
-		rig.body(-0.06 * k * active, 0.0, 0.0, 0.0, 0.0, 0.0)
-		rig.trunk(-0.28 * active, 0.0, 0.0, 0.25 * active, 0.0)
+		rig.body(-0.10 * k * active, -0.03 * k * active, 0.0, -0.05 * active, 0.0, 0.0)
+		rig.trunk(-0.34 * active, 0.0, 0.0, 0.25 * active, 0.0)
 		rig.hand(0, 0.05 * k, 1.28 * k, wide * k, 0.9 * active)
 		rig.hand(1, 0.05 * k, 1.28 * k, -wide * k, 0.9 * active)
 		return
@@ -240,8 +270,8 @@ func _receive(action: String, variant: String, side: float, t: float, c: float, 
 	var fx: float = lerpf(0.25 * k, _b.x, meet) - 0.12 * k * give
 	var fu := maxf(0.05 * k, lerpf(0.20 * k, _b.y - 0.02, meet))
 	rig.foot(foot, fx, fu, lerpf(lat * 0.12 * k, _b.z, meet), active, 0.0)
-	rig.body(-0.05 * k * active, 0.0, 0.0, 0.10 * active, 0.0, 0.0)
-	rig.trunk(0.10 * active, 0.0, 0.0, 0.2 * active)
+	rig.body(-0.09 * k * active, 0.0, 0.0, 0.08 * active, lat * 0.05 * active, lat * 0.10 * active)
+	rig.trunk(0.14 * active, -lat * 0.06 * active, -lat * 0.12 * active, 0.3 * active)
 	rig.hand(1 - foot, 0.05 * k, 1.05 * k, -lat * 0.55 * k, 0.8 * active)
 	rig.hand(foot, 0.05 * k, 1.00 * k, lat * 0.35 * k, 0.5 * active)
 

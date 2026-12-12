@@ -905,14 +905,16 @@ func _dribble_posture(dt: float, on: bool) -> void:
 	if _posture <= 0.001:
 		return
 	_twist(_spine, Vector3(0, 0, 1), -0.14 * _posture)
-	var cut_balance := 0.06 + 0.06 * smoothstep(1.2, 3.2, absf(_turning))
-	var pump := sin(_phase * TAU) * 0.10
-	_twist(_arms[0][0], Vector3(1, 0, 0), cut_balance * _posture)
-	_twist(_arms[1][0], Vector3(1, 0, 0), -cut_balance * _posture)
-	_twist(_arms[0][0], Vector3(0, 0, 1), pump * _posture)
-	_twist(_arms[1][0], Vector3(0, 0, 1), -pump * _posture)
-	_twist(_arms[0][1], Vector3(0, 0, 1), 0.16 * _posture)
-	_twist(_arms[1][1], Vector3(0, 0, 1), 0.16 * _posture)
+	# The arms are the rig's: it swings them with the gait and opens them for balance on a cut or a touch.
+	if _rig == null:
+		var cut_balance := 0.06 + 0.06 * smoothstep(1.2, 3.2, absf(_turning))
+		var pump := sin(_phase * TAU) * 0.10
+		_twist(_arms[0][0], Vector3(1, 0, 0), cut_balance * _posture)
+		_twist(_arms[1][0], Vector3(1, 0, 0), -cut_balance * _posture)
+		_twist(_arms[0][0], Vector3(0, 0, 1), pump * _posture)
+		_twist(_arms[1][0], Vector3(0, 0, 1), -pump * _posture)
+		_twist(_arms[0][1], Vector3(0, 0, 1), 0.16 * _posture)
+		_twist(_arms[1][1], Vector3(0, 0, 1), 0.16 * _posture)
 
 # Eyes on the ball, as far as the neck allows.
 func _watch(dt: float, on: bool, ball: Vector3) -> void:

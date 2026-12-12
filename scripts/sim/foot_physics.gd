@@ -92,8 +92,20 @@ func step(sim, dt: float, ball_before: Vector3) -> void:
 
 # ---- planned contacts --------------------------------------------------------------------------
 func _side_foot(sim, p) -> int:
+	return 0 if strong_side(sim, p) > 0.0 else 1
+
+# The foot a player plays the ball with: +1 left, -1 right. Everybody uses their strong foot (the
+# individual's dominant foot) for carrying, passing and shooting, and only goes to the other boot when
+# the ball is well out on that side, further for a player whose weak foot is poor.
+func strong_side(sim, p) -> float:
 	var left := Vector2(-p.face.y, p.face.x)
-	return 0 if (sim.ball.ground() - p.pos).dot(left) > 0.12 else 1
+	var lat: float = (sim.ball.ground() - p.pos).dot(left)
+	var strong := 1.0 if String(p.individual.get("dominant_foot", "right")) == "left" else -1.0
+	var weak: float = float(p.technical.get("weak_foot", 0.55))
+	var limit: float = lerpf(0.42, 0.24, clampf(weak, 0.0, 1.0))
+	if lat * strong < -limit:
+		return -strong
+	return strong
 
 # Called when a kick action starts: the boot starts its wind-up and arrives at the ball on the clip's
 # contact frame, so the timing of the whole body still agrees with the animation metadata.

@@ -67,8 +67,10 @@ def shorts(m, J):
     pos, nrm, col, jnt, wgt = [], [], [], [], []
     tris = []
 
-    def weights(x, y, leg):
-        wt = float(smooth((1.03 - y) / 0.11))
+    def weights(x, y, z, leg):
+        wt = float(smooth((1.00 - y) / 0.12))
+        if leg == 0:                                   # the hip tube's front and back hang from the pelvis, not the swinging thighs
+            wt *= 1.0 - 0.6 * min(1.0, abs(z - 0.035) / 0.12)
         wsp = 0.25 * float(smooth((y - 1.07) / 0.05))
         if leg == 0:                                   # hip tube: blend the two thighs by side
             side = 0.5 + 0.5 * np.clip(x / 0.04, -1, 1)
@@ -82,7 +84,7 @@ def shorts(m, J):
     def add(p, outer, leg):
         pos.append(p)
         col.append((0.0, float(np.clip(outer, -1, 1)), 0.0, 1.0))
-        j, w = weights(p[0], p[1], leg)
+        j, w = weights(p[0], p[1], p[2], leg)
         jnt.append(j)
         wgt.append(w)
         return len(pos) - 1
@@ -177,21 +179,47 @@ def shirt(m, J):
         t = max(0.0, (TOP - y) / (TOP - OLD))
         chest = float(smooth((1.50 - y) / 0.20))
         f = 1.0 + torso * (0.05 * chest + 0.24 * float(smooth(t)))
-        zf = f + (0.14 if z > 0.03 else 0.30) * torso * float(smooth(t))
+        zf = f + (0.30 - 0.16 * float(smooth((z - 0.0) / 0.06))) * torso * float(smooth(t))   # continuous front/back blend: no seam tear
         pos[i, 0] = x * f
         pos[i, 2] = 0.03 + (z - 0.03) * zf
         if y < TOP:
             pos[i, 1] = TOP - (TOP - y) * (1.0 + (ks - 1.0) * torso)
         if hem[i]:                                           # one clean hem, slightly curved up at the sides
             pos[i, 1] = NEW + 0.03 * float(smooth(abs(pos[i, 0]) / 0.24))
-        # keep the front and back hanging clear of the shorts' waist, following an ellipse so the sides are untouched
-        e = float(np.sqrt(max(0.0, 1.0 - (pos[i, 0] / 0.215) ** 2)))
-        sk = float(smooth((1.30 - pos[i, 1]) / 0.16)) * torso
-        if z < 0.03:
-            pos[i, 2] = min(pos[i, 2], 0.035 - 0.17 * e * sk)
-        elif abs(pos[i, 0]) < 0.19:
-            pos[i, 2] = max(pos[i, 2], 0.035 + 0.165 * e * sk)
+    # keep every torso vertex outside the shorts' hip ellipse (plus a margin), whatever the original mesh did
+    for i in range(len(pos)):
+        if sleeve[i] > 0.5 or pos[i, 1] > 1.15 or pos[i, 1] < 0.88:
+            continue
+        u = float(smooth((1.125 - pos[i, 1]) / 0.225))
+        hx, hz = 0.186 + 0.029 * u + 0.022, 0.126 + 0.014 * u + 0.026
+        dx, dz = pos[i, 0], pos[i, 2] - 0.035
+        r = float(np.sqrt((dx / hx) ** 2 + (dz / hz) ** 2))
+        if 1e-6 < r < 1.0:
+            pos[i, 0], pos[i, 2] = dx / r, 0.035 + dz / r
     m.pos = pos.astype(np.float32)
+    # the loose hem hangs from the hips: below the ribs the shirt follows the pelvis, not the twisting spine,
+    # so the shorts cannot poke through it when the shoulders counter-rotate in a run
+    names = list(m.joint_names)
+    pel = names.index("pelvis")
+    spine_slots = {names.index(n) for n in names if n.startswith("spine")}
+    for i in range(len(pos)):
+        wp = float(smooth((1.16 - m.pos[i, 1]) / 0.22)) * (1.0 - sleeve[i]) * 0.9
+        if wp <= 0.0:
+            continue
+        j, w = m.joints[i].copy(), m.weights[i].copy()
+        moved = 0.0
+        for k in range(4):
+            if int(j[k]) in spine_slots:
+                moved += float(w[k]) * wp
+                w[k] *= 1.0 - wp
+        if moved <= 0.0:
+            continue
+        if pel in [int(q) for q in j]:
+            w[[int(q) for q in j].index(pel)] += moved
+        else:
+            k = int(np.argmin(w))
+            j[k], w[k] = pel, w[k] + moved
+        m.joints[i], m.weights[i] = j, w / max(float(w.sum()), 1e-6)
     m.uv2 = m.pos[:, :2].copy()
     m.color = np.zeros((len(pos), 4), dtype=np.float32)
     m.color[:, 0] = sleeve

@@ -56,7 +56,7 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var elbow_walk := 0.30
 @export var elbow_run := 1.10
 ## Shoulders turn against the pelvis by this many times the pelvis twist.
-@export var chest_counter := 1.5
+@export var chest_counter := 1.1
 @export_group("Rig")
 @export var bone_names := {
         "pelvis": "Bip01 Pelvis", "spine1": "Bip01 Spine1", "spine2": "Bip01 Spine2", "neck": "Bip01 Neck",

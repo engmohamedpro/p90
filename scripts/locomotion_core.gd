@@ -285,7 +285,7 @@ func _predict_land(i: int, T: float) -> Vector2:
         var f_at := Vector2.from_angle(yaw_at)
         var land := _rest(i, body, f_at)
         if speed > 0.3:
-                land += (vel / speed) * stance_len * 0.5 * minf(1.0, speed)
+                land += (vel / speed) * stance_len * 0.5 * minf(1.0, speed)     # touch down closer under the body: less overstride
         # Never past what the leg can reach from the body at that moment.
         var off := land - body
         var cap := leg_length * 0.92
@@ -388,8 +388,12 @@ func _upper_body() -> void:
         var n1 := clampf(f1 / span, -1.0, 1.0)
         # The hip of the forward leg comes forward; the arm on the same side goes back.
         pelvis_yaw = -twist_amount * sp * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
+        # runners swing the elbow back further than the hand comes forward
         arm_swing[0] = -arm_swing_amount * sp * n0
         arm_swing[1] = -arm_swing_amount * sp * n1
+        for k in 2:
+                if arm_swing[k] > 0.0:
+                        arm_swing[k] *= 0.62
         elbow = lerpf(elbow_walk, elbow_run, sp)
         var a_fwd := accel.dot(fwd)
         var a_side := accel.dot(_left(fwd))
