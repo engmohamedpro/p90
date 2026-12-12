@@ -25,6 +25,7 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var stance_base := 0.56
 @export var stance_per_speed := 0.19
 @export var swing_time_slow := 0.46
+@export var swing_time_stop := 0.30
 @export var swing_time_fast := 0.32
 @export var swing_time_per_speed := 0.035
 @export var lift_slow := 0.04
@@ -188,7 +189,7 @@ func _measure() -> void:
 
 # Copies the exported tuning (and extra_tuning) into a core. Also used for an external core.
 func push_tuning(c) -> void:
-        for key in ["stance_base", "stance_per_speed", "swing_time_slow", "swing_time_fast", "swing_time_per_speed",
+        for key in ["stance_base", "stance_per_speed", "swing_time_slow", "swing_time_stop", "swing_time_fast", "swing_time_per_speed",
                         "lift_slow", "lift_fast", "crouch_fast", "fly_speed", "overlap_start", "overlap_per_speed", "side_limit", "idle_limit",
                         "turn_limit", "stretch_limit", "bob_max", "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run"]:
