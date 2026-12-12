@@ -98,6 +98,14 @@ func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture
         _phase("walk", 2.5, Vector2(1.2, 0), Vector2(1, 0), "", 0, [0.74, 1.08], true)
         _phase("jog", 2.5, Vector2(3.5, 0), Vector2(1, 0), "", 0, [0.74, 1.08], true)
         _phase("sprint", 2.0, Vector2(6.5, 0), Vector2(1, 0), "", 0, [0.70, 1.08], true)
+        # Regression: sprint and turning must visibly drive the presentation root lean.
+        if absf(view._lean.rotation.x) < 0.04:
+                _fail("sprint body lean is missing or too small")
+        for turn_tick in 30:
+                var face := Vector2.from_angle(float(turn_tick + 1) / 30.0 * 0.8)
+                view.advance(DT, _state(Vector2(6.5, 0.0), face, "", 0, float(turn_tick) * DT, false))
+        if absf(view._lean.rotation.z) < 0.02:
+                _fail("turning body bank is missing or too small")
         _phase("shuffle", 1.6, Vector2(0, -3.0), Vector2(1, 0), "", 0, [0.70, 1.08], true)
         _phase("pass", 0.9, Vector2(1.0, 0), Vector2(1, 0), "pass", 1, [0.68, 1.10], true)
         _phase("shot", 1.2, Vector2(1.0, 0), Vector2(1, 0), "shot", 2, [0.68, 1.10], true)
