@@ -367,7 +367,7 @@ func _apply_lean() -> void:
 	# The presentation root follows the simulation's facing. Lean the complete visual
 	# rig into acceleration and turns; keep the response bounded to avoid tipping.
 	var sprint_lean := smoothstep(3.0, 7.5, _speed) * 0.12
-	var bank := clampf(-_turning * smoothstep(1.8, 6.0, _speed) * 0.045, -0.18, 0.18)
+	var bank := clampf(-_turning * smoothstep(0.5, 3.0, _speed) * 0.045, -0.18, 0.18)
 	var forward_lean := clampf(_accel.x * 0.016 + sprint_lean, -0.10, 0.22)
 	var lateral_lean := clampf(-_accel.y * 0.012 + bank, -0.18, 0.18)
 	_lean.rotation.x = forward_lean
