@@ -295,6 +295,10 @@ func advance(dt: float, s: Dictionary) -> void:
 	_rig_update(dt, s, action, speed)
 	if detail >= 1:
 		_apply_gait_shoulder_turn()
+		# Keep the eight lightweight soft joints alive at broadcast LOD.
+		# This adds shoulder/forearm/hand follow-through without running the
+		# expensive close-player presentation layers below.
+		_soft_joints(dt)
 	if _head >= 0 and head_scale != 1.0:
 		_skel.set_bone_pose_scale(_head, Vector3.ONE * head_scale)
 	if detail >= 1:
