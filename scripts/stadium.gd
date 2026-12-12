@@ -238,10 +238,13 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 		if r == 0:
 			_quad(walls, Vector3(-w2, 0.0, zf), Vector3(w2, 0.0, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1))
 		else:
-			# Each riser is a photographic crowd strip; repeat along the stand width.
+			# Each terrace row samples its own horizontal slice of the full crowd photo.
+			# This keeps spectator scale consistent across the complete stand height.
 			var repeat_u := float(tier.width) / 32.0
+			var v_bottom := float(r + 1) / float(rows)
+			var v_top := float(r) / float(rows)
 			_quad(risers, Vector3(-w2, y - rise, zf), Vector3(w2, y - rise, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1),
-				Vector2(0.0, 1.0), Vector2(repeat_u, 1.0), Vector2(repeat_u, 0.0), Vector2(0.0, 0.0))
+				Vector2(0.0, v_bottom), Vector2(repeat_u, v_bottom), Vector2(repeat_u, v_top), Vector2(0.0, v_top))
 		# Side walls fill the stair profile down to the ground.
 		_quad(walls, Vector3(-w2, 0.0, zf), Vector3(-w2, 0.0, zb), Vector3(-w2, y, zb), Vector3(-w2, y, zf), Vector3(-1, 0, 0))
 		_quad(walls, Vector3(w2, 0.0, zf), Vector3(w2, 0.0, zb), Vector3(w2, y, zb), Vector3(w2, y, zf), Vector3(1, 0, 0))
