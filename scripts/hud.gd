@@ -194,7 +194,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
                 return
         match (event as InputEventKey).keycode:
                 KEY_H:
-                        toggle_controls()()
+                        toggle_controls()
                 KEY_G:
                         cycle_quality()
                 KEY_B:
