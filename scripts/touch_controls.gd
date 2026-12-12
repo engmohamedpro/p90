@@ -94,16 +94,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _press(finger: int, at: Vector2) -> bool:
-	# Menu buttons work whether or not the team is being played.
-	for i in 4:
-		if _menu_rect(i).has_point(at):
-			match i:
-				0: _main.set_play_mode(not _main.play_mode)
-				1: _main.hud.toggle_pause()
-				2: _main.cycle_camera_mode()
-				3: _main.cycle_quality()
-			_pad.queue_redraw()
-			return true
+
 	if not _enabled:
 		return false
 	for btn in NAMES + ["SPRINT"]:
@@ -245,13 +236,7 @@ func _draw_pad() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var u := _unit()
 	var labels := LABELS_BALL if (_main != null and _main.sim != null and _main.sim.user != null and _mode() == "ball") else LABELS_CHASE
-	# Menu buttons.
-	var titles := ["WATCH" if _enabled else "PLAY", "PAUSE", "CAM", "GFX " + String(_main.quality_tier).to_upper()]
-	for i in 4:
-		var r := _menu_rect(i)
-		_pad.draw_rect(r, Color(0.05, 0.08, 0.12, 0.62), true)
-		_pad.draw_rect(r, Color(1, 1, 1, 0.35), false, 1.5)
-		_pad.draw_string(font, r.position + Vector2(0.0, r.size.y * 0.66), titles[i], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(18.0 * u), Color.WHITE)
+
 	if not _enabled:
 		return
 	# Joystick: faint at rest where the thumb will land, under the thumb when held.
