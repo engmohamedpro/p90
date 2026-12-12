@@ -247,10 +247,14 @@ func _consider_steps(dt: float) -> void:
                 var hip_d := hip_xz.distance_to(foot_xz[i])
                 var hip_dy := pelvis_h - (foot_h[i] + ankle_height)
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
-                var reach_trigger := leg_length * minf(stretch_limit, 1.02)
-                # Reach requests a step, but does not bypass anti-phase. The pelvis solver
-                # lowers the body over the remaining planted foot while the partner lands.
-                want = want or hip_reach > reach_trigger
+                var reach_trigger := leg_length * minf(stretch_limit, 0.98)
+                # Reach is a hard physical limit, not an ordinary cadence preference. Start
+                # the recovery step before the planted leg reaches full extension, and let it
+                # bypass the partner gate when necessary. Otherwise the gate can hold a foot
+                # planted past its reachable envelope while the other leg is still in swing.
+                var reach_forced := hip_reach > reach_trigger
+                forced = forced or reach_forced
+                want = want or reach_forced
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
