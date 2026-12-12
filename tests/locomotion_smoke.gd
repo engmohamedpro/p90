@@ -5,15 +5,10 @@ extends SceneTree
 
 const LocomotionCore := preload("res://scripts/locomotion_core.gd")
 
-var _started := false
 var _fails: Array[String] = []
 
-func _process(_delta: float) -> bool:
-	if _started:
-		return false
-	_started = true
+func _initialize() -> void:
 	_run()
-	return false
 
 func _check(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
