@@ -190,7 +190,7 @@ func _set_initial_matchup() -> void:
 					if not team_value is Dictionary:
 						continue
 					var team: Dictionary = team_value
-					if _team_name_matches(team, "barcelona"):
+					if _team_name_matches(team, "fc barcelona") or _team_name_matches(team, "barcelona"):
 						picks.home = _make_team_pick(region, country, league, team)
 					elif _team_name_matches(team, "real madrid"):
 						picks.away = _make_team_pick(region, country, league, team)
@@ -213,10 +213,10 @@ func _team_name_matches(team: Dictionary, needle: String) -> bool:
 	var raw_name: Variant = team.get("name", "")
 	if raw_name is Dictionary:
 		for name_value in raw_name.values():
-			if str(name_value).to_lower().contains(needle):
+			if str(name_value).strip_edges().to_lower() == needle:
 				return true
 		return false
-	return str(raw_name).to_lower().contains(needle)
+	return str(raw_name).strip_edges().to_lower() == needle
 
 
 func _build_choice_column(parent: HBoxContainer, heading_text: String) -> VBoxContainer:
