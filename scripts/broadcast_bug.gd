@@ -4,13 +4,13 @@
 extends Control
 
 const LOGO_PATH := "res://textures/channel_logo.png"
-const TEAM_W := 78.0
-const STRIPE_W := 6.0
-const DIGIT_W := 42.0
-const CREST_R := 18.0
-const BAR_H := 36.0
-const CLOCK_W := 102.0
-const ADDED_W := 42.0
+const TEAM_W := 58.0
+const STRIPE_W := 3.0
+const DIGIT_W := 25.0
+const CREST_R := 0.0
+const BAR_H := 30.0
+const CLOCK_W := 66.0
+const ADDED_W := 30.0
 
 var kind := "score"
 var home_name := "FAL"
@@ -56,7 +56,7 @@ func setup_score(home: String, away: String, home_col: Color, away_col: Color) -
 	away_name = away.to_upper()
 	home_color = home_col
 	away_color = away_col
-	var w := (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + CREST_R * 2.0 + CLOCK_W + ADDED_W + 16.0
+	var w := CLOCK_W + 2.0 + (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 18.0 + 2.0 + ADDED_W + 8.0
 	custom_minimum_size = Vector2(w, BAR_H + 14.0)
 	size = custom_minimum_size
 
@@ -122,67 +122,55 @@ func _panel(rect: Rect2, colour: Color, radii: Vector4, shadow: bool = true) -> 
 		box.shadow_offset = Vector2(0, 2)
 	draw_style_box(box, rect)
 
-func _draw_score() -> void:
-	var y0 := 4.0
-	# Inline modern broadcast bar: [LIVE/CLOCK] [ | FAL  0 ] (crest) [ 0  LIO | ] (+added)
+fufunc _draw_score() -> void:
+	# Compact, flat TV scorebug: clock | home | score | away | added time.
+	var y0 := 2.0
 	var clock_rect := Rect2(0.0, y0, CLOCK_W, BAR_H)
-	_panel(clock_rect, time_bg, Vector4(5, 0, 0, 5))
-	draw_rect(Rect2(0.0, y0, CLOCK_W, 2.0), accent_gold)
-	_text(_font_bold, clock_text, Vector2(CLOCK_W * 0.38, y0 + BAR_H * 0.5), 21, Color.WHITE)
-	_text(_font, half_text, Vector2(CLOCK_W * 0.80, y0 + BAR_H * 0.5), 14, Color(0.95, 0.85, 1.0, 0.78))
+	_panel(clock_rect, Color("111820", 0.96), Vector4(3, 0, 0, 3), false)
+	draw_rect(Rect2(0.0, y0, CLOCK_W, 2.0), Color("e8edf2", 0.72))
+	_text(_font_bold, clock_text, Vector2(CLOCK_W * 0.38, y0 + BAR_H * 0.52), 17, Color.WHITE)
+	_text(_font_bold, half_text, Vector2(CLOCK_W * 0.82, y0 + BAR_H * 0.52), 11, Color("b9c3cc"))
 
 	var x := CLOCK_W + 2.0
 	var score_w := (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 18.0
 	var cx := x + score_w * 0.5
-
-	# Main dark-plum score chassis.
-	_panel(Rect2(x, y0, score_w, BAR_H), base_bg, Vector4(0, 5, 5, 0))
-	# Team kit color accent bars.
+	_panel(Rect2(x, y0, score_w, BAR_H), Color("17212b", 0.96), Vector4(0, 0, 0, 0), false)
 	draw_rect(Rect2(x, y0, STRIPE_W, BAR_H), home_color)
 	draw_rect(Rect2(x + score_w - STRIPE_W, y0, STRIPE_W, BAR_H), away_color)
 
-	# Goal flash pulse on scoring team side.
 	if _flash_t > 0.0 and _flash_team >= 0:
-		var pulse := 0.25 + 0.25 * sin(_flash_t * 14.0)
-		var flash_col := Color(accent_gold.r, accent_gold.g, accent_gold.b, pulse)
+		var pulse := 0.16 + 0.16 * sin(_flash_t * 14.0)
+		var flash_col := Color(1.0, 1.0, 1.0, pulse)
 		if _flash_team == 0:
 			draw_rect(Rect2(x + STRIPE_W, y0, score_w * 0.5 - STRIPE_W, BAR_H), flash_col)
 		else:
 			draw_rect(Rect2(cx, y0, score_w * 0.5 - STRIPE_W, BAR_H), flash_col)
 
-	# Soft broadcast glass sheen on top edge.
-	draw_rect(Rect2(x, y0, score_w, BAR_H * 0.42), Color(1, 1, 1, 0.07))
-
-	# Team short codes & score digits.
 	var home_name_cx := x + STRIPE_W + TEAM_W * 0.5
-	var home_dig_cx := x + STRIPE_W + TEAM_W + DIGIT_W * 0.45
-	var away_dig_cx := x + score_w - STRIPE_W - TEAM_W - DIGIT_W * 0.45
+	var home_dig_cx := x + STRIPE_W + TEAM_W + DIGIT_W * 0.5
+	var away_dig_cx := x + score_w - STRIPE_W - TEAM_W - DIGIT_W * 0.5
 	var away_name_cx := x + score_w - STRIPE_W - TEAM_W * 0.5
-	_text(_font_bold, home_name, Vector2(home_name_cx, y0 + BAR_H * 0.5), 22, Color.WHITE)
-	_text(_font_bold, away_name, Vector2(away_name_cx, y0 + BAR_H * 0.5), 22, Color.WHITE)
+	_text(_font_bold, home_name, Vector2(home_name_cx, y0 + BAR_H * 0.52), 15, Color.WHITE)
+	_text(_font_bold, str(home_goals), Vector2(home_dig_cx, y0 + BAR_H * 0.52), 20, Color.WHITE)
+	_text(_font_bold, str(away_goals), Vector2(away_dig_cx, y0 + BAR_H * 0.52), 20, Color.WHITE)
+	_text(_font_bold, away_name, Vector2(away_name_cx, y0 + BAR_H * 0.52), 15, Color.WHITE)
 
-	# Subtle darker score well behind digits.
-	draw_rect(Rect2(cx - DIGIT_W - 8.0, y0 + 4.0, DIGIT_W - 2.0, BAR_H - 8.0), Color(0, 0, 0, 0.28))
-	draw_rect(Rect2(cx + 10.0, y0 + 4.0, DIGIT_W - 2.0, BAR_H - 8.0), Color(0, 0, 0, 0.28))
-	_text(_font_bold, str(home_goals), Vector2(home_dig_cx, y0 + BAR_H * 0.5), 26, Color.WHITE)
-	_text(_font_bold, str(away_goals), Vector2(away_dig_cx, y0 + BAR_H * 0.5), 26, Color.WHITE)
+	# Fine separators keep the score readable without adding visual bulk.
+	draw_rect(Rect2(x + STRIPE_W + TEAM_W, y0 + 6.0, 1.0, BAR_H - 12.0), Color(1, 1, 1, 0.13))
+	draw_rect(Rect2(cx - 1.0, y0 + 5.0, 1.0, BAR_H - 10.0), Color(1, 1, 1, 0.22))
+	draw_rect(Rect2(x + score_w - STRIPE_W - TEAM_W, y0 + 6.0, 1.0, BAR_H - 12.0), Color(1, 1, 1, 0.13))
 
-	# Red card indicator pips along top border.
 	for r in mini(home_reds, 3):
-		draw_rect(Rect2(x + STRIPE_W + 6.0 + float(r) * 10.0, y0 - 4.0, 7.0, 5.0), Color("e52424"))
+		draw_rect(Rect2(x + STRIPE_W + 5.0 + float(r) * 7.0, y0 + 2.0, 5.0, 3.0), Color("ef3340"))
 	for r in mini(away_reds, 3):
-		draw_rect(Rect2(x + score_w - STRIPE_W - 13.0 - float(r) * 10.0, y0 - 4.0, 7.0, 5.0), Color("e52424"))
+		draw_rect(Rect2(x + score_w - STRIPE_W - 10.0 - float(r) * 7.0, y0 + 2.0, 5.0, 3.0), Color("ef3340"))
 
-	# Center league emblem disc.
-	_draw_crest(Vector2(cx, y0 + BAR_H * 0.5))
-
-	# Stoppage time pill (+1, +3...) attached cleanly to the right edge when active.
 	if added_minutes > 0:
-		var ax := x + score_w + 3.0
-		_panel(Rect2(ax, y0, ADDED_W, BAR_H), Color("b81d65"), Vector4(4, 5, 5, 4))
-		_text(_font_bold, "+%d" % added_minutes, Vector2(ax + ADDED_W * 0.5, y0 + BAR_H * 0.5), 18, Color.WHITE)
+		var ax := x + score_w + 2.0
+		_panel(Rect2(ax, y0, ADDED_W, BAR_H), Color("27333e", 0.98), Vector4(0, 3, 3, 0), false)
+		_text(_font_bold, "+%d" % added_minutes, Vector2(ax + ADDED_W * 0.5, y0 + BAR_H * 0.52), 14, Color.WHITE)
 
-func _draw_crest(at: Vector2) -> void:
+nc _draw_crest(at: Vector2) -> void:
 	draw_circle(at + Vector2(0, 1.5), CREST_R + 1.5, Color(0, 0, 0, 0.35))
 	draw_circle(at, CREST_R, Color("f6f4f9"))
 	draw_circle(at, CREST_R - 2.5, Color("290a45"))
