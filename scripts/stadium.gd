@@ -730,9 +730,27 @@ func advance(delta: float) -> void:
 	if _hit_time > 2.5:
 		_hit_net = -1
 
-func _crowd_material(_rng: RandomNumberGenerator, _density: float) -> StandardMaterial3D:
+func _crowd_material(rng: RandomNumberGenerator, density: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_texture = preload("res://assets/crowd/p90_crowd_broadcast.jpg")
+	var crowd_texture := load("res://assets/crowd/p90_crowd_broadcast.jpg") as Texture2D
+	if crowd_texture == null:
+		# Keep the stadium loadable if an asset is missing from a local checkout.
+		var image := Image.create(512, 256, false, Image.FORMAT_RGB8)
+		image.fill(Color("2c2d31"))
+		for row in 16:
+			var x := rng.randi_range(0, 5)
+			while x < 505:
+				var y := row * 16
+				if rng.randf() > (1.0 - density) * 0.65:
+					var shirt: Color = CROWD[rng.randi() % CROWD.size()]
+					var dy := rng.randi_range(-1, 1)
+					image.fill_rect(Rect2i(x + 1, y + 6 + dy, 5, 9), shirt)
+					image.fill_rect(Rect2i(x, y + 8 + dy, 7, 7), shirt)
+					image.fill_rect(Rect2i(x + 2, y + 2 + dy, 3, 4), SKIN[rng.randi() % SKIN.size()])
+				x += rng.randi_range(7, 9)
+		image.generate_mipmaps()
+		crowd_texture = ImageTexture.create_from_image(image)
+	material.albedo_texture = crowd_texture
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
