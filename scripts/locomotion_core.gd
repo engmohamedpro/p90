@@ -397,7 +397,10 @@ func _pelvis(dt: float) -> void:
                 target += 0.03 * sp                        # flight: the body rises a little
         # Critically damped follow: a foot strike is absorbed instead of snapping.
         # Exact step of a critically damped spring (stable at any dt).
-        var w := 2.0 / 0.07
+        # A very stiff pelvis spring turned every support-foot change into a visible
+        # vertical pop. Give the mass a little more travel time; keep the exact
+        # critically damped integration so the response stays stable at any tick rate.
+        var w := 2.0 / 0.11
         var err := pelvis_h - target
         var decay := exp(-w * dt)
         var carry := pelvis_vy + w * err
