@@ -833,7 +833,8 @@
     "inside_side": 0.045,
     "outside_yaw": 1.05,
     "outside_fwd": 0.1,
-    "outside_side": 0.045
+    "outside_side": 0.045,
+    "swing_time_stop": 0.3
   },
   "locomotion": {
     "walk": {
