@@ -83,15 +83,6 @@ func setup(main) -> void:
         _font_bold = _score.broadcast_font(true)
 
         var tv: Dictionary = main.cfg.get("broadcast", {})
-        _channel = BroadcastBug.new()
-        _channel.setup_channel(str(tv.get("channel", "beIN")), str(tv.get("tag", "SPORTS 1")))
-        add_child(_channel)
-        _channel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-        _channel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-        _channel.offset_left = -(_channel.size.x + 24.0)
-        _channel.offset_right = -24.0
-        _channel.offset_top = 20.0
-        _channel.offset_bottom = 20.0 + _channel.size.y
 
         _fps = _label("", 15, true)
         add_child(_fps)
@@ -114,7 +105,6 @@ func setup(main) -> void:
         _roles_button = _button(_controls_bar, "Roles: OFF", toggle_roles)
         _button(_controls_bar, "Stats", toggle_stats)
         _button(_controls_bar, "Bench", toggle_bench)
-        _sound_button = _button(_controls_bar, "Sound: ON", toggle_sound)
         _button(_controls_bar, "Shadows", func(): _main.sun.shadow_enabled = not _main.sun.shadow_enabled)
         _quality_button = _button(_controls_bar, "Quality: " + String(_main.quality_tier).capitalize(), cycle_quality)
         _button(_controls_bar, "New match", _main.restart_match)
@@ -125,7 +115,7 @@ func setup(main) -> void:
         _button(_controls_bar, "About", func(): _about.visible = not _about.visible)
         _controls_bar.visible = _controls_visible
 
-        _hint_label = _label("H: Controls  |  M: Sound  |  Space: Pause  |  C: Camera  |  Tab: Stats  |  B: Bench  |  1-4: Speed", 13, false)
+        _hint_label = _label("H: Controls  |  Space: Pause  |  C: Camera  |  Tab: Stats  |  B: Bench  |  1-4: Speed", 13, false)
         _hint_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
         add_child(_hint_label)
         _hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -137,7 +127,6 @@ func setup(main) -> void:
         _build_bench()
         _build_about()
         _build_broadcast_graphics()
-        _show_lineups()
         # Frame cap and 3D resolution now come from the quality tier (main.gd apply_quality).
         _update_score()
 
@@ -149,8 +138,6 @@ func reset() -> void:
         _lower_panel.visible = false
         _last_identified = -2
         _stats.visible = false
-        _lineup_time = 7.0
-        _show_lineups()
         _update_score()
 
 func toggle_controls() -> void:
@@ -352,13 +339,9 @@ func _process(delta: float) -> void:
         if _hint_time > 0.0:
                 _hint_time = maxf(0.0, _hint_time - delta)
                 _hint_label.visible = _hint_time > 0.0 and not _controls_visible
-        if _lineup_time > 0.0:
-                _lineup_time = maxf(0.0, _lineup_time - delta)
-                _lineup_panel.visible = _lineup_time > 0.0
         if _commentary_time > 0.0:
                 _commentary_time = maxf(0.0, _commentary_time - delta)
                 _commentary_panel.visible = _commentary_time > 0.0
-        _update_player_identification()
         if _banner_time > 0.0 and not _main.paused and not _main.replaying:
                 _banner_time -= delta
                 if _banner_time <= 0.0 and _main.sim.phase != "fulltime":
@@ -366,12 +349,6 @@ func _process(delta: float) -> void:
         if _auto_stats and _main.sim.half == 2:
                 _auto_stats = false
                 _stats.visible = false
-        if _replay_panel.visible:
-                _replay_pulse += delta * 5.0
-                _replay_dot.modulate.a = 0.45 + 0.55 * absf(sin(_replay_pulse))
-                if _main.director != null and not _main.director.replay_angles.is_empty():
-                        var idx := mini(_main.director.replay_angle_idx, _main.director.replay_angles.size() - 1)
-                        _replay_label.text = "beIN REPLAY  •  %s" % str(_main.director.replay_angles[idx].get("name", "SLOW MOTION"))
         _update_score()
         _refresh -= delta
         if _refresh <= 0.0:
@@ -388,52 +365,7 @@ func _process(delta: float) -> void:
                         _fill_bench()
 
 func _build_broadcast_graphics() -> void:
-        # Compact lower-dock starting lineups card (doesn't obscure center kickoff circle).
-        _lineup_panel = PanelContainer.new()
-        _lineup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _lineup_panel.add_theme_stylebox_override("panel", _broadcast_plate(Color("160826"), 0.92, Color("f2c64d"), 2))
-        add_child(_lineup_panel)
-        _lineup_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-        _lineup_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-        _lineup_panel.offset_left = -380
-        _lineup_panel.offset_right = 380
-        _lineup_panel.offset_bottom = -28
-        var lineup_vbox := VBoxContainer.new()
-        lineup_vbox.add_theme_constant_override("separation", 8)
-        _lineup_panel.add_child(lineup_vbox)
-        _lineup_header = _label("MATCHDAY  •  STARTING LINEUPS", 18, true)
-        _lineup_header.add_theme_color_override("font_color", Color("f2c64d"))
-        _lineup_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        lineup_vbox.add_child(_lineup_header)
-        var lineup_cols := HBoxContainer.new()
-        lineup_cols.add_theme_constant_override("separation", 28)
-        lineup_cols.alignment = BoxContainer.ALIGNMENT_CENTER
-        lineup_vbox.add_child(lineup_cols)
-        for t in 2:
-                var col_box := VBoxContainer.new()
-                col_box.custom_minimum_size = Vector2(335, 0)
-                lineup_cols.add_child(col_box)
-                var lbl := _label("", 15, false)
-                col_box.add_child(lbl)
-                _lineup_cols.append(lbl)
 
-        # Lower-third ball carrier plate (bottom-left).
-        _lower_panel = PanelContainer.new()
-        _lower_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _lower_panel.add_theme_stylebox_override("panel", _broadcast_plate(Color("160826"), 0.90))
-        add_child(_lower_panel)
-        _lower_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-        _lower_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-        _lower_panel.offset_left = 22
-        var lower_row := HBoxContainer.new()
-        lower_row.add_theme_constant_override("separation", 10)
-        _lower_panel.add_child(lower_row)
-        _lower_stripe = ColorRect.new()
-        _lower_stripe.custom_minimum_size = Vector2(5, 24)
-        lower_row.add_child(_lower_stripe)
-        _lower_third = _label("", 18, true)
-        lower_row.add_child(_lower_third)
-        _lower_panel.visible = false
 
         # Commentary callout ticker (bottom-left, below lower-third).
         _commentary_panel = PanelContainer.new()
@@ -479,24 +411,6 @@ func _build_broadcast_graphics() -> void:
         ev_text.add_child(_event_sub)
         _event_panel.visible = false
 
-        # Replay pill directly under the scorebug.
-        _replay_panel = PanelContainer.new()
-        _replay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _replay_panel.add_theme_stylebox_override("panel", _broadcast_plate(Color("24093d"), 0.92, Color("f2c64d"), 1))
-        add_child(_replay_panel)
-        _replay_panel.position = Vector2(22, 62)
-        var rep_row := HBoxContainer.new()
-        rep_row.add_theme_constant_override("separation", 8)
-        _replay_panel.add_child(rep_row)
-        _replay_dot = ColorRect.new()
-        _replay_dot.color = Color("ef233c")
-        _replay_dot.custom_minimum_size = Vector2(10, 10)
-        _replay_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        rep_row.add_child(_replay_dot)
-        _replay_label = _label("beIN REPLAY  •  SLOW MOTION", 16, true)
-        _replay_label.add_theme_color_override("font_color", Color("f6e7b8"))
-        rep_row.add_child(_replay_label)
-        _replay_panel.visible = false
 
         _layout_bottom_overlays()
 
@@ -522,23 +436,6 @@ func _show_lineups() -> void:
                         lines.append("#%02d  %-3s   %s" % [p.number, p.slot, _player_name(p)])
                 _lineup_cols[team].text = "\n".join(lines)
 
-func _update_player_identification() -> void:
-        if _main.replaying:
-                _lower_panel.visible = false
-                return
-        var owner: int = _main.sim.ball.owner
-        if owner < 0 or owner >= _main.sim.players.size():
-                _lower_panel.visible = false
-                _last_identified = -2
-                return
-        if owner == _last_identified:
-                return
-        _last_identified = owner
-        var p = _main.sim.players[owner]
-        var team = _main.cfg.teams[p.team]
-        _lower_stripe.color = Color(str(team.get("color", "c8102e")))
-        _lower_third.text = "#%02d  %s   •   %s   |   %s" % [p.number, _player_name(p).to_upper(), p.slot, str(team.short).to_upper()]
-        _lower_panel.visible = true
 
 func _commentary_for(kind: String, message: String) -> String:
         match kind:
@@ -559,12 +456,8 @@ func _commentary_for(kind: String, message: String) -> String:
                 _:
                         return message
 
-func show_replay(on: bool) -> void:
-        _replay_panel.visible = on
-        if on:
-                _commentary.text = "GOAL REPLAY  •  SLOW MOTION"
-                _commentary_panel.visible = true
-                _commentary_time = 10.0
+func show_replay(_on: bool) -> void:
+        pass
 
 func _update_score() -> void:
         var sim = _main.sim
