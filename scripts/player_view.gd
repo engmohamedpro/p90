@@ -162,7 +162,21 @@ func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Diction
 		_gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
 	_lean = Node3D.new()
 	add_child(_lean)
-	var body: Node3D = load("res://models/P90_Character_Runtime/P90_Character.glb").instantiate()
+	const MODEL_PATH := "res://models/P90_Character_Runtime/P90_Character.glb"
+	var model_resource: Resource = load(MODEL_PATH)
+	if not model_resource is PackedScene:
+		push_error("P90 player contract failed: required runtime model is missing or is not a PackedScene: " + MODEL_PATH)
+		get_tree().quit(1)
+		return
+	if kit == null:
+		push_error("P90 player contract failed: kit texture is required.")
+		get_tree().quit(1)
+		return
+	var body: Node3D = (model_resource as PackedScene).instantiate()
+	if body == null:
+		push_error("P90 player contract failed: P90_Character could not be instantiated.")
+		get_tree().quit(1)
+		return
 	_lean.add_child(body)
 	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		mesh.lod_bias = 1.2
@@ -182,7 +196,28 @@ func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Diction
 				own.rim = 0.30
 				own.rim_tint = 0.65
 				mesh.set_surface_override_material(i, own)
-	_skel = body.find_children("*", "Skeleton3D", true, false)[0]
+	var skeletons: Array = body.find_children("*", "Skeleton3D", true, false)
+	if skeletons.size() != 1:
+		push_error("P90 player contract failed: P90_Character must contain exactly one Skeleton3D.")
+		get_tree().quit(1)
+		return
+	_skel = skeletons[0] as Skeleton3D
+	if _skel.get_bone_count() != 53:
+		push_error("P90 player contract failed: expected the canonical 53-bone P90 skeleton, got %d." % _skel.get_bone_count())
+		get_tree().quit(1)
+		return
+	const REQUIRED_BONES := [
+		"Bip01 Pelvis", "Bip01 Spine", "Bip01 Spine1", "Bip01 Spine2", "Bip01 Neck", "Bip01 Head",
+		"Bip01 L Clavicle", "Bip01 R Clavicle", "Bip01 L UpperArm", "Bip01 R UpperArm",
+		"Bip01 L Forearm", "Bip01 R Forearm", "Bip01 L Hand", "Bip01 R Hand",
+		"Bip01 L Thigh", "Bip01 R Thigh", "Bip01 L Calf", "Bip01 R Calf",
+		"Bip01 L Foot", "Bip01 R Foot", "Bip01 L Toe0", "Bip01 R Toe0"
+	]
+	for bone_name: String in REQUIRED_BONES:
+		if _skel.find_bone(bone_name) < 0:
+			push_error("P90 player contract failed: required bone is missing: " + bone_name)
+			get_tree().quit(1)
+			return
 	_fabric = load("res://scripts/fabric_simulation.gd").new()
 	body.add_child(_fabric)
 	_fabric.setup(body, _skel)
@@ -938,16 +973,7 @@ func _dribble_posture(dt: float, on: bool) -> void:
 	if _posture <= 0.001:
 		return
 	_twist(_spine, Vector3(0, 0, 1), -0.14 * _posture)
-	# The arms are the rig's: it swings them with the gait and opens them for balance on a cut or a touch.
-	if _rig == null:
-		var cut_balance := 0.06 + 0.06 * smoothstep(1.2, 3.2, absf(_turning))
-		var pump := sin(_phase * TAU) * 0.10
-		_twist(_arms[0][0], Vector3(1, 0, 0), cut_balance * _posture)
-		_twist(_arms[1][0], Vector3(1, 0, 0), -cut_balance * _posture)
-		_twist(_arms[0][0], Vector3(0, 0, 1), pump * _posture)
-		_twist(_arms[1][0], Vector3(0, 0, 1), -pump * _posture)
-		_twist(_arms[0][1], Vector3(0, 0, 1), 0.16 * _posture)
-		_twist(_arms[1][1], Vector3(0, 0, 1), 0.16 * _posture)
+	# Arm motion is owned exclusively by PoseRig; no secondary pose writer is allowed.
 
 # Eyes on the ball, as far as the neck allows.
 func _watch(dt: float, on: bool, ball: Vector3) -> void:
@@ -1064,12 +1090,20 @@ func set_procedural(tuning: Dictionary) -> void:
 		if key in loco:
 			loco.set(key, int(tuning[key]) if typeof(loco.get(key)) == TYPE_INT else tuning[key])
 	add_child(loco)
+	if _skel == null:
+		push_error("P90 player contract failed: set_procedural called before the canonical model was loaded.")
+		get_tree().quit(1)
+		return
 	if not loco.setup(_skel, self):
+		push_error("P90 locomotion contract failed: canonical P90 skeleton calibration failed.")
+		get_tree().quit(1)
 		loco.queue_free()
 		return
 	loco.calibrate_from_rest()
 	var rig := PoseRig.new()
 	if not rig.setup(loco, _skel, self):
+		push_error("P90 pose contract failed: required bones or rest-pose measurements are invalid.")
+		get_tree().quit(1)
 		loco.queue_free()
 		return
 	_loco = loco
@@ -1085,7 +1119,9 @@ func procedural_legs() -> bool:
 # One frame of the whole body. Falls are a ragdoll; everything else is a generator's targets run through
 # the rig's springs and IK. Leaving a ragdoll cross-fades from its last pose into the get-up.
 func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void:
-	if _rig == null:
+	if _rig == null or _poses == null or _ragdoll == null:
+		push_error("P90 animation contract failed: the canonical procedural body stack is not initialized.")
+		get_tree().quit(1)
 		return
 	var face: Vector2 = s.face
 	_rig.set_frame(face)
@@ -1111,7 +1147,11 @@ func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void
 		_ragdoll.stop()
 		_fade = 1.0
 		fresh = true
-	var info: Dictionary = _meta.get(pose_name, {})
+	if not _meta.has(pose_name):
+		push_error("P90 action contract failed: missing timing metadata for action '%s'." % pose_name)
+		get_tree().quit(1)
+		return
+	var info: Dictionary = _meta[pose_name]
 	_poses.alert = _alert
 	_poses.keeper = _is_keeper
 	var t := float(s.action_time) if action != "" else 0.0

@@ -68,7 +68,9 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 		"cheer":
 			_celebrate(int(s.get("celebrate_style", 0)), float(s.get("celebrate_phase", 0.0)))
 		_:
-			_stance(s, run)
+			push_error("ActionPoses: unsupported action '%s'; refusing to substitute a standing pose." % action)
+			rig.clear_targets()
+			return
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
 func free_lat(free: int) -> float:

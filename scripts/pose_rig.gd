@@ -68,7 +68,11 @@ var _held_h := [false, false]                   # 0..1, for callers that want to
 # Per-arm gait filters: shoulder leads, elbow/forearm trails. Reset on first solve.
 var _arm_upper_phase := PackedFloat32Array([0.0, 0.0])
 var _arm_fore_phase := PackedFloat32Array([0.0, 0.0])
+var _arm_upper_velocity := PackedFloat32Array([0.0, 0.0])
+var _arm_fore_velocity := PackedFloat32Array([0.0, 0.0])
 var _arm_phase_ready := [false, false]
+const ARM_UPPER_OMEGA := 22.0
+const ARM_FOREARM_OMEGA := 12.5
 
 var _skel: Skeleton3D
 var _root: Node3D
@@ -326,6 +330,18 @@ func _leg(c, i: int, back: float) -> void:
         var ankle: Vector3 = loco.fw_ankle.lerp(want, w)
         loco._leg_to(i, ankle, loco.fw_yaw, lerpf(loco.fw_pitch, cur[b + 4], w), 1.0)
 
+# Exact critically-damped second-order response. The forearm uses a lower natural
+# frequency than the upper arm, so elbow motion trails the shoulder instead of
+# being a second copy of the same rotation.
+static func _critical_spring(value: float, velocity: float, target: float, omega_value: float, dt: float) -> Vector2:
+        var error := value - target
+        var decay := exp(-omega_value * dt)
+        var term := (velocity + omega_value * error) * dt
+        return Vector2(
+                target + (error + term) * decay,
+                (velocity - omega_value * term) * decay
+        )
+
 func _arm(c, i: int, dt: float) -> void:
         var inv := _skel.global_transform.affine_inverse()
         var upm := inv.basis.y.length()
@@ -342,12 +358,16 @@ func _arm(c, i: int, dt: float) -> void:
         if not _arm_phase_ready[i] or dt <= 0.0 or dt > 0.20:
                 _arm_upper_phase[i] = th_target
                 _arm_fore_phase[i] = th2_target
+                _arm_upper_velocity[i] = 0.0
+                _arm_fore_velocity[i] = 0.0
                 _arm_phase_ready[i] = true
         else:
-                var upper_alpha: float = 1.0 - exp(-dt / 0.055)
-                var fore_alpha: float = 1.0 - exp(-dt / 0.105)
-                _arm_upper_phase[i] = lerpf(_arm_upper_phase[i], th_target, upper_alpha)
-                _arm_fore_phase[i] = lerpf(_arm_fore_phase[i], th2_target, fore_alpha)
+                var upper_state := _critical_spring(_arm_upper_phase[i], _arm_upper_velocity[i], th_target, ARM_UPPER_OMEGA, dt)
+                var fore_state := _critical_spring(_arm_fore_phase[i], _arm_fore_velocity[i], th2_target, ARM_FOREARM_OMEGA, dt)
+                _arm_upper_phase[i] = upper_state.x
+                _arm_upper_velocity[i] = upper_state.y
+                _arm_fore_phase[i] = fore_state.x
+                _arm_fore_velocity[i] = fore_state.y
         var th: float = _arm_upper_phase[i]
         var th2: float = _arm_fore_phase[i]
         # The clavicle carries a small part of the arm swing. Without this,
