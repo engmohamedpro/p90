@@ -65,6 +65,10 @@ var _anchor_f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _anchor_h: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _held_f := [false, false]
 var _held_h := [false, false]                   # 0..1, for callers that want to know the feet left the grass
+# Per-arm gait filters: shoulder leads, elbow/forearm trails. Reset on first solve.
+var _arm_upper_phase := PackedFloat32Array([0.0, 0.0])
+var _arm_fore_phase := PackedFloat32Array([0.0, 0.0])
+var _arm_phase_ready := [false, false]
 
 var _skel: Skeleton3D
 var _root: Node3D
@@ -291,7 +295,7 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _keep_trunk_above_ground()
         # 3. arms
         for i in 2:
-                _arm(c, i)
+                _arm(c, i, dt)
         # 4. legs
         for i in 2:
                 _leg(c, i, back)
@@ -322,19 +326,30 @@ func _leg(c, i: int, back: float) -> void:
         var ankle: Vector3 = loco.fw_ankle.lerp(want, w)
         loco._leg_to(i, ankle, loco.fw_yaw, lerpf(loco.fw_pitch, cur[b + 4], w), 1.0)
 
-func _arm(c, i: int) -> void:
+func _arm(c, i: int, dt: float) -> void:
         var inv := _skel.global_transform.affine_inverse()
         var upm := inv.basis.y.length()
         var s := _skel.get_bone_global_pose(_uarm[i]).origin
         var sgn := -1.0 if i == 0 else 1.0                         # skeleton +Z is the right
         # Default: the gait core's swing and elbow, as a hand position in the sagittal plane.
-        var th: float = c.arm_swing[i]
+        var th_target: float = c.arm_swing[i]
         var a_fwd: float = clampf(c.accel.dot(c.fwd), -9.0, 9.0)
         var a_side: float = clampf(c.accel.dot(Vector2(-c.fwd.y, c.fwd.x)), -9.0, 9.0)
         var turn_load: float = clampf(c.yaw_rate * c.speed, -10.0, 10.0)
-        # The elbow does not follow the upper arm as a rigid hinge: braking and
-        # acceleration change its bend slightly, while the hand lags behind the shoulder.
-        var th2: float = th + c.elbow + clampf(a_fwd * 0.012, -0.10, 0.10)
+        # The upper arm follows the gait first. The forearm follows later, so
+        # the elbow opens/closes naturally instead of the whole arm rotating as one rod.
+        var th2_target: float = th_target + c.elbow + clampf(a_fwd * 0.012, -0.10, 0.10)
+        if not _arm_phase_ready[i] or dt <= 0.0 or dt > 0.20:
+                _arm_upper_phase[i] = th_target
+                _arm_fore_phase[i] = th2_target
+                _arm_phase_ready[i] = true
+        else:
+                var upper_alpha: float = 1.0 - exp(-dt / 0.055)
+                var fore_alpha: float = 1.0 - exp(-dt / 0.105)
+                _arm_upper_phase[i] = lerpf(_arm_upper_phase[i], th_target, upper_alpha)
+                _arm_fore_phase[i] = lerpf(_arm_fore_phase[i], th2_target, fore_alpha)
+        var th: float = _arm_upper_phase[i]
+        var th2: float = _arm_fore_phase[i]
         var a: float = _len_u[i]
         var b: float = _len_f[i]
         var hang := s + Vector3(
