@@ -416,7 +416,7 @@ func _pelvis(dt: float) -> void:
         var carry := pelvis_vy + w * err
         pelvis_h = target + (err + carry * dt) * decay
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
-        pelvis_h = clampf(pelvis_h, stand_height() * 0.7, stand_height() + 0.05)
+        pelvis_h = clampf(pelvis_h, maxf(stand_height() * 0.7, bob_floor), stand_height() + 0.05)
         if supports > 0:
                 # Keep the IK reach safeguard, but cap only a small transient overshoot.
                 # The old hard clamp to best copied every support-foot height discontinuity
