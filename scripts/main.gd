@@ -45,6 +45,8 @@ var _stinger_mat: ShaderMaterial
 var _stinger_sound_played := false
 var _last_phase := "restart"
 var audio: BroadcastAudio
+var _master_bus_index := -1
+var _master_bus_was_muted := false
 var sun: DirectionalLight3D
 var hud: Hud
 var ball_view: Node3D                 # position and squash
@@ -89,6 +91,12 @@ var _replay_duration := 5.0
 const SUB_SKINS := [[1.0, 1.0, 1.0], [0.95, 0.9, 0.86], [0.9, 0.82, 0.76], [0.78, 0.66, 0.58], [0.62, 0.5, 0.42], [0.5, 0.4, 0.34]]
 
 func _ready() -> void:
+	# Live matches are intentionally silent: mute the Master bus so no current or
+	# future AudioStreamPlayer can leak crowd, ball, whistle, or UI audio.
+	_master_bus_index = AudioServer.get_bus_index("Master")
+	if _master_bus_index >= 0:
+		_master_bus_was_muted = AudioServer.is_bus_mute(_master_bus_index)
+		AudioServer.set_bus_mute(_master_bus_index, true)
 	play_mode = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/match.json"))
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/anim_meta.json"))
@@ -1210,6 +1218,12 @@ func render(delta: float, a: float) -> void:
 		for i in 22:
 			labels[i].pixel_size = tag
 	_update_user_marker()
+
+
+# Restore the previous global audio state when leaving the live-match scene.
+func _exit_tree() -> void:
+	if _master_bus_index >= 0:
+		AudioServer.set_bus_mute(_master_bus_index, _master_bus_was_muted)
 
 
 # P90: leave the match back to the phone's portrait flow. Wired to the HUD Exit
