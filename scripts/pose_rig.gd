@@ -350,6 +350,11 @@ func _arm(c, i: int, dt: float) -> void:
                 _arm_fore_phase[i] = lerpf(_arm_fore_phase[i], th2_target, fore_alpha)
         var th: float = _arm_upper_phase[i]
         var th2: float = _arm_fore_phase[i]
+        # The clavicle carries a small part of the arm swing. Without this,
+        # the upper arm pivots too much from a fixed shoulder like a rigid mannequin.
+        _twist(_clav[i], Vector3(0, 0, 1), th * 0.12)
+        _twist(_clav[i], Vector3(1, 0, 0), -a_side * 0.006)
+        s = _skel.get_bone_global_pose(_uarm[i]).origin
         var a: float = _len_u[i]
         var b: float = _len_f[i]
         var hang := s + Vector3(
@@ -384,6 +389,10 @@ func _arm(c, i: int, dt: float) -> void:
         if limit_joints:
                 goal = _limit_arm(i, s, goal, upm, sgn)
         _arm_to(i, s, goal, pole, a, b)
+        # The hand is a separate joint: let it trail the forearm slightly instead
+        # of leaving the palm locked to the forearm's rest orientation.
+        var wrist_follow := clampf((th2 - th) * 0.16 - a_fwd * 0.002, -0.12, 0.12)
+        _twist(_hand[i], Vector3(0, 0, 1), wrist_follow)
 
 # Keeps the hand where an arm can put it: not far behind the body, not far across the chest.
 func _limit_arm(i: int, s: Vector3, goal: Vector3, upm: float, sgn: float) -> Vector3:
