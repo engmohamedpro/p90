@@ -37,13 +37,13 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 
-	# Use the supplied recorded stadium ambience when present. Keep the procedural
-	# bed as a safe fallback until the user adds the OGG asset to the project.
+	# Prefer the supplied MP3 stadium recording; retain the procedural bed as fallback.
 	_bed_player = _loop_player(_synth_stadium_bed(rng, 6.0), -23.0)
-	if ResourceLoader.exists("res://assets/audio/stadium_ambience.ogg"):
-		var ambience := load("res://assets/audio/stadium_ambience.ogg")
-		if ambience is AudioStreamOggVorbis:
-			(ambience as AudioStreamOggVorbis).loop = true
+	var ambience_path := "res://assets/audio/stadium_ambience.mp3"
+	if ResourceLoader.exists(ambience_path):
+		var ambience := load(ambience_path)
+		if ambience is AudioStreamMP3:
+			(ambience as AudioStreamMP3).loop = true
 			_bed_player.stream = ambience
 	_roar_player = _loop_player(_synth_stadium_roar(rng, 4.5), -52.0)
 
