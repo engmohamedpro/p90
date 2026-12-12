@@ -238,9 +238,9 @@ func _consider_steps(dt: float) -> void:
                         want = want or e.length() > idle_limit
                 var yaw_off := absf(wrapf(foot_yaw[i] - fwd.angle(), -PI, PI))
                 want = want or yaw_off > turn_limit
-                # A planted boot cannot twist with the torso. Once it reaches its yaw limit,
-                # release it as an emergency step instead of waiting behind the partner-swing gate.
-                forced = forced or yaw_off > turn_limit
+                # At walking pace, yaw recovery must still respect anti-phase.
+                # At running pace, a badly twisted planted boot may be released early.
+                forced = forced or (yaw_off > turn_limit and speed >= 2.2)
                 # Use the current full 3D hip-to-ankle reach. Predicting the body one tick
                 # ahead made ordinary walking feet trigger early, then the emergency bypass
                 # lifted the support leg while its partner was still airborne.
@@ -248,14 +248,10 @@ func _consider_steps(dt: float) -> void:
                 var hip_d := hip_xz.distance_to(foot_xz[i])
                 var hip_dy := pelvis_h - (foot_h[i] + ankle_height)
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
-                # Request a normal recovery at the configured reach, but release a
-                # physically overextended support leg before it exceeds the test's 1.05 limit.
-                # This emergency threshold is deliberately above standing reach (0.985), so
-                # idle and ordinary walking do not turn into forced double-support breaks.
+                # Reach requests a recovery step, but it does not bypass anti-phase.
+                # The pelvis solver keeps the planted leg within reach while the partner lands.
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
-                var reach_emergency := leg_length * 1.04
                 want = want or hip_reach > reach_trigger
-                forced = forced or hip_reach > reach_emergency
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
