@@ -364,11 +364,14 @@ func _cloth(dt: float) -> void:
 
 # Lean into accelerations, sprints (~15 deg athletic lean), turns (centrifugal bank), and cuts.
 func _apply_lean() -> void:
-	var free := 0.0
-	var sprint_lean := smoothstep(3.0, 7.5, _speed) * 0.14
-	var bank := clampf(-_turning * smoothstep(1.8, 6.0, _speed) * 0.055, -0.22, 0.22)
-	_lean.rotation.x = clampf(_accel.x * 0.019 + sprint_lean, -0.12, 0.26) * free
-	_lean.rotation.z = clampf(-_accel.y * 0.015 + bank, -0.24, 0.24) * free
+	# The presentation root follows the simulation's facing. Lean the complete visual
+	# rig into acceleration and turns; keep the response bounded to avoid tipping.
+	var sprint_lean := smoothstep(3.0, 7.5, _speed) * 0.12
+	var bank := clampf(-_turning * smoothstep(1.8, 6.0, _speed) * 0.045, -0.18, 0.18)
+	var forward_lean := clampf(_accel.x * 0.016 + sprint_lean, -0.10, 0.22)
+	var lateral_lean := clampf(-_accel.y * 0.012 + bank, -0.18, 0.18)
+	_lean.rotation.x = forward_lean
+	_lean.rotation.z = lateral_lean
 
 # Vertical pelvis offset in metres: positive lifts into an aerial jump without anchoring boots.
 func _lift_pelvis(amount: float) -> void:
@@ -390,7 +393,8 @@ func _athletic_biomechanics(s: Dictionary) -> void:
 		return
 	if s.holding:
 		return
-	var sprint_blend := smoothstep(3.0, 6.8, _speed) * 0.0
+	# Keep this correction subtle: the gait core already supplies arm swing and pelvis twist.
+	var sprint_blend := smoothstep(3.0, 6.8, _speed) * 0.28
 	if sprint_blend > 0.02:
 		var swing := sin(_phase * TAU)
 		_twist(_spine, Vector3.UP, 0.095 * sprint_blend * swing)
