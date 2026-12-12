@@ -21,6 +21,7 @@ var stance_per_speed := 0.19
 var stance_min := 0.40             # S limits, in leg lengths
 var stance_max := 1.25
 var swing_time_slow := 0.46        # seconds per swing at a walk
+var swing_time_stop := 0.30        # controlled recovery step when braking to a stand
 var swing_time_fast := 0.32        # ... and at a sprint (a real leg is off the ground about this long)
 var swing_time_per_speed := 0.035
 var lift_slow := 0.04              # foot clearance, metres
@@ -198,6 +199,8 @@ func _stance(sp: float) -> float:
         return leg_length * clampf(stance_base + stance_per_speed * sp, stance_min, stance_max)
 
 func swing_duration(sp: float) -> float:
+        if sp <= 0.35:
+                return clampf(swing_time_stop, 0.18, swing_time_slow)
         return clampf(swing_time_slow - swing_time_per_speed * sp, swing_time_fast, swing_time_slow)
 
 func _rest(i: int, at: Vector2, f: Vector2) -> Vector2:
@@ -234,10 +237,14 @@ func _consider_steps(dt: float) -> void:
                         want = want or e.length() > idle_limit
                 var yaw_off := absf(wrapf(foot_yaw[i] - fwd.angle(), -PI, PI))
                 want = want or yaw_off > turn_limit
+                # A planted boot cannot twist with the torso. Once it reaches its yaw limit,
+                # release it as an emergency step instead of waiting behind the partner-swing gate.
+                forced = forced or yaw_off > turn_limit
                 # A leg near full stretch from its hip has to be moved, whatever the other foot is doing.
                 var hip_d := (pos + ahead + _left(fwd) * hip_half_width * side(i)).distance_to(foot_xz[i])
                 want = want or hip_d > leg_length * stretch_limit
-                forced = forced or hip_d > leg_length * (stretch_limit + 0.07)
+                # Do not let the anti-phase gate keep a leg beyond its IK reach threshold.
+                forced = forced or hip_d > leg_length * stretch_limit
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
@@ -285,7 +292,10 @@ func _predict_land(i: int, T: float) -> Vector2:
         var f_at := Vector2.from_angle(yaw_at)
         var land := _rest(i, body, f_at)
         if speed > 0.3:
-                land += (vel / speed) * stance_len * 0.5 * minf(1.0, speed)     # touch down closer under the body: less overstride
+                # The body's predicted travel already accounts for most of the stride length.
+                # A small lead keeps the foot from landing behind without asking IK to reach
+                # half a stance length beyond the projected hip.
+                land += (vel / speed) * minf(0.18, speed * 0.025)
         # Never past what the leg can reach from the body at that moment.
         var off := land - body
         var cap := leg_length * 0.92
