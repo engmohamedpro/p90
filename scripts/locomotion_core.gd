@@ -224,11 +224,12 @@ func _consider_steps(dt: float) -> void:
                 var j := 1 - i
                 var rest := _rest(i, pos, fwd)
                 var e := foot_xz[i] - rest
-                var forced := (e - ahead).length() > leg_length * 1.15
-                # Only a genuine displacement discontinuity (teleport / hard external shove)
-                # may bypass anti-phase. Normal backpedal and lateral recovery must wait for
-                # the partner's landing; otherwise a recovery step becomes an unintended flight.
-                var want := forced
+                var displacement_recovery := (e - ahead).length() > leg_length * 1.15
+                # Displacement recovery requests a step, but does not bypass anti-phase.
+                # Even a large backpedal error must not lift the support foot while its
+                # partner is airborne; external teleports should reset the gait explicitly.
+                var forced := false
+                var want := displacement_recovery
                 if speed > 0.3:
                         var lag := (rest + ahead - foot_xz[i]).dot(dir)
                         var across := absf(e.dot(_left(dir)))
