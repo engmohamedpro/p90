@@ -165,6 +165,8 @@ func _refresh() -> void:
 
 func _set_initial_matchup() -> void:
 	var regions: Array = _as_array(catalogue.get("regions", []))
+	var fallback_home: Dictionary = {}
+	var fallback_away: Dictionary = {}
 	for region_value in regions:
 		if not region_value is Dictionary:
 			continue
@@ -180,13 +182,41 @@ func _set_initial_matchup() -> void:
 				var teams := DataManager.get_teams_for_competition(str(league.get("id", "")))
 				if teams.is_empty():
 					continue
-				for side in ["home", "away"]:
-					picks[side].region = region.duplicate(true)
-					picks[side].country = country.duplicate(true)
-					picks[side].league = league.duplicate(true)
-				picks.home.team = teams[0].duplicate(true)
-				picks.away.team = teams[1].duplicate(true) if teams.size() > 1 else teams[0].duplicate(true)
-				return
+				# Keep the original catalogue fallback in case a dataset uses unexpected names.
+				if fallback_home.is_empty():
+					fallback_home = _make_team_pick(region, country, league, teams[0])
+					fallback_away = _make_team_pick(region, country, league, teams[1] if teams.size() > 1 else teams[0])
+				for team_value in teams:
+					if not team_value is Dictionary:
+						continue
+					var team: Dictionary = team_value
+					if _team_name_matches(team, "barcelona"):
+						picks.home = _make_team_pick(region, country, league, team)
+					elif _team_name_matches(team, "real madrid"):
+						picks.away = _make_team_pick(region, country, league, team)
+	if picks.home.team.is_empty():
+		picks.home = fallback_home
+	if picks.away.team.is_empty():
+		picks.away = fallback_away
+
+
+func _make_team_pick(region: Dictionary, country: Dictionary, league: Dictionary, team: Dictionary) -> Dictionary:
+	return {
+		"region": region.duplicate(true),
+		"country": country.duplicate(true),
+		"league": league.duplicate(true),
+		"team": team.duplicate(true)
+	}
+
+
+func _team_name_matches(team: Dictionary, needle: String) -> bool:
+	var raw_name: Variant = team.get("name", "")
+	if raw_name is Dictionary:
+		for name_value in raw_name.values():
+			if str(name_value).to_lower().contains(needle):
+				return true
+		return false
+	return str(raw_name).to_lower().contains(needle)
 
 
 func _build_choice_column(parent: HBoxContainer, heading_text: String) -> VBoxContainer:
