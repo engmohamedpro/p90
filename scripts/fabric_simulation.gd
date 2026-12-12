@@ -4,6 +4,7 @@ extends Node
 ## COLOR.r/g remain reserved for the existing kit shader's sleeve/collar flags.
 
 const CLOTH_WEIGHT_CHANNEL := 3 # COLOR.a; R/G are already used by kit.gdshader.
+const SOLVER_SCRIPT_PATH := "res://addons/godot_gpu_cloth/src/gpu_cloth_solver.gd"
 const NEAR_DISTANCE := 12.0
 const MID_DISTANCE := 28.0
 
@@ -16,8 +17,8 @@ func setup(body: Node3D, skeleton: Skeleton3D) -> void:
 	_body = body
 	_skeleton = skeleton
 
-	if not ClassDB.class_exists("GPUClothSolver"):
-		_warn_once("plugin", "GPU Cloth Sim is not installed. P90 is using its legacy cloth fallback.")
+	if not ResourceLoader.exists(SOLVER_SCRIPT_PATH):
+		_warn_once("plugin", "GPU Cloth Sim is not installed. Add the addon at addons/godot_gpu_cloth/. P90 is using its legacy cloth fallback.")
 		return
 
 	var shirt := _find_garment("polo")
@@ -72,7 +73,8 @@ func _apply_lod() -> void:
 			solver.set("solver_iterations", 3)
 
 func _create_solver(node_name: String, garment: MeshInstance3D, body_mesh: MeshInstance3D) -> Node:
-	var solver := ClassDB.instantiate("GPUClothSolver") as Node
+	var solver_script: Script = load(SOLVER_SCRIPT_PATH)
+	var solver := solver_script.new() as Node if solver_script != null else null
 	if solver == null:
 		_warn_once("instantiate", "GPUClothSolver class exists but could not be instantiated.")
 		return null
@@ -116,7 +118,7 @@ func _find_body_mesh() -> MeshInstance3D:
 			continue
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.mesh.surface_get_material(surface)
-			if material != null and material.resource_name.to_lower() == "body":
+			if material != null and material.resource_name.to_lower().begins_with("body"):
 				return mesh
 	return null
 
