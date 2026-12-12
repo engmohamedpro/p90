@@ -816,7 +816,7 @@
     "side_limit": 0.28,
     "idle_limit": 0.22,
     "turn_limit": 0.8,
-    "stretch_limit": 0.42,
+    "stretch_limit": 1.06,
     "bob_max": 0.14,
     "lean_per_speed": 0.032,
     "lean_max": 0.36,
