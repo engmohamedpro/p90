@@ -357,7 +357,9 @@ func _advance_swing(i: int, dt: float) -> void:
 
 func _swing_pos(i: int, t: float) -> Vector3:
         var u := clampf(t / swing_T[i], 0.0, 1.0)
-        var e := u * u * (3.0 - 2.0 * u)
+        # Move the foot forward early, then decelerate into heel strike. Symmetric
+        # smoothstep held it back while the pelvis kept advancing, stretching the swing leg.
+        var e := u * (2.0 - u)
         var xz := start_xz[i].lerp(land_xz[i], e)
         return Vector3(xz.x, lift[i] * sin(PI * u), xz.y)
 
