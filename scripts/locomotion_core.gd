@@ -34,8 +34,8 @@ var side_limit := 0.28             # sideways error that forces a step while mov
 var idle_limit := 0.22             # distance from rest that forces a step when nearly still
 var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
 var min_stance_time := 0.06
-var stretch_limit := 1.06         # hip-to-foot distance (in leg lengths) that triggers a step
-var bob_max := 0.14                # the pelvis never drops more than this below standing, beyond the crouch
+var stretch_limit := 0.98         # request recovery steps before the support leg forces a deep pelvis drop
+var bob_max := 0.10                # maximum gait-driven pelvis drop below standing, beyond the sprint crouch
 var lean_per_speed := 0.020
 var lean_max := 0.26
 var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it
@@ -401,6 +401,10 @@ func _pelvis(dt: float) -> void:
         else:
                 pelvis_reach_limit = move_toward(pelvis_reach_limit, stand_height(), 3.0 * dt)
                 target += 0.03 * sp                        # flight: the body rises a little
+        # Keep the gait's vertical pelvis excursion bounded. The support-foot reach trigger
+        # is deliberately earlier (stretch_limit) so this does not turn into a long-leg stretch.
+        var bob_floor := stand_height() - crouch - bob_max
+        target = maxf(target, bob_floor)
         # Critically damped follow: a foot strike is absorbed instead of snapping.
         # Exact step of a critically damped spring (stable at any dt).
         # A very stiff pelvis spring turned every support-foot change into a visible
@@ -417,7 +421,7 @@ func _pelvis(dt: float) -> void:
                 # Keep the IK reach safeguard, but cap only a small transient overshoot.
                 # The old hard clamp to best copied every support-foot height discontinuity
                 # directly into the pelvis and was the visible vertical pop.
-                var emergency_ceiling := best + 0.015
+                var emergency_ceiling := maxf(best + 0.015, bob_floor)
                 if pelvis_h > emergency_ceiling:
                         pelvis_h = emergency_ceiling
                         pelvis_vy = minf(pelvis_vy, 0.0)
