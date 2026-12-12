@@ -101,10 +101,8 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	rng.seed = random_seed
 	_look = lighting_settings(environment_options)
 	var crowd_density := clampf(float(environment_options.get("crowd_density", 0.82)), 0.2, 1.0)
-	var crowd_look := _crowd_material()
-	if crowd_look == null:
-		push_error("P90 stadium build aborted: required crowd texture failed to load: res://assets/crowd/p90_crowd_broadcast.jpg")
-		return
+	# Crowd art is optional: a missing texture must never prevent the pitch or lights from building.
+	var crowd_look := _crowd_material(rng, crowd_density)
 	_architecture(crowd_look)
 	_pitch(rng, environment_options)
 	for side in [-1.0, 1.0]:
@@ -675,11 +673,34 @@ func advance(delta: float) -> void:
 	if _hit_time > 2.5:
 		_hit_net = -1
 
-func _crowd_material() -> StandardMaterial3D:
+func _crowd_material(rng: RandomNumberGenerator, density: float) -> StandardMaterial3D:
 	var crowd_texture := load("res://assets/crowd/p90_crowd_broadcast.jpg") as Texture2D
 	if crowd_texture == null:
-		push_error("Required crowd texture could not be loaded: res://assets/crowd/p90_crowd_broadcast.jpg")
-		return null
+		# Procedural fallback keeps the stadium complete when the optional photo is unavailable.
+		push_warning("P90 crowd photo unavailable; using procedural crowd texture.")
+		var image := Image.create(512, 256, false, Image.FORMAT_RGB8)
+		image.fill(Color("2c2d31"))
+		var crowd_colors: Array[Color] = [
+			Color("b52b35"), Color("e0e0d8"), Color("263f70"),
+			Color("d2a33c"), Color("3b7657"), Color("777b82")
+		]
+		var skin_colors: Array[Color] = [
+			Color("d9a17b"), Color("b97855"), Color("8e5b43"), Color("edc09b")
+		]
+		for row in 16:
+			var x := rng.randi_range(0, 5)
+			while x < 505:
+				var y := row * 16
+				if rng.randf() > (1.0 - density) * 0.65:
+					var shirt: Color = crowd_colors[rng.randi_range(0, crowd_colors.size() - 1)]
+					var dy := rng.randi_range(-1, 1)
+					image.fill_rect(Rect2i(x + 1, y + 6 + dy, 5, 9), shirt)
+					image.fill_rect(Rect2i(x, y + 8 + dy, 7, 7), shirt)
+					var skin: Color = skin_colors[rng.randi_range(0, skin_colors.size() - 1)]
+					image.fill_rect(Rect2i(x + 2, y + 2 + dy, 3, 4), skin)
+				x += rng.randi_range(7, 9)
+		image.generate_mipmaps()
+		crowd_texture = ImageTexture.create_from_image(image)
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = crowd_texture
 	material.roughness = 1.0
