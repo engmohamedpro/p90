@@ -91,12 +91,8 @@ var _replay_duration := 5.0
 const SUB_SKINS := [[1.0, 1.0, 1.0], [0.95, 0.9, 0.86], [0.9, 0.82, 0.76], [0.78, 0.66, 0.58], [0.62, 0.5, 0.42], [0.5, 0.4, 0.34]]
 
 func _ready() -> void:
-	# Live matches are intentionally silent: mute the Master bus so no current or
-	# future AudioStreamPlayer can leak crowd, ball, whistle, or UI audio.
-	_master_bus_index = AudioServer.get_bus_index("Master")
-	if _master_bus_index >= 0:
-		_master_bus_was_muted = AudioServer.is_bus_mute(_master_bus_index)
-		AudioServer.set_bus_mute(_master_bus_index, true)
+	# Match audio is enabled: the stadium ambience bed and broadcast event sounds
+	# must be audible throughout the live match.
 	play_mode = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/match.json"))
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/anim_meta.json"))
