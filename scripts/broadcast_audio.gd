@@ -36,33 +36,21 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 
-	# Prefer the compressed Ogg Vorbis recording; keep MP3 as a migration fallback.
-	# Missing/invalid audio remains silent rather than synthesizing a replacement crowd bed.
+	# Load only the Ogg Vorbis stadium recording. No MP3 fallback.
+	# Missing/invalid audio stays silent; do not synthesize a replacement crowd bed.
 	_bed_player = AudioStreamPlayer.new()
 	_bed_player.volume_db = -23.0
 	add_child(_bed_player)
-	var ambience_paths := [
-		"res://assets/audio/stadium_ambience.ogg",
-		"res://assets/audio/stadium_ambience.mp3"
-	]
-	for ambience_path in ambience_paths:
-		if not ResourceLoader.exists(ambience_path):
-			continue
-		var ambience := load(ambience_path) as AudioStream
-		if ambience == null:
-			push_warning("P90: Could not load stadium ambience: %s" % ambience_path)
-			continue
-		if ambience is AudioStreamOggVorbis:
-			(ambience as AudioStreamOggVorbis).loop = true
-		elif ambience is AudioStreamMP3:
-			(ambience as AudioStreamMP3).loop = true
+	const ambience_path := "res://assets/audio/stadium_ambience.ogg"
+	if ResourceLoader.exists(ambience_path):
+		var ambience := load(ambience_path) as AudioStreamOggVorbis
+		if ambience != null:
+			ambience.loop = true
+			_bed_player.stream = ambience
 		else:
-			push_warning("P90: Unsupported stadium ambience format: %s" % ambience_path)
-			continue
-		_bed_player.stream = ambience
-		break
-	if _bed_player.stream == null:
-		push_warning("P90: No valid stadium_ambience.ogg or stadium_ambience.mp3 found.")
+			push_warning("P90: Could not load stadium ambience as Ogg Vorbis: %s" % ambience_path)
+	else:
+		push_warning("P90: Required Ogg Vorbis stadium ambience is missing: %s" % ambience_path)
 
 	_crowd_fx_player = AudioStreamPlayer.new()
 	add_child(_crowd_fx_player)
