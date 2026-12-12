@@ -28,8 +28,8 @@ func _run() -> void:
 			core.step(dt, position, Vector2(speed, 0.0), Vector2.RIGHT)
 			if tick >= 90:
 				min_height = minf(min_height, core.pelvis_h)
-		var sprint_crouch := core.crouch_fast * smoothstep(0.3, 7.0, speed)
-		var allowed_floor := core.stand_height() - sprint_crouch - core.bob_max - 0.015
+		var sprint_crouch: float = float(core.crouch_fast) * smoothstep(0.3, 7.0, speed)
+		var allowed_floor: float = float(core.stand_height()) - sprint_crouch - float(core.bob_max) - 0.015
 		_check(is_finite(min_height), "speed %.1f m/s keeps a finite pelvis height" % speed)
 		_check(min_height >= allowed_floor, "speed %.1f m/s pelvis drop stays within %.0f mm (min %.3f m)" % [speed, core.bob_max * 1000.0, min_height])
 	if _fails.is_empty():
