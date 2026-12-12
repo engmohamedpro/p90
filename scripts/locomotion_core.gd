@@ -432,21 +432,27 @@ func _pelvis(dt: float) -> void:
         sway = lerpf(sway, 0.012 * side_load * (1.0 - sp * 0.6), 1.0 - exp(-dt / 0.1))
 
 func _upper_body() -> void:
+        # Keep pelvis/trunk response speed-dependent, but do not use the same ramp
+        # for arm swing: a human visibly swings the arms while walking, not only sprinting.
         var sp := smoothstep(0.2, 7.0, speed)
+        var walk_drive := smoothstep(0.12, 0.75, speed)
+        var run_blend := smoothstep(1.8, 6.0, speed)
+        var arm_drive := walk_drive * lerpf(0.42, 1.0, run_blend)
         var f0 := (foot_xz[0] - pos).dot(fwd)
         var f1 := (foot_xz[1] - pos).dot(fwd)
         var span := maxf(0.2, stance_len * 0.6)
         var n0 := clampf(f0 / span, -1.0, 1.0)
         var n1 := clampf(f1 / span, -1.0, 1.0)
-        # The hip of the forward leg comes forward; the arm on the same side goes back.
+        # Opposite-arm gait: a forward leg drives its same-side arm backwards.
+        # The walk baseline gives a clear 0.3-0.4 rad swing at normal walking pace;
+        # running scales toward the configured full amplitude.
         pelvis_yaw = -twist_amount * sp * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
-        # runners swing the elbow back further than the hand comes forward
-        arm_swing[0] = -arm_swing_amount * sp * n0
-        arm_swing[1] = -arm_swing_amount * sp * n1
+        arm_swing[0] = -arm_swing_amount * arm_drive * n0
+        arm_swing[1] = -arm_swing_amount * arm_drive * n1
         for k in 2:
                 if arm_swing[k] > 0.0:
                         arm_swing[k] *= 0.62
-        elbow = lerpf(elbow_walk, elbow_run, sp)
+        elbow = lerpf(elbow_walk, elbow_run, run_blend)
         var a_fwd := accel.dot(fwd)
         var a_side := accel.dot(_left(fwd))
         lean_fwd = clampf(lean_per_speed * speed + 0.019 * a_fwd, -0.12, lean_max)
