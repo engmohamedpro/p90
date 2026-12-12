@@ -247,7 +247,9 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 				var crowd_texture := crowd_material.albedo_texture
 				texture_aspect = float(crowd_texture.get_width()) / maxf(float(crowd_texture.get_height()), 1.0)
 			var band_aspect := texture_aspect * float(rows)
-			var repeat_u := float(tier.width) / maxf(rise * band_aspect, 0.001)
+			# Use fewer horizontal repeats so each photographed supporter occupies more pixels on screen.
+			# 0.58 makes spectators roughly 1.7x larger than the previous mapping without changing stand geometry.
+			var repeat_u := (float(tier.width) / maxf(rise * band_aspect, 0.001)) * 0.58
 			var v_bottom := float(r + 1) / float(rows)
 			var v_top := float(r) / float(rows)
 			_quad(risers, Vector3(-w2, y - rise, zf), Vector3(w2, y - rise, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1),
