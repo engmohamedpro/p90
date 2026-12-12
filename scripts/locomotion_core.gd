@@ -295,7 +295,7 @@ func _predict_land(i: int, T: float) -> Vector2:
                 # The body's predicted travel already accounts for most of the stride length.
                 # A small lead keeps the foot from landing behind without asking IK to reach
                 # half a stance length beyond the projected hip.
-                land += (vel / speed) * minf(0.18, speed * 0.025)
+                land += (vel / speed) * minf(0.18, speed * 0.05)
         # Never past what the leg can reach from the body at that moment.
         var off := land - body
         var cap := leg_length * 0.92
