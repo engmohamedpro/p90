@@ -366,7 +366,16 @@ func _arm(c, i: int, dt: float) -> void:
         var goal := hang
         var bb := CH_ARM + i * 4
         var w := clampf(cur[bb + 3], 0.0, 1.0)
-        var pole := Vector3(-0.5, -0.35, sgn * 0.75)
+        # The elbow plane follows the arm's gait phase instead of pointing to one
+        # fixed spot. The elbow trails the upper arm on the forward swing, opens
+        # slightly with speed, and moves outward under turning load.
+        var run_blend := smoothstep(1.0, 6.0, c.speed)
+        var pole := Vector3(
+                -0.28 - 0.18 * sin(th) - clampf(a_fwd * 0.008, -0.06, 0.06),
+                -0.22 - 0.06 * run_blend + 0.04 * cos(th2 - th),
+                sgn * (0.68 + 0.10 * run_blend + clampf(absf(turn_load) * 0.008, 0.0, 0.08))
+                        - clampf(a_side * 0.008, -0.06, 0.06)
+        )
         if w > 0.004:
                 var world := _g + _fw * cur[bb] + Vector3.UP * cur[bb + 1] + _lw * cur[bb + 2]
                 if plant_h[i]:
