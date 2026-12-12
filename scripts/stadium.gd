@@ -145,16 +145,18 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 	var near_back := NEAR_FRONT + NEAR_ROWS * LOWER_DEPTH
 
 	# Riser material: the painted crowd, dimmed like the 3D fans. Treads: seat plastic. Walls: concrete.
-	var tint := 0.28 * float(_look.crowd_brightness) / 0.4
+	# Preserve the photograph's natural colours. The old 0.28 multiplier crushed
+	# the image into near-black; crowd_brightness should tune visibility, not erase it.
+	var tint := clampf(0.68 + 0.32 * float(_look.crowd_brightness), 0.68, 1.0)
 	var risers: StandardMaterial3D = crowd_look.duplicate()
-	risers.albedo_color = Color(tint, tint * 0.97, tint)
+	risers.albedo_color = Color(tint, tint, tint)
 	risers.uv1_scale = Vector3(1.0, 1.0, 1.0)
 	# The floodlights are aimed at the pitch, so the stands only get spill. A little emission stands in
 	# for the light bouncing around the bowl, otherwise the terraces go black.
 	var fill := float(_look.crowd_brightness) / 0.4
 	risers.emission_enabled = true
 	risers.emission_texture = risers.albedo_texture
-	risers.emission_energy_multiplier = 0.22 * fill
+	risers.emission_energy_multiplier = 0.28 * fill
 	var lower_seats := _flat(SEAT_LOWER * 0.8)
 	var upper_seats := _flat(SEAT_UPPER * 0.8)
 	for seats in [lower_seats, upper_seats]:
