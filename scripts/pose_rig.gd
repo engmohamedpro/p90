@@ -329,10 +329,20 @@ func _arm(c, i: int) -> void:
         var sgn := -1.0 if i == 0 else 1.0                         # skeleton +Z is the right
         # Default: the gait core's swing and elbow, as a hand position in the sagittal plane.
         var th: float = c.arm_swing[i]
-        var th2: float = th + c.elbow
+        var a_fwd: float = clampf(c.accel.dot(c.fwd), -9.0, 9.0)
+        var a_side: float = clampf(c.accel.dot(Vector2(-c.fwd.y, c.fwd.x)), -9.0, 9.0)
+        var turn_load: float = clampf(c.yaw_rate * c.speed, -10.0, 10.0)
+        # The elbow does not follow the upper arm as a rigid hinge: braking and
+        # acceleration change its bend slightly, while the hand lags behind the shoulder.
+        var th2: float = th + c.elbow + clampf(a_fwd * 0.012, -0.10, 0.10)
         var a: float = _len_u[i]
         var b: float = _len_f[i]
-        var hang := s + Vector3(sin(th) * a + sin(th2) * b, -cos(th) * a - cos(th2) * b, sgn * (0.085 + 0.075 * smoothstep(1.0, 6.0, c.speed)) * upm)   # elbows out a little at pace: no hands crossing the chest
+        var hang := s + Vector3(
+                sin(th) * a + sin(th2) * b - clampf(a_fwd * 0.010, -0.09, 0.09) * upm,
+                -cos(th) * a - cos(th2) * b - clampf(c.pelvis_vy * 0.012, -0.025, 0.025) * upm,
+                sgn * (0.085 + 0.075 * smoothstep(1.0, 6.0, c.speed) + clampf(absf(turn_load) * 0.006, 0.0, 0.07)) * upm
+                        - clampf(a_side * 0.006, -0.055, 0.055) * upm
+        )
         var goal := hang
         var bb := CH_ARM + i * 4
         var w := clampf(cur[bb + 3], 0.0, 1.0)
