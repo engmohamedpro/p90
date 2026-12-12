@@ -4,13 +4,13 @@
 extends Control
 
 const LOGO_PATH := "res://textures/channel_logo.png"
-const TEAM_W := 58.0
+const TEAM_W := 48.0
 const STRIPE_W := 3.0
-const DIGIT_W := 25.0
+const DIGIT_W := 20.0
 const CREST_R := 0.0
-const BAR_H := 30.0
-const CLOCK_W := 66.0
-const ADDED_W := 30.0
+const BAR_H := 24.0
+const CLOCK_W := 56.0
+const ADDED_W := 25.0
 
 var kind := "score"
 var home_name := "FAL"
@@ -56,7 +56,7 @@ func setup_score(home: String, away: String, home_col: Color, away_col: Color) -
 	away_name = away.to_upper()
 	home_color = home_col
 	away_color = away_col
-	var w := CLOCK_W + 2.0 + (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 18.0 + 2.0 + ADDED_W + 8.0
+	var w := CLOCK_W + 2.0 + (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 12.0 + 2.0 + ADDED_W + 8.0
 	custom_minimum_size = Vector2(w, BAR_H)
 	size = custom_minimum_size
 
@@ -127,11 +127,11 @@ func _draw_score() -> void:
 	var y0 := 0.0
 	_panel(Rect2(0.0, y0, CLOCK_W, BAR_H), Color("111820", 0.96), Vector4(3, 0, 0, 3), false)
 	draw_rect(Rect2(0.0, y0, CLOCK_W, 2.0), Color("e8edf2", 0.72))
-	_text(_font_bold, clock_text, Vector2(CLOCK_W * 0.38, y0 + BAR_H * 0.5), 17, Color.WHITE)
-	_text(_font_bold, half_text, Vector2(CLOCK_W * 0.82, y0 + BAR_H * 0.5), 11, Color("b9c3cc"))
+	_text(_font_bold, clock_text, Vector2(CLOCK_W * 0.38, y0 + BAR_H * 0.5), 14, Color.WHITE)
+	_text(_font_bold, half_text, Vector2(CLOCK_W * 0.82, y0 + BAR_H * 0.5), 9, Color("b9c3cc"))
 
 	var x := CLOCK_W + 2.0
-	var score_w := (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 18.0
+	var score_w := (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 12.0
 	var cx := x + score_w * 0.5
 	_panel(Rect2(x, y0, score_w, BAR_H), Color("17212b", 0.96), Vector4(0, 0, 0, 0), false)
 	draw_rect(Rect2(x, y0, STRIPE_W, BAR_H), home_color)
@@ -149,10 +149,10 @@ func _draw_score() -> void:
 	var home_dig_cx := x + STRIPE_W + TEAM_W + DIGIT_W * 0.5
 	var away_dig_cx := x + score_w - STRIPE_W - TEAM_W - DIGIT_W * 0.5
 	var away_name_cx := x + score_w - STRIPE_W - TEAM_W * 0.5
-	_text(_font_bold, home_name, Vector2(home_name_cx, y0 + BAR_H * 0.5), 15, Color.WHITE)
-	_text(_font_bold, str(home_goals), Vector2(home_dig_cx, y0 + BAR_H * 0.5), 20, Color.WHITE)
-	_text(_font_bold, str(away_goals), Vector2(away_dig_cx, y0 + BAR_H * 0.5), 20, Color.WHITE)
-	_text(_font_bold, away_name, Vector2(away_name_cx, y0 + BAR_H * 0.5), 15, Color.WHITE)
+	_text(_font_bold, home_name, Vector2(home_name_cx, y0 + BAR_H * 0.5), 12, Color.WHITE)
+	_text(_font_bold, str(home_goals), Vector2(home_dig_cx, y0 + BAR_H * 0.5), 17, Color.WHITE)
+	_text(_font_bold, str(away_goals), Vector2(away_dig_cx, y0 + BAR_H * 0.5), 17, Color.WHITE)
+	_text(_font_bold, away_name, Vector2(away_name_cx, y0 + BAR_H * 0.5), 12, Color.WHITE)
 
 	draw_rect(Rect2(x + STRIPE_W + TEAM_W, y0 + 6.0, 1.0, BAR_H - 12.0), Color(1, 1, 1, 0.13))
 	draw_rect(Rect2(cx - 1.0, y0 + 5.0, 1.0, BAR_H - 10.0), Color(1, 1, 1, 0.22))
@@ -166,7 +166,7 @@ func _draw_score() -> void:
 	if added_minutes > 0:
 		var ax := x + score_w + 2.0
 		_panel(Rect2(ax, y0, ADDED_W, BAR_H), Color("27333e", 0.98), Vector4(0, 3, 3, 0), false)
-		_text(_font_bold, "+%d" % added_minutes, Vector2(ax + ADDED_W * 0.5, y0 + BAR_H * 0.5), 14, Color.WHITE)
+		_text(_font_bold, "+%d" % added_minutes, Vector2(ax + ADDED_W * 0.5, y0 + BAR_H * 0.5), 12, Color.WHITE)
 
 func _draw_channel() -> void:
 	if _logo != null:
