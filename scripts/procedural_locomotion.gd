@@ -24,10 +24,10 @@ const Core := preload("res://scripts/locomotion_core.gd")
 ## Stance length = leg length * (stance_base + stance_per_speed * speed).
 @export var stance_base := 0.56
 @export var stance_per_speed := 0.19
-@export var swing_time_slow := 0.46
+@export var swing_time_slow := 0.50
 @export var swing_time_stop := 0.30
-@export var swing_time_fast := 0.32
-@export var swing_time_per_speed := 0.035
+@export var swing_time_fast := 0.36
+@export var swing_time_per_speed := 0.025
 @export var lift_slow := 0.04
 @export var lift_fast := 0.22
 @export var crouch_fast := 0.07
@@ -40,8 +40,8 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
-@export var stretch_limit := 0.80
-@export var bob_max := 0.09
+@export var stretch_limit := 0.42
+@export var bob_max := 0.14
 @export_group("Legs")
 ## Multiplies the leg length measured from the skeleton.
 @export var leg_length_scale := 1.0
