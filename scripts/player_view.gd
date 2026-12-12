@@ -134,6 +134,7 @@ var _phase := 0.0
 var _shuffle_phase := 0.0
 var _clock := 0.0
 var _cloth_mats: Array = []          # the shirt and shorts materials that move like cloth
+var _fabric: Node = null            # guarded GPU cloth bridge; legacy springs remain the fallback
 var _hem := Vector3.ZERO           # world-space hem displacement on a spring
 var _hem_v := Vector3.ZERO
 var _hem_prev := Vector3.ZERO
@@ -182,6 +183,9 @@ func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Diction
 				own.rim_tint = 0.65
 				mesh.set_surface_override_material(i, own)
 	_skel = body.find_children("*", "Skeleton3D", true, false)[0]
+	_fabric = load("res://scripts/fabric_simulation.gd").new()
+	body.add_child(_fabric)
+	_fabric.setup(body, _skel)
 	for side in ["L", "R"]:
 		_arms.append([_skel.find_bone("Bip01 %s UpperArm" % side), _skel.find_bone("Bip01 %s Forearm" % side), _skel.find_bone("Bip01 %s Hand" % side)])
 		_legs.append([_skel.find_bone("Bip01 %s Thigh" % side), _skel.find_bone("Bip01 %s Calf" % side), _skel.find_bone("Bip01 %s Foot" % side)])
@@ -318,6 +322,8 @@ var _cloth_idx: Array = []                       # per blend mesh: index of each
 var _cloth_written := PackedFloat32Array([9.0, 9.0, 9.0, 9.0, 9.0])   # last weight sent to the meshes
 func _cloth(dt: float) -> void:
 	if dt <= 0.0 or _blend_meshes.is_empty():
+		return
+	if _fabric != null and _fabric.is_simulating():
 		return
 	var run := smoothstep(1.0, 6.5, _speed)
 	var a := _accel
@@ -1105,6 +1111,8 @@ func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void
 # (so it overshoots a little and settles), and ripples faster the quicker the player moves.
 func _update_cloth(dt: float, velocity: Vector2) -> void:
 	if dt <= 0.0 or _cloth_mats.is_empty():
+		return
+	if _fabric != null and _fabric.is_simulating():
 		return
 	var v := Vector3(velocity.x, 0.0, -velocity.y)
 	var acc := (v - _hem_prev) / dt
