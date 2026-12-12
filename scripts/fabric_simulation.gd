@@ -38,11 +38,15 @@ func setup(body: Node3D, skeleton: Skeleton3D) -> void:
 	if shirt_solver == null or shorts_solver == null:
 		return
 
-	var shirt_peers: Array[NodePath] = [shirt_solver.get_path_to(shorts_solver)]
-	var shorts_peers: Array[NodePath] = [shorts_solver.get_path_to(shirt_solver)]
+	var shirt_peers: Array[NodePath] = [NodePath("../ShortsClothSolver")]
+	var shorts_peers: Array[NodePath] = [NodePath("../ShirtClothSolver")]
 	shirt_solver.set("peer_cloth_solvers", shirt_peers)
 	shorts_solver.set("peer_cloth_solvers", shorts_peers)
 
+	# Configure every export before add_child(): the solver initializes GPU
+	# resources in _ready(), which runs immediately when it enters the tree.
+	add_child(shirt_solver)
+	add_child(shorts_solver)
 	_solvers = [shirt_solver, shorts_solver]
 	_active = true
 	_apply_lod()
@@ -80,9 +84,8 @@ func _create_solver(node_name: String, garment: MeshInstance3D, body_mesh: MeshI
 		return null
 
 	solver.name = node_name
-	add_child(solver)
-	solver.set("target_mesh", solver.get_path_to(garment))
-	solver.set("skeleton", solver.get_path_to(_skeleton))
+	solver.set("target_mesh", _path_from_solver_to(garment))
+	solver.set("skeleton", _path_from_solver_to(_skeleton))
 	solver.set("cloth_weight_channel", CLOTH_WEIGHT_CHANNEL)
 	solver.set("gravity", Vector3(0.0, -9.8, 0.0))
 	solver.set("solver_iterations", 5)
@@ -93,7 +96,7 @@ func _create_solver(node_name: String, garment: MeshInstance3D, body_mesh: MeshI
 	solver.set("damping", 0.985)
 	solver.set("max_speed", 9.0)
 	solver.set("max_travel_distance", 0.18)
-	solver.set("body_mesh", solver.get_path_to(body_mesh))
+	solver.set("body_mesh", _path_from_solver_to(body_mesh))
 	solver.set("auto_collider_lod", 1)
 	solver.set("auto_collider_radius_scale", 1.05)
 	solver.set("body_collider_thickness", 0.012)
@@ -103,6 +106,9 @@ func _create_solver(node_name: String, garment: MeshInstance3D, body_mesh: MeshI
 	solver.set("enable_fishing_line", false)
 	solver.set("self_collide", false)
 	return solver
+
+func _path_from_solver_to(target: Node) -> NodePath:
+	return NodePath("../" + str(_body.get_path_to(target)))
 
 func _find_garment(fragment: String) -> MeshInstance3D:
 	for node in _body.find_children("*", "MeshInstance3D", true, false):
@@ -118,7 +124,7 @@ func _find_body_mesh() -> MeshInstance3D:
 			continue
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.mesh.surface_get_material(surface)
-			if material != null and material.resource_name.to_lower().begins_with("body"):
+			if material != null and (material.resource_name.to_lower().begins_with("body") or material.resource_name.to_lower().ends_with(".body")):
 				return mesh
 	return null
 
