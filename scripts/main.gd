@@ -795,7 +795,6 @@ func _process(delta: float) -> void:
 	if prof:
 		prof.end("render()")
 		prof.add("frame", delta * 1000.0)
-	_capture_replay_frame(delta)
 	if director != null and director.step(delta, sim, views, ball_view.global_position, camera_mode):
 		start_goal_replay()
 
