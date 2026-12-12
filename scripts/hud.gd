@@ -1,5 +1,4 @@
-# Broadcast TV graphics, scorebug, lower-thirds, match stats comparison card,
-# starting lineups, bench interface, and clean-feed toggle (H).
+# Match HUD: scorebug, event cards, match stats and bench interface.
 extends CanvasLayer
 
 const BroadcastBug := preload("res://scripts/broadcast_bug.gd")
@@ -17,7 +16,6 @@ var _main
 var _font: Font
 var _font_bold: Font
 var _score: BroadcastBug
-var _channel: BroadcastBug
 
 var _event_panel: PanelContainer
 var _event_stripe: ColorRect
@@ -52,24 +50,12 @@ var _bench_note := ""
 var _profile: Label
 var _cam_debug: Label
 
-var _lineup_panel: PanelContainer
-var _lineup_cols: Array = []
-var _lineup_header: Label
-var _lineup_time := 7.0
 
 var _commentary_panel: PanelContainer
 var _commentary: Label
 var _commentary_time := 0.0
 
-var _lower_panel: PanelContainer
-var _lower_stripe: ColorRect
-var _lower_third: Label
-var _last_identified := -2
 
-var _replay_panel: PanelContainer
-var _replay_label: Label
-var _replay_dot: ColorRect
-var _replay_pulse := 0.0
 
 func setup(main) -> void:
         _main = main
@@ -132,7 +118,6 @@ func reset() -> void:
         _banner_time = 0.0
         _commentary_panel.visible = false
         _commentary_time = 0.0
-        _last_identified = -2
         _stats.visible = false
         _update_score()
 
@@ -146,7 +131,7 @@ func toggle_pause() -> void:
         _main.paused = not _main.paused
         _pause_button.text = "Play" if _main.paused else "Pause"
 
-# Low -> Medium -> High (see quality.gd). Also on the G key and the touch GFX button.
+# Low -> Medium -> High (see quality.gd). Also available on the G key.
 func cycle_quality() -> void:
         _main.cycle_quality()
 
@@ -411,16 +396,6 @@ func _player_name(p) -> String:
                 return str(_main.roster[key].get("name", p.slot))
         var idx := absi(hash(key) + int(p.sub_serial) * 37) % SUB_NAMES.size()
         return SUB_NAMES[idx]
-
-func _show_lineups() -> void:
-        var sim = _main.sim
-        var teams: Array = _main.cfg.teams
-        for team in 2:
-                var lines: Array[String] = ["%s   (%s)" % [str(teams[team].name).to_upper(), str(teams[team].formation)], ""]
-                var players: Array = sim.team_players(team)
-                for p in players:
-                        lines.append("#%02d  %-3s   %s" % [p.number, p.slot, _player_name(p)])
-                _lineup_cols[team].text = "\n".join(lines)
 
 
 func _commentary_for(kind: String, message: String) -> String:
