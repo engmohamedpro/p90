@@ -338,7 +338,16 @@ func _retarget(i: int, blend: float) -> void:
         land_yaw[i] = yaw_at
 
 func _advance_swing(i: int, dt: float) -> void:
-        swing_t[i] += dt
+        # If the planted partner is nearing horizontal leg reach, finish this swing
+        # sooner. This lets the support foot lift immediately after touchdown without
+        # forcing both feet airborne or allowing the pelvis to collapse to ankle height.
+        var phase_rate := 1.0
+        var support := 1 - i
+        if swinging[support] == 0 and support != kick_foot:
+                var support_hip := pos + _left(fwd) * hip_half_width * side(support)
+                var support_reach := support_hip.distance_to(foot_xz[support]) / maxf(leg_length, 0.001)
+                phase_rate += 0.65 * smoothstep(0.88, 1.02, support_reach)
+        swing_t[i] += dt * phase_rate
         if swing_t[i] < swing_T[i] * 0.7:
                 _retarget(i, 0.4)
         if swing_t[i] >= swing_T[i]:
