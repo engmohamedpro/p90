@@ -88,6 +88,7 @@ var since_land := PackedFloat32Array([1.0, 1.0])
 # ---- body outputs -----------------------------------------------------------------------------
 var pelvis_h := 0.9                # hip height above the ground
 var pelvis_vy := 0.0
+var pelvis_reach_limit := 0.9      # filtered support-foot reach ceiling
 var sway := 0.0                    # sideways shift of the pelvis, + left
 var pelvis_yaw := 0.0              # twist against the body, + to the left
 var lean_fwd := 0.0
@@ -151,6 +152,7 @@ func reset(p: Vector2, f: Vector2) -> void:
         kick_foot = -1
         pelvis_h = ankle_height + leg_length * 0.985
         pelvis_vy = 0.0
+        pelvis_reach_limit = pelvis_h
         _initialised = true
 
 func stand_height() -> float:
@@ -389,11 +391,15 @@ func _pelvis(dt: float) -> void:
         airborne = supports == 0
         var target := stand_height() - crouch
         if supports > 0:
-                # A planted foot defines the maximum pelvis height its leg can support.
-                # Do not impose bob_max as a lower clamp here: on a long step it kept the
-                # pelvis artificially high and made the planted leg exceed its real reach.
-                target = minf(best, target)
+                # A support foot can change in one simulation tick. Filter the resulting
+                # reach ceiling so a new support leg cannot teleport the pelvis vertically.
+                # The small emergency margin below remains available to protect the planted
+                # ankle from a large transient mismatch while the ceiling catches up.
+                var limit_rate := 2.0 if best < pelvis_reach_limit else 3.0
+                pelvis_reach_limit = move_toward(pelvis_reach_limit, best, limit_rate * dt)
+                target = minf(pelvis_reach_limit, target)
         else:
+                pelvis_reach_limit = move_toward(pelvis_reach_limit, stand_height(), 3.0 * dt)
                 target += 0.03 * sp                        # flight: the body rises a little
         # Critically damped follow: a foot strike is absorbed instead of snapping.
         # Exact step of a critically damped spring (stable at any dt).
@@ -408,11 +414,12 @@ func _pelvis(dt: float) -> void:
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
         pelvis_h = clampf(pelvis_h, stand_height() * 0.7, stand_height() + 0.05)
         if supports > 0:
-                # The damped spring is allowed to lag its target, but never above the
-                # geometric reach of a planted leg. Otherwise the core reports a planted
-                # foot while the view's IK has already clamped the ankle short of it.
-                if pelvis_h > best:
-                        pelvis_h = best
+                # Keep the IK reach safeguard, but cap only a small transient overshoot.
+                # The old hard clamp to best copied every support-foot height discontinuity
+                # directly into the pelvis and was the visible vertical pop.
+                var emergency_ceiling := best + 0.015
+                if pelvis_h > emergency_ceiling:
+                        pelvis_h = emergency_ceiling
                         pelvis_vy = minf(pelvis_vy, 0.0)
         var side_load := 0.0
         for i in 2:
