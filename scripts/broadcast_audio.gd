@@ -13,7 +13,6 @@ var _tension := 0.0
 var _last_flight := -1
 
 var _bed_player: AudioStreamPlayer
-var _roar_player: AudioStreamPlayer
 var _crowd_fx_player: AudioStreamPlayer
 var _kick_players: Array[AudioStreamPlayer] = []
 var _kick_idx := 0
@@ -37,15 +36,17 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 
-	# Prefer the supplied MP3 stadium recording; retain the procedural bed as fallback.
-	_bed_player = _loop_player(_synth_stadium_bed(rng, 6.0), -23.0)
+	# Play only the supplied recording. Missing/invalid audio means silence:
+	# never substitute the legacy procedural crowd bed or roar.
+	_bed_player = AudioStreamPlayer.new()
+	_bed_player.volume_db = -23.0
+	add_child(_bed_player)
 	var ambience_path := "res://assets/audio/stadium_ambience.mp3"
 	if ResourceLoader.exists(ambience_path):
 		var ambience := load(ambience_path)
 		if ambience is AudioStreamMP3:
 			(ambience as AudioStreamMP3).loop = true
 			_bed_player.stream = ambience
-	_roar_player = _loop_player(_synth_stadium_roar(rng, 4.5), -52.0)
 
 	_crowd_fx_player = AudioStreamPlayer.new()
 	add_child(_crowd_fx_player)
@@ -77,7 +78,6 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() != "headless":
 		_bed_player.play()
-		_roar_player.play()
 
 func set_muted(on: bool) -> void:
 	muted = on
@@ -173,7 +173,6 @@ func advance(delta: float, ball_x: float, ball_speed: float, paused: bool, repla
 	var energy := clampf(maxf(_cheer, _tension), 0.0, 1.0)
 	var duck := -18.0 if paused else (-4.0 if replaying else 0.0)
 	_bed_player.volume_db = lerpf(-23.5, -16.0, energy) + duck
-	_roar_player.volume_db = lerpf(-52.0, -7.5, pow(energy, 0.9)) + duck
 
 func _play_crowd_fx(wav: AudioStreamWAV, db: float) -> void:
 	if muted:
