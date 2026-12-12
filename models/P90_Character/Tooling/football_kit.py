@@ -107,8 +107,8 @@ def shorts(m, J):
     for k in range(6):
         u = k / 5.0
         y = Y_TOP + (Y_C - Y_TOP) * u
-        hx = 0.186 + (0.215 - 0.186) * float(smooth(u))
-        hz = 0.126 + (0.140 - 0.126) * float(smooth(u))
+        hx = 0.180 + (0.205 - 0.180) * float(smooth(u))
+        hz = 0.122 + (0.134 - 0.122) * float(smooth(u))
         ring = [add(np.array([hx * np.cos(f), y, 0.035 + hz * np.sin(f)]), np.cos(f), 0) for f in phi]
         hip_rings.append(ring)
     for k in range(5):
@@ -191,8 +191,8 @@ def shirt(m, J):
         x, y, z = pos[i]
         t = max(0.0, (TOP - y) / (TOP - OLD))
         chest = float(smooth((1.50 - y) / 0.20))
-        f = 1.0 + torso * (0.05 * chest + 0.24 * float(smooth(t)))
-        zf = f + (0.30 - 0.16 * float(smooth((z - 0.0) / 0.06))) * torso * float(smooth(t))   # continuous front/back blend: no seam tear
+        f = 1.0 + torso * (0.05 * chest + 0.12 * float(smooth(t)))
+        zf = f + (0.15 - 0.08 * float(smooth((z - 0.0) / 0.06))) * torso * float(smooth(t))   # continuous front/back blend: no seam tear
         pos[i, 0] = x * f
         pos[i, 2] = 0.03 + (z - 0.03) * zf
         if y < TOP:
@@ -204,7 +204,7 @@ def shirt(m, J):
         if sleeve[i] > 0.5 or pos[i, 1] > 1.15 or pos[i, 1] < 0.88:
             continue
         u = float(smooth((1.125 - pos[i, 1]) / 0.225))
-        hx, hz = 0.186 + 0.029 * u + 0.022, 0.126 + 0.014 * u + 0.026
+        hx, hz = 0.180 + 0.025 * u + 0.014, 0.122 + 0.012 * u + 0.016
         dx, dz = pos[i, 0], pos[i, 2] - 0.035
         r = float(np.sqrt((dx / hx) ** 2 + (dz / hz) ** 2))
         if 1e-6 < r < 1.0:

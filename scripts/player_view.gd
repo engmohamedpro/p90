@@ -133,6 +133,11 @@ var _lod_frame := 0
 var _phase := 0.0
 var _shuffle_phase := 0.0
 var _clock := 0.0
+var _cloth_mats: Array = []          # the shirt and shorts materials that move like cloth
+var _hem := Vector3.ZERO           # world-space hem displacement on a spring
+var _hem_v := Vector3.ZERO
+var _hem_prev := Vector3.ZERO
+var _hem_phase := randf() * TAU
 var _speed := 0.0
 var _gait_weights := Vector3.ZERO   # smoothed walk, jog and sprint blend
 var _local := Vector2.ZERO          # smoothed (forward, left) velocity
@@ -234,6 +239,7 @@ func advance(dt: float, s: Dictionary) -> void:
 		var turned := _last_face.angle_to(face) / dt if _last_face != Vector2.ZERO else 0.0
 		_turning = lerpf(_turning, clampf(turned, -8.0, 8.0), 1.0 - exp(-dt / 0.12))
 	_last_face = face
+	_update_cloth(dt, velocity)
 	# Turning on the spot still takes steps.
 	var speed := maxf(_speed, minf(absf(_turning) * 0.3, 1.1))
 	var backwards := _local.x < -0.4 * speed and speed > 0.3
@@ -699,6 +705,8 @@ func set_kit(kit: Dictionary) -> void:
 				for key: String in spec:
 					own.set_shader_parameter(key, spec[key])
 				mesh.set_surface_override_material(i, own)
+				if int(KIT_PARTS[part][1]) <= 1:
+					_cloth_mats.append(own)
 	if kit.has("gloves") and _is_keeper:
 		add_gloves(kit.gloves)
 
@@ -1091,3 +1099,29 @@ func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void
 	if _fade > 0.0:
 		_fade = maxf(0.0, _fade - dt / 0.3)
 		_ragdoll.blend(smoothstep(0.0, 1.0, _fade))
+
+
+# Cloth: the hem trails the motion and swings with each change of speed or direction, on a damped spring
+# (so it overshoots a little and settles), and ripples faster the quicker the player moves.
+func _update_cloth(dt: float, velocity: Vector2) -> void:
+	if dt <= 0.0 or _cloth_mats.is_empty():
+		return
+	var v := Vector3(velocity.x, 0.0, -velocity.y)
+	var acc := (v - _hem_prev) / dt
+	_hem_prev = v
+	acc = acc.limit_length(14.0)
+	var target := -v * 0.011
+	target.y = 0.008 * minf(v.length(), 6.0)                 # the hem lifts a little at pace
+	var left := minf(dt, 0.1)
+	while left > 0.0001:
+		var h := minf(left, 1.0 / 120.0)
+		left -= h
+		_hem_v += ((target - _hem) * 70.0 - _hem_v * 5.5 - acc * 0.30) * h
+		_hem += _hem_v * h
+	_hem = _hem.limit_length(0.055)
+	var flutter := 0.15 + smoothstep(0.4, 6.0, v.length()) * 0.85
+	for m: ShaderMaterial in _cloth_mats:
+		m.set_shader_parameter("cloth_push", _hem)
+		m.set_shader_parameter("cloth_flutter", flutter)
+		m.set_shader_parameter("cloth_time", _clock)
+		m.set_shader_parameter("cloth_phase", _hem_phase)

@@ -30,9 +30,30 @@ uniform float roughness_value = 0.82;
 varying vec2 pat;
 varying vec4 flags;
 
+// Cloth: the loose hem of the shirt and the shorts trail behind the body (cloth_push, a world-space
+// displacement driven by the player's velocity and acceleration on a spring) and ripple while it moves.
+uniform vec3 cloth_push = vec3(0.0);
+uniform float cloth_flutter = 0.0;
+uniform float cloth_time = 0.0;
+uniform float cloth_phase = 0.0;
+
 void vertex() {
 	pat = UV2;
 	flags = COLOR;
+	float w = 0.0;
+	if (garment == 0) {
+		w = smoothstep(1.28, 0.90, UV2.y) * (1.0 - COLOR.r);
+	} else if (garment == 1) {
+		w = smoothstep(1.10, 0.55, UV2.y);
+	}
+	if (w > 0.0) {
+		w *= w * (3.0 - 2.0 * w) * 0.5 + w * 0.5;
+		float rip = sin(cloth_time * 12.0 + UV2.x * 24.0 + UV2.y * 9.0 + cloth_phase)
+				+ 0.5 * sin(cloth_time * 19.0 - UV2.x * 15.0 + UV2.y * 13.0);
+		vec3 world_push = cloth_push * w;
+		vec3 local_push = (inverse(MODEL_MATRIX) * vec4(world_push, 0.0)).xyz;
+		VERTEX += local_push + NORMAL * rip * cloth_flutter * 0.011 * w;
+	}
 }
 
 float aa_step(float edge, float v, float aa) {
