@@ -42,11 +42,8 @@ var _lod_full := 70.0
 var _lod_mid := 34.0
 var _stinger_rect: ColorRect
 var _stinger_mat: ShaderMaterial
-var _stinger_sound_played := false
 var _last_phase := "restart"
 var audio: BroadcastAudio
-var _master_bus_index := -1
-var _master_bus_was_muted := false
 var sun: DirectionalLight3D
 var hud: Hud
 var ball_view: Node3D                 # position and squash
@@ -91,8 +88,7 @@ var _replay_duration := 5.0
 const SUB_SKINS := [[1.0, 1.0, 1.0], [0.95, 0.9, 0.86], [0.9, 0.82, 0.76], [0.78, 0.66, 0.58], [0.62, 0.5, 0.42], [0.5, 0.4, 0.34]]
 
 func _ready() -> void:
-	# Match audio is enabled: the stadium ambience bed and broadcast event sounds
-	# must be audible throughout the live match.
+	# Only the stadium ambience recording is played during the match.
 	play_mode = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/match.json"))
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://data/anim_meta.json"))
@@ -747,8 +743,6 @@ func tick(dt: float, steps: int) -> void:
 		if sim.phase != _last_phase:
 			if director != null:
 				director.on_phase_changed(_last_phase, sim, views, ball_view.global_position)
-			if audio != null:
-				audio.on_phase_changed(_last_phase, sim.phase)
 			_last_phase = sim.phase
 		if sim.phase == "fulltime":
 			record_active_competition_result()
@@ -758,8 +752,6 @@ func tick(dt: float, steps: int) -> void:
 			hud.event(e[0], e[1])
 			if director != null:
 				director.on_event(e[0], sim, views, ball_view.global_position)
-			if audio != null:
-				audio.on_event(e[0])
 			if e[0] == "goal":
 				stadium.cheer(1.0)
 			elif e[0] in ["post", "save"]:
@@ -777,18 +769,9 @@ func _process(delta: float) -> void:
 			if director.stinger_t >= 1.0:
 				director.stinger_t = -1.0
 		var active := director.stinger_t >= 0.0
-		if active and not _stinger_sound_played:
-			_stinger_sound_played = true
-			if audio != null:
-				audio.on_stinger()
-		elif not active:
-			_stinger_sound_played = false
 		_stinger_rect.visible = active
 		if _stinger_rect.visible:
 			_stinger_mat.set_shader_parameter("progress", clampf(director.stinger_t, 0.0, 1.0))
-	if audio != null and sim != null:
-		audio.on_ball_flight(sim.ball.kind, sim.ball.flight)
-		audio.advance(delta, sim.ball.pos.x, sim.ball.vel.length(), paused, replaying)
 	if replaying:
 		_advance_goal_replay(delta)
 		return
@@ -1023,8 +1006,6 @@ func _move_ball(shown: Vector3, delta: float) -> void:
 	var going := world(ball.vel)
 	if ball.impact_serial != _impact_seen:
 		_impact_seen = ball.impact_serial
-		if audio != null:
-			audio.on_ball_impact(ball.impact)
 		if ball.impact > 3.0:
 			_squash = minf(0.14, (ball.impact - 3.0) * 0.007)
 			# Along the change of velocity: up for a bounce, along the shot for a kick.
@@ -1175,8 +1156,6 @@ func render(delta: float, a: float) -> void:
 		_net_seen = int(sim.net_hit.get("serial", 0))
 		if _net_seen > 0:
 			stadium.ripple(world(sim.net_hit.at), sim.net_hit.speed)
-			if audio != null:
-				audio.on_net_hit(sim.net_hit.speed)
 	stadium.advance(delta)
 
 	var size := get_viewport().get_visible_rect().size
@@ -1214,12 +1193,6 @@ func render(delta: float, a: float) -> void:
 		for i in 22:
 			labels[i].pixel_size = tag
 	_update_user_marker()
-
-
-# Restore the previous global audio state when leaving the live-match scene.
-func _exit_tree() -> void:
-	if _master_bus_index >= 0:
-		AudioServer.set_bus_mute(_master_bus_index, _master_bus_was_muted)
 
 
 # P90: leave the match back to the phone's portrait flow. Wired to the HUD Exit
