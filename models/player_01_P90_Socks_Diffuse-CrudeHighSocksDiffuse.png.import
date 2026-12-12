@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://61ns4p5a3frs"
-path="res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.ctex"
+path.s3tc="res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.s3tc.ctex"
+path.etc2="res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e479d1a1ad438d3bbfb871f5b780a4fd"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png"
-dest_files=["res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.ctex"]
+dest_files=["res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.s3tc.ctex", "res://.godot/imported/player_01_P90_Socks_Diffuse-CrudeHighSocksDiffuse.png-7c0f82df65d4e9c082465354137b935b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
