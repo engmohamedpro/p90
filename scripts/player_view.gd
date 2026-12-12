@@ -162,7 +162,7 @@ func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Diction
 		_gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
 	_lean = Node3D.new()
 	add_child(_lean)
-	var body: Node3D = load("res://models/player_01.glb").instantiate()
+	var body: Node3D = load("res://models/P90_Character_Runtime/P90_Character.glb").instantiate()
 	_lean.add_child(body)
 	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		mesh.lod_bias = 1.2

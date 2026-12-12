@@ -18,7 +18,7 @@ P90_Character/
 └── Tooling/                     # the full regeneration pipeline scripts
 ```
 
-The game itself loads `models/player_01.glb` — a copy of LOD1 (15,161 tris; the LOD0 export has a corrupt body mesh) whose bones are
+The game loads the adapted runtime asset at `models/P90_Character_Runtime/P90_Character.glb` — a copy of LOD1 (15,161 tris; the LOD0 export has a corrupt body mesh) whose bones are
 renamed to the game's Bip01 convention and rotated into its two facing spaces
 (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible). Quick Match
 and the demo roster assign it to all 22 players and the referee. The legacy

@@ -22,7 +22,7 @@ targets) and `ragdoll_body.gd` (falls). An avatar is expected to provide:
 Measured with `tests/bone_diag.gd`, the canonical P90 avatar faces +X in
 skeleton space and +Z in root space.
 
-## 2. What was built: `models/player_01.glb`
+## 2. What was built: `models/P90_Character_Runtime/P90_Character.glb`
 
 A copy of `P90_Player_01_LOD1.glb` (15,161 tris, 53 bones, metres) with four
 changes — geometry, weights, UVs and bind matrices untouched (`Tooling/make_player01_glb.py`, plain Python, byte-reproducible):
@@ -99,7 +99,7 @@ untouched. Tunables (metres) are the constants at the top of that function.
    P90_Player_01.blend` is first in the import queue, and `godot --headless
    --import` aborts its queue on the missing Blender binary — 0 files
    imported, exit code 0. The `.gdignore` removes the folder from the scan
-   (the game consumes only the copy at `models/player_01.glb`), and imports
+   (the game consumes only the adapted runtime copy at `models/P90_Character_Runtime/P90_Character.glb`), and imports
    now complete with the .blend in place.
 
 ## 6. Known limitations (honest list)

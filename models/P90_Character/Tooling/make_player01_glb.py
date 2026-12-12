@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build models/player_01.glb (the gameplay avatar) from the P90_Character LOD1 GLB.
+"""Build models/P90_Character_Runtime/P90_Character.glb (the gameplay avatar) from the P90_Character LOD1 GLB.
 
 NOTE: LOD1 is used on purpose. The exported LOD0 body skin mesh is corrupt
 (it ends at y=1.667 m, so the top of the head is missing and the face floats
@@ -46,7 +46,7 @@ import football_kit  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SRC = os.path.join(REPO, "models", "P90_Character", "P90_Player_01_LOD1.glb")
-DST = os.path.join(REPO, "models", "player_01.glb")
+DST = os.path.join(REPO, "models", "P90_Character_Runtime", "P90_Character.glb")
 
 RENAME = {
     "pelvis": "Bip01 Pelvis",
