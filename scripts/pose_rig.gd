@@ -288,11 +288,6 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _twist(_head, Vector3(0, 0, 1), -hp * 0.5)
         _twist(_head, Vector3.UP, hy)
         _organic(c, dt)
-        # The shoulder girdle counter-rotates against the pelvis as the arms alternate.
-        # Drive it from the gait's left/right arm phase so it is visible from walking onward.
-        var shoulder_yaw := clampf((c.arm_swing[0] - c.arm_swing[1]) * 0.12, -0.20, 0.20)
-        shoulder_yaw *= smoothstep(0.12, 0.75, c.speed)
-        _twist(_spine2, Vector3.UP, shoulder_yaw)
         _keep_trunk_above_ground()
         # 3. arms
         for i in 2:
