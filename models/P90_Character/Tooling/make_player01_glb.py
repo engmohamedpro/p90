@@ -191,6 +191,7 @@ def main():
         return 1
     nodes[roots[0]]["rotation"] = quat_mul(rot_y(-90.0), nodes[roots[0]].get("rotation", [0, 0, 0, 1]))
 
+    os.makedirs(os.path.dirname(DST), exist_ok=True)
     write_glb(DST, doc, chunks)
     print("WROTE", os.path.relpath(DST, REPO))
     print("  bones renamed: %d (+Root +90 deg, scene root -90 deg)" % len(renamed))
