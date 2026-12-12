@@ -57,7 +57,7 @@ func setup_score(home: String, away: String, home_col: Color, away_col: Color) -
 	home_color = home_col
 	away_color = away_col
 	var w := CLOCK_W + 2.0 + (STRIPE_W + TEAM_W + DIGIT_W) * 2.0 + 18.0 + 2.0 + ADDED_W + 8.0
-	custom_minimum_size = Vector2(w, BAR_H + 14.0)
+	custom_minimum_size = Vector2(w, BAR_H + 4.0)
 	size = custom_minimum_size
 
 func setup_channel(name_text: String, tag_text: String) -> void:
@@ -167,18 +167,6 @@ func _draw_score() -> void:
 		var ax := x + score_w + 2.0
 		_panel(Rect2(ax, y0, ADDED_W, BAR_H), Color("27333e", 0.98), Vector4(0, 3, 3, 0), false)
 		_text(_font_bold, "+%d" % added_minutes, Vector2(ax + ADDED_W * 0.5, y0 + BAR_H * 0.52), 14, Color.WHITE)
-
- _draw_crest(at: Vector2) -> void:
-	draw_circle(at + Vector2(0, 1.5), CREST_R + 1.5, Color(0, 0, 0, 0.35))
-	draw_circle(at, CREST_R, Color("f6f4f9"))
-	draw_circle(at, CREST_R - 2.5, Color("290a45"))
-	draw_circle(at, CREST_R - 5.5, Color("5c1c94"))
-	var points := PackedVector2Array()
-	for i in 10:
-		var radius := 8.0 if i % 2 == 0 else 3.4
-		var angle := -PI * 0.5 + float(i) * PI / 5.0
-		points.append(at + Vector2(cos(angle), sin(angle)) * radius)
-	draw_colored_polygon(points, accent_gold)
 
 func _draw_channel() -> void:
 	if _logo != null:
