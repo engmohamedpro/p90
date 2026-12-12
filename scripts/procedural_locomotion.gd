@@ -102,6 +102,19 @@ var _w_leg := 0.0
 var _w_up := 0.0
 var _ankle_units := 0.0                   # ankle height in skeleton units (scale independent)
 
+# The arm is a linked chain, not a single rigid pendulum. The upper arm leads,
+# the forearm follows with a little delay, and the wrist follows the forearm.
+# These are presentation-only filters; the deterministic gait core remains unchanged.
+@export_group("Arm follow-through")
+@export_range(0.02, 0.12, 0.005) var upper_arm_response := 0.045
+@export_range(0.03, 0.18, 0.005) var forearm_response := 0.085
+@export_range(0.02, 0.15, 0.005) var wrist_response := 0.065
+@export_range(0.0, 0.25, 0.005) var elbow_flex_variation := 0.10
+@export_range(0.0, 0.15, 0.005) var wrist_follow_amount := 0.045
+var _arm_upper_angle := PackedFloat32Array([0.0, 0.0])
+var _arm_fore_angle := PackedFloat32Array([0.0, 0.0])
+var _arm_wrist_angle := PackedFloat32Array([0.0, 0.0])
+
 func setup(skeleton: Skeleton3D, root: Node3D) -> bool:
         _skel = skeleton
         _root = root
@@ -224,7 +237,7 @@ func update(dt: float, velocity: Vector2, face: Vector2, leg_w: float, upper_w: 
         if _w_leg >= 0.01:
                 _pelvis_pose(c, _w_leg)
         if _w_up >= 0.01:
-                _upper_pose(c, _w_up)
+                _upper_pose(c, _w_up, dt)
         if _w_leg >= 0.01:
                 for i in 2:
                         _leg_pose(c, i, back, _w_leg)
@@ -251,12 +264,32 @@ func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
         _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + parent_basis.inverse() * ((target - mid) * w))
 
 # ---- trunk and arms ---------------------------------------------------------------------------------
-func _upper_pose(c, w: float) -> void:
+func _upper_pose(c, w: float, dt: float) -> void:
         _trunk_pose(c, w)
+        # A footballer's arm swing is a shoulder-led chain. The upper arm follows
+        # the gait, the forearm trails it, and the hand makes a smaller final follow.
+        # Exponential filters are stable at both 30 Hz simulation and 60 Hz rendering.
+        var upper_alpha := 1.0 - exp(-dt / maxf(0.001, upper_arm_response))
+        var fore_alpha := 1.0 - exp(-dt / maxf(0.001, forearm_response))
+        var wrist_alpha := 1.0 - exp(-dt / maxf(0.001, wrist_response))
         for i in 2:
                 var swing: float = c.arm_swing[i]
-                _aim_sagittal(_uarm[i], _farm[i], swing, w)
-                _aim_sagittal(_farm[i], _hand[i], swing + c.elbow, w)
+                _arm_upper_angle[i] = lerpf(_arm_upper_angle[i], swing, upper_alpha)
+
+                # Elbow flex is not locked at one angle through the whole stride.
+                # It opens slightly on the rear swing and closes as the arm drives forward.
+                var elbow_phase := sin(_arm_upper_angle[i] * 1.8)
+                var elbow_target := c.elbow + elbow_phase * elbow_flex_variation
+                var fore_target := _arm_upper_angle[i] + elbow_target
+                _arm_fore_angle[i] = lerpf(_arm_fore_angle[i], fore_target, fore_alpha)
+
+                # Small wrist compensation keeps the hand from looking bolted to the forearm.
+                var wrist_target := (_arm_fore_angle[i] - fore_target) * wrist_follow_amount
+                _arm_wrist_angle[i] = lerpf(_arm_wrist_angle[i], wrist_target, wrist_alpha)
+
+                _aim_sagittal(_uarm[i], _farm[i], _arm_upper_angle[i], w)
+                _aim_sagittal(_farm[i], _hand[i], _arm_fore_angle[i], w)
+                _twist(_hand[i], Vector3(0, 0, 1), _arm_wrist_angle[i] * w)
 
 # Lean, bank and shoulders against the hips (no arms).
 func _trunk_pose(c, w: float) -> void:
