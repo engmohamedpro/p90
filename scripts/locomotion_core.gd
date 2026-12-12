@@ -224,10 +224,10 @@ func _consider_steps(dt: float) -> void:
                 var j := 1 - i
                 var rest := _rest(i, pos, fwd)
                 var e := foot_xz[i] - rest
-                var forced := (e - ahead).length() > leg_length * 0.97
-                # 0.97 leg lengths: a true emergency (a teleport or a huge shove). Below that the
-                # gait must absorb it by stepping, not by opening an early lift — an early lift
-                # while the other foot is still swinging is exactly the float the gait must never do.
+                var forced := (e - ahead).length() > leg_length * 1.15
+                # Only a genuine displacement discontinuity (teleport / hard external shove)
+                # may bypass anti-phase. Normal backpedal and lateral recovery must wait for
+                # the partner's landing; otherwise a recovery step becomes an unintended flight.
                 var want := forced
                 if speed > 0.3:
                         var lag := (rest + ahead - foot_xz[i]).dot(dir)
