@@ -482,8 +482,8 @@ func _organic(c, dt: float) -> void:
         _o_prev_vy = c.pelvis_vy
         var a_side: float = clampf(c.accel.dot(Vector2(-c.fwd.y, c.fwd.x)), -8.0, 8.0)
         # Footfall impacts: a soft chest, and a head that lags behind it.
-        _o_chest = _o_spring(_o_chest, 0.0, 75.0, 7.5, 0.20 * ay, dt)
-        _o_head = _o_spring(_o_head, 0.0, 45.0, 5.0, 0.26 * ay, dt)
+        _o_chest = _o_spring(_o_chest, 0.0, 75.0, 7.5, 0.07 * ay, dt)
+        _o_head = _o_spring(_o_head, 0.0, 45.0, 5.0, 0.10 * ay, dt)
         _o_side = _o_spring(_o_side, 0.0, 55.0, 6.0, -0.035 * a_side, dt)
         var tilt := _o_tilt * sp
         # Spine back over the standing leg, shoulders level, head level.
@@ -492,9 +492,9 @@ func _organic(c, dt: float) -> void:
         _twist(_spine2, Vector3(1, 0, 0), -spine_roll)
         _twist(_head, Vector3(1, 0, 0), 0.03 * tilt + 0.0 * _o_side.x)
         # Soft chest: pitch kicked by each footfall; the head follows with a lag and keeps the eyes level.
-        var chest_nod := clampf(_o_chest.x, -0.12, 0.12)
+        var chest_nod := clampf(_o_chest.x, -0.065, 0.065)
         _twist(_spine2, Vector3(0, 0, 1), -chest_nod)
-        _twist(_head, Vector3(0, 0, 1), (clampf(_o_head.x, -0.14, 0.14) - 0.6 * chest_nod) * -1.0)
+        _twist(_head, Vector3(0, 0, 1), (clampf(_o_head.x, -0.08, 0.08) - 0.6 * chest_nod) * -1.0)
         # Breathing.
         var rate := 1.3 + 2.4 * sp
         var breath := sin(_o_clock * rate + _o_breath)
