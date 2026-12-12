@@ -40,7 +40,6 @@ var _speed_button: Button
 var _pause_button: Button
 var _camera_button: Button
 var _roles_button: Button
-var _sound_button: Button
 var _speed := 0
 var _roles := false
 var _refresh := 0.0
@@ -81,8 +80,6 @@ func setup(main) -> void:
         add_child(_score)
         _font = _score.broadcast_font(false)
         _font_bold = _score.broadcast_font(true)
-
-        var tv: Dictionary = main.cfg.get("broadcast", {})
 
         _fps = _label("", 15, true)
         add_child(_fps)
@@ -135,7 +132,6 @@ func reset() -> void:
         _banner_time = 0.0
         _commentary_panel.visible = false
         _commentary_time = 0.0
-        _lower_panel.visible = false
         _last_identified = -2
         _stats.visible = false
         _update_score()
@@ -168,13 +164,6 @@ func toggle_roles() -> void:
         _main.set_labels(_roles)
         _roles_button.text = "Roles: ON" if _roles else "Roles: OFF"
 
-func toggle_sound() -> void:
-        if _main.audio == null:
-                return
-        var on: bool = not bool(_main.audio.muted)
-        _main.audio.set_muted(on)
-        if _sound_button != null:
-                _sound_button.text = "Sound: OFF" if on else "Sound: ON"
 
 func toggle_stats() -> void:
         _auto_stats = false
@@ -220,9 +209,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
                 return
         match (event as InputEventKey).keycode:
                 KEY_H:
-                        toggle_controls()
-                KEY_M:
-                        toggle_sound()
+                        toggle_controls()()
                 KEY_G:
                         cycle_quality()
                 KEY_B:
@@ -417,7 +404,6 @@ func _build_broadcast_graphics() -> void:
 func _layout_bottom_overlays() -> void:
         var base_y := -74.0 if _controls_visible else -20.0
         _commentary_panel.offset_bottom = base_y
-        _lower_panel.offset_bottom = base_y - 38.0
 
 func _player_name(p) -> String:
         var key: String = _main.roster_key(p)
