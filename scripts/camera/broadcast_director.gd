@@ -29,9 +29,7 @@ func trigger_stinger(label: String = "") -> void:
 
 func on_event(kind: String, _sim, _views: Array, _ball_world: Vector3) -> void:
 	match kind:
-		"goal":
-			_pending_goal_replay = true
-			_goal_delay = 1.4
+		# Goal replays are disabled; live broadcast presentation continues uninterrupted.
 		"half", "full":
 			trigger_stinger("HALF TIME" if kind == "half" else "FULL TIME")
 
