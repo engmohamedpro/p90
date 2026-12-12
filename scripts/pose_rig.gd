@@ -416,17 +416,18 @@ func _twist(bone: int, axis: Vector3, angle: float) -> void:
 # The pelvis, hips, chest, shoulders and head may not sink into the grass: if a pose puts one below its
 # clearance, the whole body is lifted by the worst case (the limbs are solved afterwards from the new pelvis).
 func _keep_trunk_above_ground() -> void:
-        var worst := 0.0
-        var parts := [[_pelvis, 0.10], [_spine2, 0.12], [_head, 0.10], [_uarm[0], 0.06], [_uarm[1], 0.06], [loco._thigh[0], 0.08], [loco._thigh[1], 0.08]]
-        for part in parts:
-                var o: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(part[0]).origin
-                worst = maxf(worst, float(part[1]) - (o.y - _g.y))
-        if worst <= 0.004:
+        # Only the pelvis is allowed to drive a whole-body ground correction.
+        # Using the animated spine, head, arms or thighs here made their normal
+        # stride/action motion move the pelvis vertically every frame. That hard
+        # max() correction showed up as the entire upper body popping up/down.
+        var pelvis_world: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(_pelvis).origin
+        var correction := 0.10 - (pelvis_world.y - _g.y)
+        if correction <= 0.004:
                 return
         var inv := _skel.global_transform.affine_inverse()
         var parent := _skel.get_bone_parent(_pelvis)
         var pb := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
-        _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + pb.inverse() * (inv.basis * Vector3(0.0, worst, 0.0)))
+        _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + pb.inverse() * (inv.basis * Vector3(0.0, correction, 0.0)))
 
 
 # ---- the organic layer ---------------------------------------------------------------------------------------
