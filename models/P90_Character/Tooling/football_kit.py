@@ -53,6 +53,19 @@ def _vertex_normals(pos, idx):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
+def _welded_normals(pos, idx):
+    """Smooth normals that agree across UV seams (vertices at the same place share one normal)."""
+    key = np.round(pos.astype(np.float64) * 1e4).astype(np.int64)
+    _, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.reshape(-1)
+    acc = np.zeros((inv.max() + 1, 3))
+    fn = np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])
+    for k in range(3):
+        np.add.at(acc, inv[idx[:, k]], fn)
+    n = acc[inv]
+    return (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)).astype(np.float32)
+
+
 def shorts(m, J):
     """Loose football shorts, generated from scratch (the authored mesh has no inseam, so it
     cannot be stretched into legs). One 16-sided hip tube splits at the crotch into two leg tubes
@@ -185,7 +198,7 @@ def shirt(m, J):
         if y < TOP:
             pos[i, 1] = TOP - (TOP - y) * (1.0 + (ks - 1.0) * torso)
         if hem[i]:                                           # one clean hem, slightly curved up at the sides
-            pos[i, 1] = NEW + 0.03 * float(smooth(abs(pos[i, 0]) / 0.24))
+            pos[i, 1] = NEW + 0.008 * float(smooth(abs(pos[i, 0]) / 0.24))
     # keep every torso vertex outside the shorts' hip ellipse (plus a margin), whatever the original mesh did
     for i in range(len(pos)):
         if sleeve[i] > 0.5 or pos[i, 1] > 1.15 or pos[i, 1] < 0.88:
@@ -220,6 +233,7 @@ def shirt(m, J):
             k = int(np.argmin(w))
             j[k], w[k] = pel, w[k] + moved
         m.joints[i], m.weights[i] = j, w / max(float(w.sum()), 1e-6)
+    m.nrm = _welded_normals(m.pos, m.idx)
     m.uv2 = m.pos[:, :2].copy()
     m.color = np.zeros((len(pos), 4), dtype=np.float32)
     m.color[:, 0] = sleeve
