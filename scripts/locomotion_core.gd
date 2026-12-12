@@ -240,19 +240,17 @@ func _consider_steps(dt: float) -> void:
                 # A planted boot cannot twist with the torso. Once it reaches its yaw limit,
                 # release it as an emergency step instead of waiting behind the partner-swing gate.
                 forced = forced or yaw_off > turn_limit
-                # Match the integration metric: reach is the full 3D hip-to-ankle distance,
-                # not just the horizontal projection. Use the current pelvis height and the
-                # predicted horizontal body position so the emergency step starts before IK
-                # has already stretched the planted leg past its usable range.
-                var hip_xz := pos + ahead + _left(fwd) * hip_half_width * side(i)
+                # Use the current full 3D hip-to-ankle reach. Predicting the body one tick
+                # ahead made ordinary walking feet trigger early, then the emergency bypass
+                # lifted the support leg while its partner was still airborne.
+                var hip_xz := pos + _left(fwd) * hip_half_width * side(i)
                 var hip_d := hip_xz.distance_to(foot_xz[i])
                 var hip_dy := pelvis_h - (foot_h[i] + ankle_height)
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
+                # Reach requests a step, but does not bypass anti-phase. The pelvis solver
+                # lowers the body over the remaining planted foot while the partner lands.
                 want = want or hip_reach > reach_trigger
-                # Reach emergencies bypass the anti-phase gate; a planted foot must not
-                # remain locked merely to preserve cadence while the leg is overextended.
-                forced = forced or hip_reach > reach_trigger
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
