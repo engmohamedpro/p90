@@ -4,7 +4,6 @@
 #                 with the ball      PASS  THRU  LOB(cross)  SHOOT (hold to charge, stick aims)
 #                 without the ball   TACK  SLIDE PRESS(hold) SWITCH
 #               and SPRINT (hold) beside them
-#   top right   PLAY/WATCH (hand the team back to the AI), PAUSE, CAM
 # The stick is camera-relative: up on the stick is "away from the camera".
 extends CanvasLayer
 
@@ -70,10 +69,6 @@ func _button_center(btn: String) -> Vector2:
 func _button_radius(btn: String) -> float:
 	return (40.0 if btn == "SPRINT" else 44.0) * _unit()
 
-func _menu_rect(index: int) -> Rect2:
-	var s: Vector2 = get_viewport().get_visible_rect().size
-	var u := _unit()
-	return Rect2(Vector2(s.x - 116.0 * u, 112.0 * u + float(index) * 50.0 * u), Vector2(100.0 * u, 40.0 * u))
 
 # ------------------------------------------------------------------ input
 func _input(event: InputEvent) -> void:
