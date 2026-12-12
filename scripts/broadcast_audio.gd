@@ -36,17 +36,33 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 
-	# Play only the supplied recording. Missing/invalid audio means silence:
-	# never substitute the legacy procedural crowd bed or roar.
+	# Prefer the compressed Ogg Vorbis recording; keep MP3 as a migration fallback.
+	# Missing/invalid audio remains silent rather than synthesizing a replacement crowd bed.
 	_bed_player = AudioStreamPlayer.new()
 	_bed_player.volume_db = -23.0
 	add_child(_bed_player)
-	var ambience_path := "res://assets/audio/stadium_ambience.mp3"
-	if ResourceLoader.exists(ambience_path):
-		var ambience := load(ambience_path)
-		if ambience is AudioStreamMP3:
+	var ambience_paths := [
+		"res://assets/audio/stadium_ambience.ogg",
+		"res://assets/audio/stadium_ambience.mp3"
+	]
+	for ambience_path in ambience_paths:
+		if not ResourceLoader.exists(ambience_path):
+			continue
+		var ambience := load(ambience_path) as AudioStream
+		if ambience == null:
+			push_warning("P90: Could not load stadium ambience: %s" % ambience_path)
+			continue
+		if ambience is AudioStreamOggVorbis:
+			(ambience as AudioStreamOggVorbis).loop = true
+		elif ambience is AudioStreamMP3:
 			(ambience as AudioStreamMP3).loop = true
-			_bed_player.stream = ambience
+		else:
+			push_warning("P90: Unsupported stadium ambience format: %s" % ambience_path)
+			continue
+		_bed_player.stream = ambience
+		break
+	if _bed_player.stream == null:
+		push_warning("P90: No valid stadium_ambience.ogg or stadium_ambience.mp3 found.")
 
 	_crowd_fx_player = AudioStreamPlayer.new()
 	add_child(_crowd_fx_player)
