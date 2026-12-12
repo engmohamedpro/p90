@@ -40,8 +40,8 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
-@export var stretch_limit := 1.06
-@export var bob_max := 0.14
+@export var stretch_limit := 0.98
+@export var bob_max := 0.10
 @export_group("Legs")
 ## Multiplies the leg length measured from the skeleton.
 @export var leg_length_scale := 1.0
