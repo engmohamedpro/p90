@@ -393,12 +393,16 @@ func _athletic_biomechanics(s: Dictionary) -> void:
 		return
 	if s.holding:
 		return
-	# Keep this correction subtle: the gait core already supplies arm swing and pelvis twist.
+	# The final visible shoulder counter-rotation belongs here, after PoseRig and
+	# the soft-joint spring have written the skeleton. Keep it active from walking pace.
+	var gait_blend := smoothstep(0.25, 0.9, _speed)
+	var swing := sin(_phase * TAU)
+	_twist(_spine, Vector3.UP, 0.075 * gait_blend * swing)
+	_twist(_chest, Vector3.UP, 0.11 * gait_blend * swing)
+
+	# Add extra arm drive only at sprint pace; walking already gets the shoulder motion above.
 	var sprint_blend := smoothstep(3.0, 6.8, _speed) * 0.28
 	if sprint_blend > 0.02:
-		var swing := sin(_phase * TAU)
-		_twist(_spine, Vector3.UP, 0.095 * sprint_blend * swing)
-		_twist(_chest, Vector3.UP, 0.11 * sprint_blend * swing)
 		_twist(_arms[0][0], Vector3(0, 0, 1), 0.28 * sprint_blend * swing)
 		_twist(_arms[1][0], Vector3(0, 0, 1), -0.28 * sprint_blend * swing)
 		_twist(_arms[0][1], Vector3(0, 0, 1), 0.28 * sprint_blend)
