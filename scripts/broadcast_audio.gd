@@ -40,10 +40,11 @@ func _ready() -> void:
 	# Use the supplied recorded stadium ambience when present. Keep the procedural
 	# bed as a safe fallback until the user adds the OGG asset to the project.
 	_bed_player = _loop_player(_synth_stadium_bed(rng, 6.0), -23.0)
-	var ambience := load("res://assets/audio/stadium_ambience.ogg")
-	if ambience is AudioStreamOggVorbis:
-		(ambience as AudioStreamOggVorbis).loop = true
-		_bed_player.stream = ambience
+	if ResourceLoader.exists("res://assets/audio/stadium_ambience.ogg"):
+		var ambience := load("res://assets/audio/stadium_ambience.ogg")
+		if ambience is AudioStreamOggVorbis:
+			(ambience as AudioStreamOggVorbis).loop = true
+			_bed_player.stream = ambience
 	_roar_player = _loop_player(_synth_stadium_roar(rng, 4.5), -52.0)
 
 	_crowd_fx_player = AudioStreamPlayer.new()
