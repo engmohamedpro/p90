@@ -394,6 +394,13 @@ func _pelvis(dt: float) -> void:
         pelvis_h = target + (err + carry * dt) * decay
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
         pelvis_h = clampf(pelvis_h, stand_height() * 0.7, stand_height() + 0.05)
+        if supports > 0:
+                # The damped spring is allowed to lag its target, but never above the
+                # geometric reach of a planted leg. Otherwise the core reports a planted
+                # foot while the view's IK has already clamped the ankle short of it.
+                if pelvis_h > best:
+                        pelvis_h = best
+                        pelvis_vy = minf(pelvis_vy, 0.0)
         var side_load := 0.0
         for i in 2:
                 if swinging[i] == 0 and i != kick_foot:
