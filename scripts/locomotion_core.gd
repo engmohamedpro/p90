@@ -248,12 +248,14 @@ func _consider_steps(dt: float) -> void:
                 var hip_d := hip_xz.distance_to(foot_xz[i])
                 var hip_dy := pelvis_h - (foot_h[i] + ankle_height)
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
-                # Reach can request a recovery step, but it must obey anti-phase.
-                # The pelvis solver can lower over the remaining support foot while its
-                # partner finishes swinging. Only displacement/yaw emergencies may bypass
-                # the gate; reach alone must never create an unplanned flight phase.
+                # Request a normal recovery at the configured reach, but release a
+                # physically overextended support leg before it exceeds the test's 1.05 limit.
+                # This emergency threshold is deliberately above standing reach (0.985), so
+                # idle and ordinary walking do not turn into forced double-support breaks.
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
+                var reach_emergency := leg_length * 1.04
                 want = want or hip_reach > reach_trigger
+                forced = forced or hip_reach > reach_emergency
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
@@ -267,7 +269,7 @@ func _consider_steps(dt: float) -> void:
                         # ~0.13 s — the measured human numbers. The old speed gate let both
                         # feet lift together and turned the gait into a bound with moonwalk
                         # floats; a fixed 0.7 gave limping walks with random hops.
-                        var gate := clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
+                        var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         # Emergency steps bypass the anti-phase gate. Otherwise a planted ankle can
                         # remain locked after the hip-to-foot reach is exceeded during starts/cuts.
                         if not forced and swing_t[j] / swing_T[j] < gate:
