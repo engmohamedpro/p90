@@ -278,13 +278,15 @@ func _upper_pose(c, w: float, dt: float) -> void:
 
                 # Elbow flex is not locked at one angle through the whole stride.
                 # It opens slightly on the rear swing and closes as the arm drives forward.
-                var elbow_phase := sin(_arm_upper_angle[i] * 1.8)
-                var elbow_target := c.elbow + elbow_phase * elbow_flex_variation
-                var fore_target := _arm_upper_angle[i] + elbow_target
+                var elbow_phase: float = sin(_arm_upper_angle[i] * 1.8)
+                # c is intentionally generic (it may be an external LocomotionCore),
+                # so cast its dynamic elbow value before doing typed angle math.
+                var elbow_target: float = float(c.elbow) + elbow_phase * elbow_flex_variation
+                var fore_target: float = _arm_upper_angle[i] + elbow_target
                 _arm_fore_angle[i] = lerpf(_arm_fore_angle[i], fore_target, fore_alpha)
 
                 # Small wrist compensation keeps the hand from looking bolted to the forearm.
-                var wrist_target := (_arm_fore_angle[i] - fore_target) * wrist_follow_amount
+                var wrist_target: float = (_arm_fore_angle[i] - fore_target) * wrist_follow_amount
                 _arm_wrist_angle[i] = lerpf(_arm_wrist_angle[i], wrist_target, wrist_alpha)
 
                 _aim_sagittal(_uarm[i], _farm[i], _arm_upper_angle[i], w)
