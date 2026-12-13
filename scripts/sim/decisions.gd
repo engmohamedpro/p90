@@ -374,26 +374,29 @@ func _pass_options(sim, p) -> Array:
 				var give_go := u + one_two_boost * float(p.r.passing) * maxf(0.4, float(p.r.run_rate) + 0.35)
 				out.append([give_go, "pass", {"receiver": q.id, "point": point, "arrive": 5.0, "one_two": true}])
 
-		# Through ball into the space ahead of a forward runner.
+		# Evaluate a short split pass and a longer channel pass separately.
+		# The runner's movement and the defender's recovery decide which is selected.
 		if q.role in ["W", "ST", "AM", "CM", "FB"] and rl.x > bl.x - 6.0 and rl.x > -15.0 and rl.x <= line + absf(sim.gauss(0.9)) and float(p.r.through_w) > 0.35:
-			var lead := 7.0 + (6.0 if q.run_t > 0.0 else 0.0)
-			var tl2 := Vector2(minf(rl.x + lead, 47.5), rl.y * (0.78 if absf(rl.y) < 18.0 else 0.92))
-			if tl2.x - rl.x < 3.5:
-				continue
-			var space_point: Vector2 = sim.world(tl2.x, tl2.y, p.team)
-			var tr: float = q.pos.distance_to(space_point) / float(q.r.top_speed) + (0.15 if q.run_t > 0.0 else 0.45)
-			var td := 9.0
-			for o in sim.team_players(1 - p.team):
-				var react := 0.2 if o.is_gk else 0.45
-				td = minf(td, o.pos.distance_to(space_point) / float(o.r.top_speed) + react)
-			var anticipation: float = TacticalAwareness.mental(p, "anticipation")
-			var win := clampf(0.38 + (td - tr) * (0.58 + anticipation * 0.14), 0.0, 0.94)
-			var dist: float = p.pos.distance_to(space_point)
-			var over := dist > 24.0
-			var ps2 := win * lane(sim, p, space_point, over, 3.5) * accuracy * (0.7 if over else 1.0)
-			var u2: float = ps2 * (value(tl2) * 1.15 + (0.025 if in_attack else 0.016)) - (1.0 - ps2) * cost
-			u2 *= float(p.r.through_w) * sim.style(p.team, "direct") * lerpf(0.72, 1.35, directness) * lerpf(0.85, 1.15, creativity) if u2 > 0.0 else 1.0
-			out.append([u2 - _awkward(sim, p, space_point), "pass", {"receiver": q.id, "point": space_point, "lofted": over, "arrive": 3.5, "through": true}])
+			for lead in [4.5, 10.5]:
+				var tl2 := Vector2(minf(rl.x + lead + (4.0 if q.run_t > 0.0 else 0.0), 47.5), rl.y * (0.78 if absf(rl.y) < 18.0 else 0.92))
+				if tl2.x - rl.x < 2.8:
+					continue
+				var space_point: Vector2 = sim.world(tl2.x, tl2.y, p.team)
+				var tr: float = q.pos.distance_to(space_point) / maxf(1.0, float(q.r.top_speed)) + (0.12 if q.run_t > 0.0 else 0.38)
+				var td := 9.0
+				for o in sim.team_players(1 - p.team):
+					var react := 0.2 if o.is_gk else 0.45
+					var predicted_o: Vector2 = o.pos + o.vel * 0.25
+					td = minf(td, predicted_o.distance_to(space_point) / maxf(1.0, float(o.r.top_speed)) + react)
+				var anticipation: float = TacticalAwareness.mental(p, "anticipation")
+				var win := clampf(0.38 + (td - tr) * (0.58 + anticipation * 0.14), 0.0, 0.94)
+				var dist: float = p.pos.distance_to(space_point)
+				var over := dist > 24.0
+				var arrive_time := 3.5 if lead < 7.0 else 4.1
+				var ps2 := win * lane(sim, p, space_point, over, arrive_time) * accuracy * (0.7 if over else 1.0)
+				var u2: float = ps2 * (value(tl2) * 1.15 + (0.025 if in_attack else 0.016)) - (1.0 - ps2) * cost
+				u2 *= float(p.r.through_w) * sim.style(p.team, "direct") * lerpf(0.72, 1.35, directness) * lerpf(0.85, 1.15, creativity) if u2 > 0.0 else 1.0
+				out.append([u2 - _awkward(sim, p, space_point), "pass", {"receiver": q.id, "point": space_point, "lofted": over, "arrive": arrive_time, "through": true, "through_length": lead}])
 	return out
 
 func _awkward(sim, p, point: Vector2) -> float:
@@ -662,6 +665,8 @@ func _kick_variant(type: String, data: Dictionary, vel_len: float) -> String:
 	if type == "cross":
 		if bool(data.get("cutback", false)):
 			return "cutback"
+		if bool(data.get("ground_cross", false)):
+			return "ground_cross"
 		return "whipped" if (bool(data.get("driven", false)) or vel_len > 4.2) else "floated"
 	if bool(data.get("one_two", false)):
 		return "one_two"
@@ -971,7 +976,7 @@ func _boot_reaches(sim, p) -> bool:
 # The chest takes the pace off a high ball and drops it just in front of the feet.
 func _chest_touch(sim, p) -> void:
 	var ball = sim.ball
-	if ball.owner != p.id or p.pos.distance_to(ball.ground()) > 1.3 or ball.pos.y < 0.5 or ball.pos.y > 1.9:
+	if ball.owner != p.id or p.pos.distance_to(ball.ground()) > 1.45 or ball.pos.y < 0.5 or ball.pos.y > 2.25:
 		return
 	var control: float = float(p.r.control)
 	var space: float = sim.nearest_distance(p.pos, 1 - p.team)
@@ -983,7 +988,8 @@ func _chest_touch(sim, p) -> void:
 		push_s = lerpf(0.35, 0.75, control)      # the chest gives with the ball: it drops almost dead
 	var v: Vector2 = p.vel * 0.92 + dir * push_s
 	v = v.rotated(sim.gauss((1.0 - control) * 0.16))
-	ball.vel = Vector3(v.x, 1.45 if variant == "chest_turn" else 1.7 + sim.gauss((1.0 - control) * 0.45), v.y)
+	var drop_lift := 0.35 if ball.pos.y > 1.85 else (1.0 if ball.pos.y > 1.35 else 1.7)
+	ball.vel = Vector3(v.x, drop_lift + sim.gauss((1.0 - control) * 0.35), v.y)
 	ball.spin = Vector3.ZERO
 	ball.struck(1.5)
 	p.touch_since = 0.0
@@ -1253,9 +1259,17 @@ func _strike(sim, p) -> void:
 			sigma *= 1.2
 	match type:
 		"cross":
-			turn = ball.spin_for(to, 14.0, -foot * sim.rng.randf_range(28.0, 52.0))
-			velocity = ball.solve_air(to, 1.85, 0.75 + 0.026 * d, turn)
-			sigma *= 0.85
+			if bool(data.get("ground_cross", false)):
+				# A hard, low delivery across the box; it must beat the first
+				# defender and arrive at a playable pace for the runner.
+				velocity = ball.solve_ground(to, float(data.get("arrive", 5.8)))
+				velocity.y = 0.28
+				turn = ball.spin_for(to, 7.0, -foot * 5.0)
+				sigma *= 0.92
+			else:
+				turn = ball.spin_for(to, 14.0, -foot * sim.rng.randf_range(28.0, 52.0))
+				velocity = ball.solve_air(to, 1.85, 0.75 + 0.026 * d, turn)
+				sigma *= 0.85
 		"long", "clear":
 			turn = ball.spin_for(to, 30.0, sim.gauss(10.0))
 			velocity = ball.solve_air(to, 0.8, 1.2 + 0.022 * d, turn)
@@ -1982,7 +1996,9 @@ func _anticipate(sim) -> void:
 	if sim.phase != "play" or ball.held or ball.kind == "shot":
 		return
 	var flat_speed := Vector2(ball.vel.x, ball.vel.z).length()
-	if flat_speed < 2.5 or ball.pos.y > 2.0:
+	# High deliveries remain playable: the receiver can adjust under the ball
+	# and cushion with the upper body, or contest it with the existing header duel.
+	if flat_speed < 1.8 or ball.pos.y > 2.55:
 		return
 	var at: Vector2 = ball.ground()
 	var path := PackedVector3Array()
@@ -2008,7 +2024,7 @@ func _anticipate(sim) -> void:
 		var hit := -1
 		for i in path.size():
 			var q: Vector3 = path[i]
-			if q.y > 1.5:
+			if q.y > 2.35:
 				continue
 			var t: float = i * 0.1
 			if p.pos.distance_to(Vector2(q.x, q.z)) - 0.6 <= top * 0.9 * maxf(0.0, t - delay):
@@ -2127,8 +2143,8 @@ func _receive_attempt(sim, p) -> void:
 	var gap: float = rel.length()
 	var rel_v : Vector2 = Vector2(ball.vel.x, ball.vel.z) - p.vel
 	var closing: float = -rel.normalized().dot(rel_v) if gap > 0.01 else 1.0
-	var height_ok: bool = (ball.pos.y > 0.4 and ball.pos.y < 1.8) if chest else ball.pos.y < 0.65
-	var reach: float = 1.15
+	var height_ok: bool = (ball.pos.y > 0.4 and ball.pos.y < 2.25) if chest else ball.pos.y < 0.65
+	var reach: float = 1.30
 	if gap > reach or not height_ok:
 		# Early or late by a few hundredths: hold the pose and look again, else it is a miss.
 		var waits: int = int(p.act.get("waits", 0))
@@ -2149,6 +2165,7 @@ func _receive_attempt(sim, p) -> void:
 	difficulty += maxf(0.0, pace - 8.0) * 0.045             # hard-hit ball
 	difficulty += clampf((gap - 0.5) / 0.65, 0.0, 1.0) * 0.30  # stretching for it
 	difficulty += 0.12 if ball.pos.y > 0.3 else 0.0           # bouncing or dropping
+	difficulty += clampf((ball.pos.y - 1.2) / 1.0, 0.0, 0.18) # higher upper-body control is harder
 	difficulty += 0.12 if rival else 0.0                      # not set to receive it
 	difficulty += clampf((2.0 - space) / 2.0, 0.0, 1.0) * 0.10 # marker on his back
 	difficulty += 0.08 if p.vel.length() > 5.0 else 0.0       # receiving at full stride

@@ -973,20 +973,32 @@ func _net() -> void:
 		return
 	var side := signf(ball.pos.x)
 	var hit := 0.0
+	# The back panel yields and absorbs most of the shot energy instead of acting
+	# like a rigid wall; the small rebound lets the ball settle inside the goal.
 	if depth > 2.0 - Ball.R:
 		ball.pos.x = side * (HL + 2.0 - Ball.R)
-		hit = maxf(hit, ball.vel.x * side)
-		ball.vel = Vector3(-ball.vel.x * 0.08, ball.vel.y * 0.45, ball.vel.z * 0.45)
-		ball.spin *= 0.3
+		var into_back := ball.vel.x * side
+		if into_back > 0.0:
+			hit = maxf(hit, into_back)
+			ball.vel = Vector3(-into_back * 0.12 * side, ball.vel.y * 0.82, ball.vel.z * 0.78)
+			ball.spin *= 0.72
+	# Side panels damp lateral speed while preserving enough vertical motion for
+	# a rising ball to drop naturally after it is caught by the net.
 	if absf(ball.pos.z) > 3.7 - Ball.R:
-		hit = maxf(hit, absf(ball.vel.z))
+		var into_side := absf(ball.vel.z)
 		ball.pos.z = signf(ball.pos.z) * (3.7 - Ball.R)
-		ball.vel = Vector3(ball.vel.x * 0.5, ball.vel.y * 0.6, -ball.vel.z * 0.08)
+		if ball.vel.z * signf(ball.pos.z) > 0.0:
+			hit = maxf(hit, into_side)
+			ball.vel = Vector3(ball.vel.x * 0.82, ball.vel.y * 0.88, -ball.vel.z * 0.12)
+			ball.spin *= 0.82
 	var roof := 2.44 - 0.27 * clampf(depth, 0.0, 2.0)
 	if ball.pos.y > roof - Ball.R:
-		hit = maxf(hit, ball.vel.y)
+		var into_roof := maxf(0.0, ball.vel.y)
 		ball.pos.y = roof - Ball.R
-		ball.vel = Vector3(ball.vel.x * 0.5, minf(0.0, -ball.vel.y * 0.1), ball.vel.z * 0.6)
+		if into_roof > 0.0:
+			hit = maxf(hit, into_roof)
+			ball.vel = Vector3(ball.vel.x * 0.82, -into_roof * 0.10, ball.vel.z * 0.82)
+			ball.spin *= 0.8
 	if hit > 1.5:
 		net_hit = {"at": ball.pos, "speed": hit, "serial": int(net_hit.get("serial", 0)) + 1}
 

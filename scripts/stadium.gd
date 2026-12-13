@@ -656,8 +656,9 @@ func _fascia_material() -> StandardMaterial3D:
 func ripple(at: Vector3, speed: float) -> void:
 	_hit_net = 0 if at.x < 0.0 else 1
 	_hit_time = 0.0
-	_hit_push = clampf(speed * 0.022, 0.04, 0.45)
+	_hit_push = clampf(speed * 0.026, 0.05, 0.58)
 	_nets[_hit_net].set_shader_parameter("hit_at", at)
+	_nets[_hit_net].set_shader_parameter("hit_time", 0.0)
 
 func cheer(amount: float) -> void:
 	if crowd != null:
@@ -673,11 +674,12 @@ func advance(delta: float) -> void:
 	if _hit_net < 0 or delta <= 0.0:
 		return
 	_hit_time += delta
-	var push := _hit_push * exp(-_hit_time * 2.8) * cos(_hit_time * 13.0)
-	if _hit_time > 2.5:
+	var push := _hit_push * exp(-_hit_time * 2.35) * cos(_hit_time * 11.5)
+	if _hit_time > 2.8:
 		push = 0.0
 	_nets[_hit_net].set_shader_parameter("push", push)
-	if _hit_time > 2.5:
+	_nets[_hit_net].set_shader_parameter("hit_time", _hit_time)
+	if _hit_time > 2.8:
 		_hit_net = -1
 
 func _crowd_material(rng: RandomNumberGenerator, density: float) -> StandardMaterial3D:

@@ -6,12 +6,19 @@ render_mode cull_disabled, blend_mix, depth_draw_never;
 
 uniform vec4 cord : source_color = vec4(0.95, 0.96, 0.97, 0.78);
 uniform vec3 hit_at = vec3(0.0);
-uniform float push = 0.0;      // metres of displacement at the point of impact
+uniform float push = 0.0;       // metres of displacement at the point of impact
+uniform float hit_time = 0.0;   // seconds since impact; drives the travelling net wave
 uniform float mesh_scale = 10.5; // square cells per metre
 
 void vertex() {
 	float d = distance(VERTEX, hit_at);
-	VERTEX += NORMAL * push * COLOR.r * exp(-d * d / 0.55);
+	float free_edge = COLOR.r;
+	float local_cup = exp(-d * d / 0.42);
+	float wave_front = d - hit_time * 3.15;
+	float travelling_wave = exp(-abs(wave_front) * 2.8) * sin(wave_front * 8.0 - hit_time * 7.5);
+	float settling_wave = exp(-d * 1.15) * sin(hit_time * 10.5 - d * 3.2);
+	float displacement = push * (local_cup * exp(-hit_time * 2.0) + travelling_wave * 0.22 + settling_wave * 0.08);
+	VERTEX += NORMAL * displacement * free_edge;
 }
 
 void fragment() {
@@ -19,9 +26,10 @@ void fragment() {
 	vec2 f = abs(fract(p) - 0.5);
 	float dist_to_cord = min(0.5 - f.x, 0.5 - f.y);
 	float px = max(fwidth(p.x), fwidth(p.y));
-	float thickness = 0.078;
+	float thickness = 0.072;
 	float net_alpha = 1.0 - smoothstep(thickness - px * 0.6, thickness + px * 0.85, dist_to_cord);
-	ALBEDO = cord.rgb;
+	float cord_highlight = 1.0 - smoothstep(thickness * 0.35, thickness * 1.35, dist_to_cord);
+	ALBEDO = cord.rgb * (0.88 + cord_highlight * 0.12);
 	ROUGHNESS = 0.5;
 	SPECULAR = 0.42;
 	ALPHA = net_alpha * cord.a;
