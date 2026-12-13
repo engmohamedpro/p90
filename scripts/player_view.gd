@@ -1137,7 +1137,10 @@ func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void
 			_fall_serial = int(s.serial)
 			var j: Vector2 = s.get("jolt", Vector2.ZERO).limit_length(3.5)
 			var push := Vector3(j.dot(face), 0.0, j.dot(Vector2(-face.y, face.x))) * 0.8
-			_ragdoll.start(Vector3.ZERO, push, action == "fall")
+			# Carry the player's actual approach velocity into the fall. Starting every
+			# ragdoll from zero erased sprint momentum and made collisions look staged.
+			var fall_velocity := Vector3(_local.x, 0.0, _local.y).limit_length(8.5) * 0.72
+			_ragdoll.start(fall_velocity, push, action == "fall")
 		_ragdoll.step(dt)
 		_ragdoll.apply()
 		return
