@@ -214,16 +214,20 @@ func _kick(action: String, side: float, t: float, c: float, core_leg: bool) -> v
 		_swing_leg(kicking, side, t, c, power)
 
 # Fallback boot swing (fake shot, keeper punt, or a core that is not stepped): back, accelerate, through.
+# The lateral ball chase is clamped: a side-foot swing stays compact even when the ball sits wide of the
+# body — sweeping the boot a metre sideways while the torso faces forward is the "not facing its motion"
+# artifact the integration test flags. Real ball contact is owned by the gait core, not this fallback.
 func _swing_leg(i: int, side: float, t: float, c: float, power: float) -> void:
 	var lat := (1.0 if i == 0 else -1.0) * 0.10 * k
+	var reach := clampf(_b.z, -0.34 * k, 0.34 * k)
 	var back := _ramp(t, 0.0, c * 0.75)
 	var through := _ramp(t, c * 0.72, c)
 	var out := _ramp(t, c, c + 0.3)
-	var f: float = lerpf(-0.45 * k * back, _b.x - 0.05, through)
+	var f: float = lerpf(-0.45 * k * back, clampf(_b.x, -0.2 * k, 1.2 * k) - 0.05, through)
 	f = lerpf(f, 0.85 * k * power, out)
 	var u: float = lerpf(0.30 * k * back, maxf(0.06, _b.y - 0.02), through)
 	u = lerpf(u, 0.75 * k * power, out)
-	rig.foot(i, f, u, lat + (_b.z - lat) * through, clampf(back + through, 0.0, 1.0) * (1.0 - _ramp(t, c + 0.45, c + 0.7)), 0.0)
+	rig.foot(i, f, u, lat + (reach - lat) * through, clampf(back + through, 0.0, 1.0) * (1.0 - _ramp(t, c + 0.45, c + 0.7)), 0.0)
 
 # Keeper punt: the ball is dropped from both hands and met on the volley.
 func _punt(t: float, c: float, length: float) -> void:
