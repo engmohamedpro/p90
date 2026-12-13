@@ -184,10 +184,10 @@ func begin_kick_action(sim, p, name: String, data: Dictionary) -> void:
 					hint = 11.0
 					wind = 0.36
 					surface = 1
-		c.set_ball(ball.pos, ball.vel)
-		# Technique now changes the procedural swing as well as the ball solver:
-		# side-foot actions stay compact; laces and aerial deliveries use a longer swing.
-		c.begin_kick(foot, dir, hint, p.act_contact, wind, 0.2, rise, surface)
+	c.set_ball(ball.pos, ball.vel)
+	# Technique now changes the procedural swing as well as the ball solver:
+	# side-foot actions stay compact; laces and aerial deliveries use a longer swing.
+	c.begin_kick(foot, dir, hint, p.act_contact, wind, 0.2, rise, surface)
 
 func end_action(p) -> void:
 	if enabled and p.id >= 0:
