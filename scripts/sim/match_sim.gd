@@ -1170,7 +1170,15 @@ func _update_restart(dt: float) -> void:
 	if not taker.busy():
 		taker.face = (look - taker.pos).normalized()
 		if phase_t >= restart.ready_at:
-			decisions.take_restart(self, taker, type)
+			if type == "corner" and not bool(restart.get("runup_started", false)):
+				# The taker has waited behind the ball; now make a short approach before crossing.
+				var toward_ball := (spot - taker.pos).normalized()
+				var runup_to := spot - (look - spot).normalized() * 0.65
+				restart["runup_started"] = true
+				taker.target = runup_to
+				start_action(taker, "corner_runup", 1.0, {"face": look, "runup_to": runup_to})
+			else:
+				decisions.take_restart(self, taker, type)
 
 # ------------------------------------------------------------------ movement
 func _move(dt: float) -> void:
@@ -1187,6 +1195,16 @@ func _move_player(p: SimPlayer, dt: float) -> void:
 	if p.action != "":
 		if p.is_gk and p.act.has("move_to"):
 			return        # the keeper module drives the dive
+		if p.action == "corner_runup":
+			# Accelerate through a short, two/three-step approach and arrive just behind the ball.
+			var runup_to: Vector2 = p.act.get("runup_to", p.pos)
+			var runup_dir := runup_to - p.pos
+			var desired := runup_dir.normalized() * 3.0 if runup_dir.length() > 0.08 else Vector2.ZERO
+			p.vel = p.vel.move_toward(desired, 8.0 * dt)
+			p.pos += p.vel * dt
+			if p.act.has("face"):
+				_turn(p, p.act.face, 10.0 * dt)
+			return
 		var drag := 2.2
 		if p.action == "slide":
 			drag = 2.0 * ball.surface_roll
