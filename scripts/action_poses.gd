@@ -386,10 +386,17 @@ func _referee_signal(variant: String, t: float, length: float) -> void:
 	rig.body(0.0, 0.0, 0.0, 0.015 * weight, 0.0, 0.0)
 	rig.trunk(0.015 * weight, 0.0, 0.0, 0.0)
 	match variant:
-		"whistle":
-			# Hand rises to the mouth; the opposite arm stays relaxed.
+		"whistle_forward", "whistle_back", "whistle_left", "whistle_right":
+			# Whistle hand at the mouth; the free arm points along the awarded direction.
+			var forward := 0.0
+			var lateral := 0.0
+			match variant:
+				"whistle_forward": forward = 0.86
+				"whistle_back": forward = -0.86
+				"whistle_left": lateral = 0.86
+				"whistle_right": lateral = -0.86
 			rig.hand(1, 0.16 * k, 1.52 * k, -0.13 * k, weight)
-			rig.hand(0, 0.02 * k, 1.02 * k, 0.20 * k, weight * 0.22)
+			rig.hand(0, forward * k, 1.28 * k, lateral * k, weight)
 		"advantage":
 			# Both arms sweep forward and slightly up, held briefly.
 			rig.hand(0, 0.22 * k, 1.30 * k, 0.52 * k, weight)
@@ -400,7 +407,7 @@ func _referee_signal(variant: String, t: float, length: float) -> void:
 			rig.hand(0, 0.0, 1.00 * k, 0.20 * k, weight * 0.18)
 		"goal":
 			# Points toward the centre circle after a goal.
-			rig.hand(0, 0.10 * k, 1.28 * k, 0.86 * k, weight)
+			rig.hand(0, 0.86 * k, 1.28 * k, 0.0, weight)
 			rig.hand(1, 0.0, 1.00 * k, -0.16 * k, weight * 0.18)
 		"indirect":
 			# IFAB indirect-free-kick signal: arm held vertically overhead.
