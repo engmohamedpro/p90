@@ -480,6 +480,25 @@ func _choose(sim, p) -> void:
 				best = {"receiver": receiver, "point": point}
 		if not best.is_empty():
 			options.append([best_u, "cross", best])
+			# Ground delivery: only offer it when a runner attacks the near-post /
+			# central corridor and the low passing lane is not already blocked.
+			var ground_best_u := -1.0
+			var ground_best := {}
+			for q in sim.team_players(p.team):
+				if q == p or q.is_gk or q.down():
+					continue
+				var ql: Vector2 = sim.local(q.pos + q.vel * 0.45, p.team)
+				if ql.x < 34.0 or ql.x > 48.0 or absf(ql.y) > 16.0:
+					continue
+				var ground_point: Vector2 = q.pos + q.vel * 0.55
+				var ground_lane := lane(sim, p, ground_point, false, 5.8)
+				var marker_gap: float = sim.nearest_distance(ground_point, 1 - p.team)
+				var score := ground_lane * clampf(marker_gap / 4.5, 0.18, 1.0) * (0.018 + xg(sim, q, ground_point) * 0.72)
+				if score > ground_best_u:
+					ground_best_u = score
+					ground_best = {"receiver": q.id, "point": ground_point, "ground_cross": true, "driven": true, "arrive": 5.8}
+			if not ground_best.is_empty() and ground_best_u > best_u * 0.58:
+				options.append([ground_best_u, "cross", ground_best])
 
 	# Carry the ball (drive dynamically into open space in midfield/wings, cautious in deep defense).
 	var in_defense: bool = bl.x < -16.0
