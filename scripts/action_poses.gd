@@ -64,7 +64,7 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 		"throw_hold":
 			_throw_hold()
 		"getup", "getup_back":
-			_getup(action == "getup_back", t, length)
+			_getup(action == "getup_back", s, t, length)
 		"cheer":
 			_celebrate(int(s.get("celebrate_style", 0)), float(s.get("celebrate_phase", 0.0)))
 		_:
@@ -113,11 +113,23 @@ func _stance(s: Dictionary, run: float) -> void:
 		rig.trunk(0.06, 0.0, 0.0)
 		return
 	if alert > 0.05 and run < 0.7:
-		# Hands out in front, elbows bent: ready to react.
+		# Goalkeeper set: low centre of gravity, weight slightly forward, hands
+		# separated and visible, with tiny non-looping-in-place readiness shifts.
 		var a := alert * idle
-		var wide := 0.30 if keeper else 0.26
-		rig.hand(0, 0.30 * k, 1.02 * k, wide * k, a * 0.9)
-		rig.hand(1, 0.30 * k, 1.02 * k, -wide * k, a * 0.9)
+		if keeper:
+			var sway := sin(_clock * 2.7) * 0.035 * a
+			var bounce := (0.5 + 0.5 * sin(_clock * 5.4)) * 0.018 * a
+			rig.body(-0.12 * k * a + bounce, 0.0, sway, 0.035 * a, sin(_clock * 2.7) * 0.025 * a, 0.0)
+			rig.trunk(0.18 * a, 0.0, 0.0, 0.04 * a)
+			rig.hand(0, 0.34 * k, 1.12 * k, 0.43 * k, a)
+			rig.hand(1, 0.34 * k, 1.12 * k, -0.43 * k, a)
+			rig.foot(0, -0.025 * k, 0.0, 0.14 * k, a, 0.02)
+			rig.foot(1, -0.025 * k, 0.0, -0.14 * k, a, 0.02)
+		else:
+			# Outfield players keep a narrower ready position.
+			var wide := 0.26
+			rig.hand(0, 0.30 * k, 1.02 * k, wide * k, a * 0.9)
+			rig.hand(1, 0.30 * k, 1.02 * k, -wide * k, a * 0.9)
 	if bool(s.get("despair", 0.0) > 0.0) and run < 0.4:
 		rig.hand(0, 0.12 * k, 1.70 * k, 0.10 * k, 1.0)
 		rig.hand(1, 0.12 * k, 1.70 * k, -0.10 * k, 1.0)
@@ -477,11 +489,20 @@ func _celebrate(style: int, phase_off: float) -> void:
 
 # Getting up after a fall: gather the hands and feet, push the hips up, rise. Face down (`getup`) he pushes
 # up on his hands; face up (`getup_back`) he sits up and rolls onto his feet.
-func _getup(on_back: bool, t: float, length: float) -> void:
+func _getup(on_back: bool, s: Dictionary, t: float, length: float) -> void:
 	var sg := -1.0 if on_back else 1.0
-	var p1 := _ramp(t, 0.0, length * 0.30)
-	var p2 := _ramp(t, length * 0.25, length * 0.62)
-	var p3 := _ramp(t, length * 0.55, length * 0.92)
+	# Light trips recover quickly; a heavy impact takes longer. A tiny deterministic
+	# per-fall offset avoids every player rising on the same metronome.
+	var impact: Vector2 = s.get("jolt", Vector2.ZERO)
+	var effort := clampf(impact.length() / 3.5, 0.0, 1.0)
+	var serial := int(s.get("serial", 0))
+	var variation := 1.0 + sin(float(serial * 17 + 5)) * 0.045
+	var recovery_length := clampf(length * lerpf(0.70, 1.02, effort) * variation, 1.15, length * 1.08)
+	if on_back:
+		recovery_length *= 1.04
+	var p1 := _ramp(t, 0.0, recovery_length * 0.24)
+	var p2 := _ramp(t, recovery_length * 0.20, recovery_length * 0.55)
+	var p3 := _ramp(t, recovery_length * 0.48, recovery_length * 0.86)
 	var pitch := sg * (1.50 * (1.0 - p2) + 0.80 * p2 * (1.0 - p3))
 	var h := lerpf(lerpf(0.20 * k, 0.55 * k, p2), 0.9 * k, p3)
 	rig.body(h - 0.9 * k, 0.0, 0.0, pitch, 0.0, yaw0 * (1.0 - p3))
