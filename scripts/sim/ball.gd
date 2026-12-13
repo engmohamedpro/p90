@@ -124,14 +124,14 @@ func advance(p: Vector3, v: Vector3, w: Vector3, dt: float) -> Array:
 		w = s[2]
 		if p.y <= R:
 			p.y = R
-			if v.y < -0.9:
+			if v.y < -0.65:
 				var down := -v.y
 				var slip := Vector2(v.x + w.z * R, v.z - w.x * R)
 				var grip := minf(GRIP * surface_grip * 1.6 * down, 0.4 * slip.length())
 				var j := -slip.normalized() * grip
 				v = Vector3((v.x + j.x) * 0.93, down * clampf((0.7 - 0.012 * down) * surface_bounce, 0.4, 0.72), (v.z + j.y) * 0.93)
 				w = Vector3(w.x - j.y * 1.5 / R, w.y * 0.7, w.z + j.x * 1.5 / R)
-				if v.y < 0.55:
+				if v.y < 0.32:
 					v.y = 0.0
 			else:
 				v.y = 0.0
@@ -153,10 +153,11 @@ func advance(p: Vector3, v: Vector3, w: Vector3, dt: float) -> Array:
 	return [p, v, w]
 
 func integrate(dt: float) -> void:
-	# Small steps near a goal so a hard shot cannot pass through the frame.
-	var steps := 1
+	# Adaptive substeps keep fast flight, low bounces and frame collisions stable at the
+	# match's 30 Hz tick without paying for tiny steps on a slowly rolling ball.
+	var steps := clampi(ceili(vel.length() * dt / 0.22), 1, 8)
 	if absf(absf(pos.x) - GOAL_X) < 2.0 and absf(pos.z) < POST_Z + 2.0:
-		steps = clampi(ceili(vel.length() * dt / 0.07), 1, 12)
+		steps = maxi(steps, clampi(ceili(vel.length() * dt / 0.07), 1, 12))
 	for i in steps:
 		var fall := vel.y
 		var s := advance(pos, vel, spin, dt / steps)
