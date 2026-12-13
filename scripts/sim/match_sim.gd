@@ -123,6 +123,59 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 	start_restart("kickoff", 0, Vector2.ZERO)
 
 
+# Read-only calibration snapshot for batch-simulation tooling and debug overlays.
+# A single match is noisy; use many deterministic seeds before comparing with league baselines.
+func quality_snapshot() -> Dictionary:
+	var goals_total := 0
+	var shots_total := 0.0
+	var on_target_total := 0.0
+	var xg_total := 0.0
+	var passes_total := 0.0
+	var passes_ok_total := 0.0
+	var crosses_total := 0.0
+	var tackles_total := 0.0
+	var interceptions_total := 0.0
+	var team_rows: Array = []
+	for team in 2:
+		var row: Dictionary = stats[team]
+		goals_total += int(score[team])
+		shots_total += float(row.get("shots", 0.0))
+		on_target_total += float(row.get("on_target", 0.0))
+		xg_total += float(row.get("xg", 0.0))
+		passes_total += float(row.get("passes", 0.0))
+		passes_ok_total += float(row.get("passes_ok", 0.0))
+		crosses_total += float(row.get("crosses", 0.0))
+		tackles_total += float(row.get("tackles", 0.0))
+		interceptions_total += float(row.get("interceptions", 0.0))
+		team_rows.append({
+			"team": team,
+			"goals": int(score[team]),
+			"shots": float(row.get("shots", 0.0)),
+			"on_target": float(row.get("on_target", 0.0)),
+			"xg": float(row.get("xg", 0.0)),
+			"passes": float(row.get("passes", 0.0)),
+			"passes_ok": float(row.get("passes_ok", 0.0)),
+			"pass_completion": float(row.get("passes_ok", 0.0)) / maxf(1.0, float(row.get("passes", 0.0)))
+		})
+	var minutes := maxf(clock / 60.0, 1.0)
+	return {
+		"elapsed_minutes": minutes,
+		"goals": goals_total,
+		"shots": shots_total,
+		"shots_per_90": shots_total * 90.0 / minutes,
+		"goals_per_90": float(goals_total) * 90.0 / minutes,
+		"shot_conversion": float(goals_total) / maxf(1.0, shots_total),
+		"on_target_rate": on_target_total / maxf(1.0, shots_total),
+		"xg": xg_total,
+		"xg_per_shot": xg_total / maxf(1.0, shots_total),
+		"passes": passes_total,
+		"pass_completion": passes_ok_total / maxf(1.0, passes_total),
+		"crosses": crosses_total,
+		"tackles": tackles_total,
+		"interceptions": interceptions_total,
+		"teams": team_rows
+	}
+
 # `tuning.pitch_surface` pins a surface; "auto" derives it from the Phase 9
 # environment so rain / a wet pitch really change how the ball skids and rolls.
 func _resolve_surface() -> String:
