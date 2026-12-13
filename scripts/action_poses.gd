@@ -36,6 +36,8 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 			_touch_react(core, run)
 		"pass", "shot", "cross", "fake_shot":
 			_kick(action, side, t, contact, core != null and core.kick_active())
+		"corner_runup":
+			_corner_runup(t, length)
 		"punt":
 			_punt(t, contact, length)
 		"header":
@@ -161,18 +163,51 @@ func _touch_react(core, run: float) -> void:
 		rig.hand(far, 0.10 * k, 1.08 * k, out, 0.55 * a)
 
 # ---- kicking (legs come from the gait core's wind-up and swing; this is the rest of the body) ------------------
+func _corner_runup(t: float, length: float) -> void:
+	# The restart taker starts several strides behind the ball. The sim moves the root;
+	# the gait core supplies alternating foot plants while the shoulders counter-rotate.
+	var u := clampf(t / maxf(0.05, length), 0.0, 1.0)
+	var drive := smoothstep(0.0, 0.42, u)
+	var settle := 1.0 - smoothstep(0.72, 1.0, u)
+	var stride := sin(t * 10.5) * drive
+	rig.body(-0.045 * k * drive, 0.0, 0.0, 0.08 * drive, 0.0, 0.0)
+	rig.trunk(0.12 * drive, 0.0, -0.10 * stride, 0.05 * settle)
+	rig.hand(0, 0.08 * k + 0.13 * stride, 1.08 * k, 0.42 * k, drive)
+	rig.hand(1, 0.08 * k - 0.13 * stride, 1.08 * k, -0.42 * k, drive)
+
 func _kick(action: String, side: float, t: float, c: float, core_leg: bool) -> void:
 	var kicking := 1 if side > 0.0 else 0
 	var free := 1 - kicking
 	var lat_free := 1.0 if free == 0 else -1.0
-	var wind := _ramp(t, 0.02, c * 0.8) * (1.0 - _ramp(t, c * 0.82, c + 0.04))
-	var follow := _ramp(t, c * 0.55, c + 0.05) * (1.0 - _ramp(t, c + 0.18, c + 0.5))
-	var power := 1.0 if action == "shot" else (0.8 if action == "cross" else 0.6)
-	# Trunk coils against the boot, then whips through; the free arm swings out the other way.
-	rig.body(-0.05 * k * wind - 0.03 * k * follow, 0.0, 0.0, -0.06 * wind * power, 0.07 * free_lat(free) * wind, side * (-0.16 * wind + 0.22 * follow) * power)
-	rig.trunk(0.10 * wind + 0.20 * follow * power, -0.10 * side * follow, (-0.35 * wind + 0.45 * follow) * side * power)
-	rig.hand(free, 0.10 * k, 1.20 * k, lat_free * (0.55 + 0.25 * wind) * k, clampf(wind + follow, 0.0, 1.0))
-	rig.hand(kicking, -0.15 * k, 1.05 * k, -lat_free * 0.28 * k, 0.8 * clampf(wind + follow, 0.0, 1.0))
+	var wind := _ramp(t, 0.02, c * 0.82) * (1.0 - _ramp(t, c * 0.9, c + 0.035))
+	var strike := _ramp(t, c * 0.78, c + 0.035)
+	var follow := _ramp(t, c + 0.015, c + 0.34) * (1.0 - _ramp(t, c + 0.34, c + 0.62))
+	var power := 1.0 if action == "shot" else (0.86 if action == "cross" else 0.58)
+	var is_shot := action == "shot"
+	var is_cross := action == "cross"
+	# Wind-up loads the hip and opposite shoulder. Contact releases the pelvis first,
+	# then the trunk; the free arm opens to counterbalance the swinging leg.
+	var coil := 0.18 if is_shot else (0.15 if is_cross else 0.09)
+	var release := 0.28 if is_shot else (0.23 if is_cross else 0.13)
+	var lean := 0.10 if is_shot else (0.08 if is_cross else 0.035)
+	var arm_open := 0.58 if is_shot else (0.72 if is_cross else 0.42)
+	var body_yaw := side * (-coil * wind + release * strike + 0.08 * follow)
+	var trunk_yaw := side * (-0.42 * wind + 0.58 * strike + 0.30 * follow)
+	var load := wind * (1.0 - strike)
+	var finish := follow
+	rig.body(-0.045 * k * load - 0.025 * k * finish, 0.0, 0.0,
+		-lean * load + 0.055 * finish, 0.10 * free_lat(free) * load,
+		body_yaw * power)
+	rig.trunk(0.08 * load + (0.12 if is_shot else 0.08) * strike + 0.18 * finish,
+		-0.12 * side * load + 0.06 * side * finish, trunk_yaw * power,
+		0.05 * finish, -0.08 * side * strike)
+	# Both arms participate: the non-kicking arm opens wide; the kicking-side arm
+	# bends across the body during the strike, then trails naturally through.
+	var arm_blend := clampf(load + strike + finish, 0.0, 1.0)
+	rig.hand(free, 0.08 * k + 0.10 * strike, 1.16 * k + 0.05 * strike,
+		lat_free * arm_open * k * (0.65 + 0.35 * load), arm_blend)
+	rig.hand(kicking, -0.12 * k + 0.12 * finish, 1.08 * k,
+		-lat_free * (0.22 + 0.12 * strike) * k, arm_blend * 0.82)
 	if not core_leg:
 		_swing_leg(kicking, side, t, c, power)
 
