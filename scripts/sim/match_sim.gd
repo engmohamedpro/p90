@@ -601,7 +601,12 @@ func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity
 		start_restart("penalty", victim.team, world(41.5, 0.0, victim.team))
 	else:
 		start_restart("freekick", victim.team, spot)
-	var signal := "whistle"
+	var award_dir := Vector2(float(dir(victim.team)), 0.0)
+	var left_of_referee := Vector2(-referee.face.y, referee.face.x)
+	var forward_component := referee.face.dot(award_dir)
+	var lateral_component := left_of_referee.dot(award_dir)
+	var direction := "forward" if absf(forward_component) >= absf(lateral_component) and forward_component >= 0.0 else "back" if absf(forward_component) >= absf(lateral_component) else ("left" if lateral_component >= 0.0 else "right")
+	var signal := "whistle_" + direction
 	for i in range(event_start, events.size()):
 		if events[i][0] == "yellow":
 			signal = "yellow"
