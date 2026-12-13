@@ -38,6 +38,8 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 			_kick(action, side, t, contact, core != null and core.kick_active())
 		"corner_runup":
 			_corner_runup(t, length)
+		"ref_signal":
+			_referee_signal(variant, t, length)
 		"punt":
 			_punt(t, contact, length)
 		"header":
@@ -376,6 +378,33 @@ func _stumble(action: String, t: float, length: float) -> void:
 	rig.trunk(0.15 * dir * lurch, 0.0, 0.0, 0.0)
 	rig.hand(0, (0.10 + flail) * k, (1.25 + 0.2 * lurch) * k, 0.75 * k, lurch)
 	rig.hand(1, (0.10 - flail) * k, (1.25 + 0.2 * lurch) * k, -0.75 * k, lurch)
+
+# ---- referee: compact, recognisable signals (not exaggerated theatrical gestures) -----------------------------
+func _referee_signal(variant: String, t: float, length: float) -> void:
+	var u := clampf(t / maxf(0.1, length), 0.0, 1.0)
+	var weight := smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.82, 1.0, u))
+	rig.body(0.0, 0.0, 0.0, 0.015 * weight, 0.0, 0.0)
+	rig.trunk(0.015 * weight, 0.0, 0.0, 0.0)
+	match variant:
+		"whistle":
+			# Hand rises to the mouth; the opposite arm stays relaxed.
+			rig.hand(1, 0.16 * k, 1.52 * k, -0.13 * k, weight)
+			rig.hand(0, 0.02 * k, 1.02 * k, 0.20 * k, weight * 0.22)
+		"advantage":
+			# Both arms sweep forward and slightly up, held briefly.
+			rig.hand(0, 0.22 * k, 1.30 * k, 0.52 * k, weight)
+			rig.hand(1, 0.22 * k, 1.30 * k, -0.52 * k, weight)
+		"yellow", "red":
+			# Card is raised clearly above the head; the free arm remains down.
+			rig.hand(1, 0.02 * k, 2.02 * k, -0.12 * k, weight)
+			rig.hand(0, 0.0, 1.00 * k, 0.20 * k, weight * 0.18)
+		"goal", "indirect":
+			# One arm indicates the restart direction; arm stays straight and deliberate.
+			rig.hand(0, 0.10 * k, 1.28 * k, 0.86 * k, weight)
+			rig.hand(1, 0.0, 1.00 * k, -0.16 * k, weight * 0.18)
+		_:
+			rig.hand(0, 0.0, 1.0 * k, 0.0, 0.0)
+			rig.hand(1, 0.0, 1.0 * k, 0.0, 0.0)
 
 # ---- goalkeeper ---------------------------------------------------------------------------------------------------
 # Catching, scooping, jumping for a high ball, punching. The hands go to the real ball point (`ik_point`),
