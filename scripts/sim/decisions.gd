@@ -2097,12 +2097,15 @@ func _anticipate(sim) -> void:
 		# allowance, so attributes influence contested loose balls without magic.
 		if not receiver:
 			var rival_eta := 99.0
+			var rival_anticipation := 0.5
 			for rival in sim.team_players(1 - p.team):
 				if rival.is_gk or rival.busy() or rival.down() or rival.touch_cd > 0.0:
 					continue
-				rival_eta = minf(rival_eta, _arrival_time(rival, point))
-			var rival_read: float = TacticalAwareness.mental(p, "anticipation")
-			if rival_eta + 0.12 < eta and sim.rng.randf() > 0.2 + 0.45 * rival_read:
+				var rival_time: float = _arrival_time(rival, point)
+				if rival_time < rival_eta:
+					rival_eta = rival_time
+					rival_anticipation = TacticalAwareness.mental(rival, "anticipation")
+			if rival_eta + 0.12 < eta and sim.rng.randf() > 0.2 + 0.45 * rival_anticipation:
 				continue
 		p.recv_flight = ball.flight
 		if not receiver and not mine and sim.rng.randf() > 0.35 + 0.6 * anticipation:
