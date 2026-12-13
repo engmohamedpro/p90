@@ -31,6 +31,7 @@ var players: Array = []
 var ball := Ball.new()
 var net_hit := {}
 var referee := SimPlayer.new()
+var referee_side := 1.0             # preferred side of the central referee diagonal
 var shape := Shape.new()
 var decisions := Decisions.new()
 var keeper := Keeper.new()
@@ -565,6 +566,8 @@ func call_offside(p: SimPlayer) -> void:
 	offside_ids = []
 	stats[p.team].offsides += 1
 	events.append(["offside", "OFFSIDE - INDIRECT FREE KICK"])
+	referee.face = (p.pos - referee.pos).normalized()
+	start_action(referee, "ref_signal", 1.0, {"variant": "indirect", "face": referee.face})
 	start_restart("freekick", 1 - p.team, p.pos, true)
 
 func foul(offender: SimPlayer, victim: SimPlayer, severity: float = 0.25) -> void:
@@ -575,6 +578,8 @@ func foul(offender: SimPlayer, victim: SimPlayer, severity: float = 0.25) -> voi
 		pending_advantage = {"team": victim.team, "offender": offender.id, "victim": victim.id,
 			"spot": spot, "remaining": 2.4, "severity": severity, "progressed": true}
 		events.append(["advantage", "ADVANTAGE"])
+		referee.face = (spot - referee.pos).normalized()
+		start_action(referee, "ref_signal", 1.0, {"variant": "advantage", "face": referee.face})
 	else:
 		_award_foul(offender, victim, spot, severity)
 	var way := victim.pos - offender.pos
@@ -582,10 +587,13 @@ func foul(offender: SimPlayer, victim: SimPlayer, severity: float = 0.25) -> voi
 
 func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity: float) -> void:
 	events.append(["foul", "FOUL"])
-	var referee_look: Vector2 = referee.pos - spot
+	var referee_look: Vector2 = spot - referee.pos
 	if referee_look.length_squared() > 0.04:
-		offender.face = referee_look.normalized()
-		victim.face = referee_look.normalized()
+		referee.face = referee_look.normalized()
+		var players_look := -referee_look.normalized()
+		offender.face = players_look
+		victim.face = players_look
+	var event_start := events.size()
 	_apply_discipline(offender, severity)
 	var l: Vector2 = local(spot, victim.team)
 	if l.x > 36.0 and absf(l.y) < 20.16:
@@ -593,6 +601,13 @@ func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity
 		start_restart("penalty", victim.team, world(41.5, 0.0, victim.team))
 	else:
 		start_restart("freekick", victim.team, spot)
+	var signal := "whistle"
+	for i in range(event_start, events.size()):
+		if events[i][0] == "yellow":
+			signal = "yellow"
+		elif events[i][0] == "red":
+			signal = "red"
+	start_action(referee, "ref_signal", 1.0, {"variant": signal, "face": referee.face})
 
 func _apply_discipline(offender: SimPlayer, severity: float) -> void:
 	if offender.dismissed:
@@ -975,6 +990,8 @@ func score_goal(team: int) -> void:
 			last_shot.counted = true
 	var scorer := ball.last_id if players[ball.last_id].team == team else -1
 	events.append(["goal", "GOAL!  %s" % cfg.teams[team].name])
+	referee.face = Vector2(-signf(ball.pos.x), 0.0)
+	start_action(referee, "ref_signal", 1.0, {"variant": "goal", "face": referee.face})
 	phase = "goal"
 	phase_t = 0.0
 	restart = {"type": "kickoff", "team": 1 - team, "scorer": scorer, "scoring": team}
@@ -1183,8 +1200,27 @@ func _update_restart(dt: float) -> void:
 func _move(dt: float) -> void:
 	for p in players:
 		_move_player(p, dt)
+	_update_referee_position()
 	_move_player(referee, dt)
+	var referee_look := ball.ground() - referee.pos
+	if referee.action == "" and referee_look.length_squared() > 0.25:
+		_turn(referee, referee_look.normalized(), 5.0 * dt)
 	contact.update(self, dt)
+
+# The referee works on a diagonal behind play, adjusting to the ball's direction and
+# touchline without running through the passing lane or standing on top of the action.
+func _update_referee_position() -> void:
+	var ball_at := ball.ground() + Vector2(ball.vel.x, ball.vel.z) * 0.35
+	var travel_dir := signf(ball.vel.x) if absf(ball.vel.x) > 1.5 else float(dir(attack_team))
+	if absf(ball_at.y) > 4.0:
+		referee_side = -signf(ball_at.y) # stay inside the field when play goes wide
+	elif absf(ball_at.y) < 2.0:
+		referee_side = 1.0 if referee.pos.y >= 0.0 else -1.0
+	var target := ball_at - Vector2(travel_dir * 7.5, 0.0) + Vector2(0.0, referee_side * 5.0)
+	referee.target = Vector2(clampf(target.x, -48.0, 48.0), clampf(target.y, -29.0, 29.0))
+	var distance := referee.pos.distance_to(referee.target)
+	referee.sprint = distance > 13.0 and referee.action == ""
+	referee.hurry = 1.5 if distance > 5.0 else 0.0
 
 func _move_player(p: SimPlayer, dt: float) -> void:
 	if p.dismissed:
