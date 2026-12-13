@@ -1,22 +1,22 @@
 {
  "idle": {
   "length": 11.666666666666666,
-  "contact": 0.0,
+  "contact": 0,
   "loop": true
  },
  "walk": {
   "length": 1.2,
-  "contact": 0.0,
+  "contact": 0,
   "loop": true
  },
  "jog": {
   "length": 0.7666666666666667,
-  "contact": 0.0,
+  "contact": 0,
   "loop": true
  },
  "sprint": {
   "length": 0.6,
-  "contact": 0.0,
+  "contact": 0,
   "loop": true
  },
  "ready": {
@@ -45,7 +45,7 @@
   "loop": true
  },
  "throw_hold": {
-  "length": 1.0,
+  "length": 1,
   "contact": 0,
   "loop": true
  },
@@ -54,7 +54,7 @@
   "contact": 0.24,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    1.174,
    0.56
   ],
@@ -64,7 +64,7 @@
    -0.01
   ],
   "head": [
-   -0.0,
+   0,
    1.503,
    0.186
   ]
@@ -74,7 +74,7 @@
   "contact": 0.32,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    0.275,
    0.392
   ],
@@ -84,7 +84,7 @@
    -0.685
   ],
   "head": [
-   -0.0,
+   0,
    0.851,
    0.578
   ]
@@ -94,7 +94,7 @@
   "contact": 0.46,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    2.495,
    0.046
   ],
@@ -104,7 +104,7 @@
    0.278
   ],
   "head": [
-   -0.0,
+   0,
    2.051,
    -0.037
   ]
@@ -124,7 +124,7 @@
    0.244
   ],
   "head": [
-   -0.0,
+   0,
    2.031,
    0.036
   ]
@@ -154,7 +154,7 @@
   "contact": 0.46,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    1.501,
    -0.112
   ],
@@ -164,7 +164,7 @@
    -0.226
   ],
   "head": [
-   -0.0,
+   0,
    1.922,
    0.231
   ]
@@ -174,7 +174,7 @@
   "contact": 0.52,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    1.686,
    0.715
   ],
@@ -184,7 +184,7 @@
    -0.129
   ],
   "head": [
-   -0.0,
+   0,
    1.523,
    0.315
   ]
@@ -214,7 +214,7 @@
   "contact": 0.2,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    0.877,
    0.201
   ],
@@ -224,14 +224,14 @@
    0.682
   ],
   "head": [
-   -0.0,
+   0,
    1.397,
    0.358
   ]
  },
  "fall": {
   "length": 1.1,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "cheer": {
@@ -374,7 +374,7 @@
   "contact": 0.22,
   "loop": false,
   "hands": [
-   -0.0,
+   0,
    1.291,
    -0.153
   ],
@@ -384,7 +384,7 @@
    0.037
   ],
   "head": [
-   -0.0,
+   0,
    1.492,
    -0.336
   ]
@@ -571,42 +571,47 @@
  },
  "cut_l": {
   "length": 0.6666666666666666,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "cut_r": {
   "length": 0.6666666666666666,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "stop": {
   "length": 0.7333333333333333,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "getup": {
   "length": 2.066666666666667,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "fall_back": {
   "length": 1.2333333333333334,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "getup_back": {
   "length": 2.3333333333333335,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "stumble_fwd": {
   "length": 1.3333333333333333,
-  "contact": 0.0,
+  "contact": 0,
   "loop": false
  },
  "stumble_back": {
   "length": 1.1,
-  "contact": 0.0,
+  "contact": 0,
+  "loop": false
+ },
+ "corner_runup": {
+  "length": 0.66,
+  "contact": 0,
   "loop": false
  }
 }
