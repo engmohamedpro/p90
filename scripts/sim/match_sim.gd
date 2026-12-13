@@ -1172,7 +1172,7 @@ func _update_restart(dt: float) -> void:
 		if phase_t >= restart.ready_at:
 			if type == "corner" and not bool(restart.get("runup_started", false)):
 				# The taker has waited behind the ball; now make a short approach before crossing.
-				var runup_to := spot - (look - spot).normalized() * 0.65
+				var runup_to := spot - (look - spot).normalized() * 1.10
 				restart["runup_started"] = true
 				taker.target = runup_to
 				start_action(taker, "corner_runup", 1.0, {"face": taker.face, "runup_to": runup_to})
