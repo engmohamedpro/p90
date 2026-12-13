@@ -2121,6 +2121,7 @@ func _anticipate(sim) -> void:
 		# Step into the line of the ball, no faster than he can run.
 		var run: Vector2 = point - p.pos
 		var need: float = run.length() / maxf(0.15, eta)
+		var top: float = maxf(1.0, float(p.r.get("top_speed", 6.0)) * (1.0 - p.fatigue))
 		if run.length() > 0.3:
 			p.vel = p.vel.lerp(run.normalized() * minf(need, top), 0.6)
 		var r_left := Vector2(-look.y, look.x)
