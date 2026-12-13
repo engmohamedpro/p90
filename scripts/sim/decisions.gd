@@ -1283,7 +1283,7 @@ func _strike(sim, p) -> void:
 				# A firm grass pass is not a mathematically perfect 2D roll:
 				# the instep/inside-foot strike gives it a small, distance-scaled hop.
 				# Keep it low; long balls and driven/lofted passes use their own solvers.
-				velocity.y = 0.55 + clampf(d / 20.0, 0.0, 1.0) * 0.65
+				velocity.y = 0.90 + clampf(d / 20.0, 0.0, 1.0) * 0.45
 				turn = ball.spin_for(to, 5.0, 0.0)
 				ball.pos.y = ball.R
 				sigma *= 0.55
