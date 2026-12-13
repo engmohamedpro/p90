@@ -7,6 +7,8 @@
 - Hands are held wider and forward at approximately chest height, rather than sharing the outfield player's narrow ready pose.
 - Small deterministic weight shifts and vertical readiness pulses prevent a perfectly frozen idle pose without adding frame-random noise.
 - Feet receive subtle separated support targets to reinforce a balanced base.
+- Diving saves now use a near-side push-off leg and a recovery window that varies with lateral reach; longer extensions remain grounded longer.
+- Throws include a forward support-foot plant and weight transfer. Punts plant the support foot before the kicking-leg follow-through.
 
 ### Falls
 - The procedural ragdoll now inherits the player's current local movement velocity when a fall begins.
