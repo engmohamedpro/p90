@@ -757,7 +757,9 @@ func taker_stand(sim, type: String, team: int, spot: Vector2) -> Vector2:
 	if type == "throwin":
 		return spot + Vector2(0.0, signf(spot.y) * 0.25)
 	var look := restart_look(sim, type, team, spot)
-	return spot - (look - spot).normalized() * 0.45
+	# A corner taker needs space for a natural multi-step approach, not a toe-to-ball start.
+	var retreat := 2.0 if type == "corner" else 0.45
+	return spot - (look - spot).normalized() * retreat
 
 func restart_look(sim, type: String, team: int, spot: Vector2) -> Vector2:
 	match type:
