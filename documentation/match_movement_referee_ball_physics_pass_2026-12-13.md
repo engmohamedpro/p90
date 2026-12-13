@@ -35,7 +35,7 @@
 ### 2. Main referee positioning and signals
 - The referee now tracks a diagonal position behind the direction of play, anticipates the ball's short-term movement, shifts inside when play approaches a touchline, and accelerates to recover position when play moves away.
 - The referee turns toward the ball while moving.
-- Added compact procedural signals for whistle, advantage, yellow/red card, goal direction, and indirect free kick.
+- Added compact procedural signals for whistle plus free-kick direction, advantage, yellow/red card, goal direction, and the vertically raised indirect-free-kick arm.
 - Corrected foul orientation: the referee faces the incident, while the involved players face the referee.
 - The current simulation contains one main referee, not assistant referees. No assistant-referee offside/throw-in flag actor was invented.
 
