@@ -2010,6 +2010,27 @@ func contest_ball(sim, before: Vector3) -> void:
 # (control with the foot, or the chest), timed so the contact frame meets the ball.
 # What happens to the ball is decided at that frame by _receive_attempt: a clean
 # cushion, a heavy touch, a scuff, or a miss where the ball simply runs on.
+# Arrival estimate for an off-ball run. It respects the player's current momentum,
+# acceleration, top speed, fatigue and the time needed to turn towards the target.
+func _arrival_time(p, point: Vector2) -> float:
+	var offset: Vector2 = point - p.pos
+	var distance: float = maxf(0.0, offset.length() - 0.6)
+	if distance <= 0.05:
+		return 0.0
+	var direction: Vector2 = offset.normalized()
+	var top: float = maxf(1.0, float(p.r.get("top_speed", 6.0)) * (1.0 - p.fatigue))
+	var acceleration: float = clampf(float(p.r.get("accel", 4.5)), 2.0, 8.0)
+	var facing_error: float = absf(p.face.angle_to(direction))
+	var turn_time: float = facing_error / lerpf(7.0, 4.5, clampf(p.vel.length() / top, 0.0, 1.0))
+	var initial_speed: float = clampf(p.vel.dot(direction), 0.0, top)
+	var accelerate_distance: float = maxf(0.0, (top * top - initial_speed * initial_speed) / (2.0 * acceleration))
+	var travel_time := 0.0
+	if distance <= accelerate_distance:
+		travel_time = (sqrt(initial_speed * initial_speed + 2.0 * acceleration * distance) - initial_speed) / acceleration
+	else:
+		travel_time = (top - initial_speed) / acceleration + (distance - accelerate_distance) / top
+	return turn_time + travel_time
+
 func _anticipate(sim) -> void:
 	var ball = sim.ball
 	if sim.phase != "play" or ball.held or ball.kind == "shot":
@@ -2036,7 +2057,6 @@ func _anticipate(sim) -> void:
 			continue                      # a team-mate is on it
 		if path.is_empty():
 			path = ball.predict(1.2)
-		var top: float = float(p.r.get("top_speed", 6.0)) * (1.0 - p.fatigue)
 		var anticipation: float = TacticalAwareness.mental(p, "anticipation")
 		var reactions: float = TacticalAwareness.mental(p, "reactions", anticipation)
 		var delay: float = lerpf(0.3, 0.1, anticipation * 0.6 + reactions * 0.4)
@@ -2046,7 +2066,8 @@ func _anticipate(sim) -> void:
 			if q.y > 2.35:
 				continue
 			var t: float = i * 0.1
-			if p.pos.distance_to(Vector2(q.x, q.z)) - 0.6 <= top * 0.9 * maxf(0.0, t - delay):
+			var arrival: float = _arrival_time(p, Vector2(q.x, q.z)) + delay
+			if arrival <= t + 0.025:
 				hit = i
 				break
 		if hit < 0:
@@ -2059,9 +2080,9 @@ func _anticipate(sim) -> void:
 		var lead: float = float(info.contact) / rate
 		# Time until the ball is there: exact from its pace for a ball on the grass,
 		# else the 0.1 s step of the prediction.
+		# Use the simulated ball trajectory's arrival time; flat speed divided by
+		# distance is wrong once drag, spin and rolling resistance start working.
 		var eta: float = hit * 0.1
-		if point3.y < 0.5 and ball.pos.y < 0.5 and flat_speed > 3.0:
-			eta = at.distance_to(point) / flat_speed
 		if eta > lead + 0.03:
 			continue                      # not yet: keep running to the line first
 		# One man per ball on a team, and a rival only commits some of the time.
@@ -2071,6 +2092,18 @@ func _anticipate(sim) -> void:
 				taken = true
 		if taken:
 			continue
+		# Do not send a player into a losing aerial/ground race unless he is the
+		# designated receiver. The opponent still gets a reaction/anticipation
+		# allowance, so attributes influence contested loose balls without magic.
+		if not receiver:
+			var rival_eta := 99.0
+			for rival in sim.team_players(1 - p.team):
+				if rival.is_gk or rival.busy() or rival.down() or rival.touch_cd > 0.0:
+					continue
+				rival_eta = minf(rival_eta, _arrival_time(rival, point))
+			var rival_read: float = TacticalAwareness.mental(p, "anticipation")
+			if rival_eta + 0.12 < eta and sim.rng.randf() > 0.2 + 0.45 * rival_read:
+				continue
 		p.recv_flight = ball.flight
 		if not receiver and not mine and sim.rng.randf() > 0.35 + 0.6 * anticipation:
 			continue                      # reads it late, or leaves it
