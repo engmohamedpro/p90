@@ -195,6 +195,9 @@ func _punt(t: float, c: float, length: float) -> void:
 	rig.hand(0, 0.38 * k, lerpf(1.30, 0.75, drop) * k, 0.14 * k, hold + 0.3)
 	rig.hand(1, 0.38 * k, lerpf(1.30, 0.75, drop) * k, -0.14 * k, hold + 0.3)
 	rig.trunk(0.08 + 0.12 * _ramp(t, c, c + 0.15), 0.0, 0.0)
+	# Plant the support foot before the drop and let the kicking leg follow through.
+	var plant := _ramp(t, 0.0, c * 0.32) * (1.0 - _ramp(t, c + 0.18, c + 0.48))
+	rig.foot(0, 0.04 * k, 0.0, 0.12 * k, plant, 0.0, true)
 	_swing_leg(1, 1.0, t, c, 1.15)
 
 # ---- aerial: header --------------------------------------------------------------------------------------------
@@ -390,7 +393,9 @@ func _gk_dive(action: String, s: Dictionary, t: float, c: float, length: float) 
 	var load_ := _ramp(t, 0.0, c * 0.45)
 	var fly := _ramp(t, c * 0.35, c)
 	var land := _ramp(t, c, c + 0.35)
-	var rise := _ramp(t, length - 0.8, length - 0.05)
+	# Long lateral extensions spend longer on the ground; compact saves recover sooner.
+	var recovery_start := length - lerpf(0.58, 0.92, clampf(absf(p.z) / 1.8, 0.0, 1.0))
+	var rise := _ramp(t, recovery_start, length - 0.05)
 	var flat := fly * (1.0 - rise)
 	var ground := land * (1.0 - rise)
 	var roll := sg * (1.25 * fly + 0.3 * land) * (1.0 - rise)
@@ -415,6 +420,12 @@ func _gk_dive(action: String, s: Dictionary, t: float, c: float, length: float) 
 	var bend := 0.25 * fly
 	_hang(0, h, off, -0.10 * fly, roll, 0.10 * k, -0.10 * k * flat, bend)
 	_hang(1, h, off, -0.10 * fly, roll, 0.10 * k, 0.10 * k * flat, bend + 0.15 * fly)
+	# The near-side leg loads and pushes off before flight; it then yields on landing.
+	var near := 0 if sg > 0.0 else 1
+	var far := 1 - near
+	var push_off := 1.0 - _ramp(t, 0.0, c * 0.62)
+	rig.foot(near, -0.12 * k, 0.10 * k * push_off, sg * 0.16 * k, push_off, -0.12 * sg * push_off)
+	rig.foot(far, 0.10 * k, 0.04 * k * fly, -sg * 0.12 * k, fly, 0.08 * fly)
 	rig.tgt[Rig.CH_LEG + 3] = flat
 	rig.tgt[Rig.CH_LEG + 5 + 3] = flat
 
@@ -430,6 +441,9 @@ func _gk_throw(t: float, c: float, length: float) -> void:
 	hy = lerpf(hy, 1.05 * k, through)
 	rig.hand(1, hx, hy, -0.30 * k, 1.0)
 	rig.hand(0, 0.30 * k, 1.05 * k, 0.45 * k, 0.8 * (back + through))
+	# Step through the throw: front foot accepts the weight as the arm releases.
+	rig.foot(0, 0.20 * k * through, 0.0, 0.13 * k, through, 0.02, true)
+	rig.foot(1, -0.10 * k * back, 0.0, -0.13 * k, back, -0.02)
 	rig.body(-0.05 * k * back, 0.0, 0.0, 0.12 * through, 0.0, 0.0)
 	rig.trunk(0.05 + 0.18 * through, 0.0, (0.5 * back - 0.8 * through) * 0.8 + 0.3 * after)
 
