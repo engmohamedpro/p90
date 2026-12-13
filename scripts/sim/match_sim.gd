@@ -1175,7 +1175,7 @@ func _update_restart(dt: float) -> void:
 				var runup_to := spot - (look - spot).normalized() * 0.65
 				restart["runup_started"] = true
 				taker.target = runup_to
-				start_action(taker, "corner_runup", 1.0, {"face": look, "runup_to": runup_to})
+				start_action(taker, "corner_runup", 1.0, {"face": taker.face, "runup_to": runup_to})
 			else:
 				decisions.take_restart(self, taker, type)
 
