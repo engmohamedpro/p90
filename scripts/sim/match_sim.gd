@@ -663,13 +663,13 @@ func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity
 		direction = "forward" if forward_component >= 0.0 else "back"
 	else:
 		direction = "left" if lateral_component >= 0.0 else "right"
-	var signal := "whistle_" + direction
+	var signal_variant := "whistle_" + direction
 	for i in range(event_start, events.size()):
 		if events[i][0] == "yellow":
-			signal = "yellow"
+			signal_variant = "yellow"
 		elif events[i][0] == "red":
-			signal = "red"
-	start_action(referee, "ref_signal", 1.0, {"variant": signal, "face": referee.face})
+			signal_variant = "red"
+	start_action(referee, "ref_signal", 1.0, {"variant": signal_variant, "face": referee.face})
 
 func _apply_discipline(offender: SimPlayer, severity: float) -> void:
 	if offender.dismissed:
