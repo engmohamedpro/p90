@@ -124,20 +124,70 @@ func begin_kick_action(sim, p, name: String, data: Dictionary) -> void:
 	var hint := 12.0
 	var rise := 0.0
 	var wind := 0.38
+	var surface := 1 if name == "pass" else 0
+	var technique := String(data.get("variant", data.get("shot_type", "")))
 	match name:
 		"shot":
 			hint = 20.0
 			rise = 0.12
 			wind = 0.62
+			match technique:
+				"placed":
+					hint = 14.0
+					wind = 0.48
+					surface = 1
+				"driven", "low", "one_timer":
+					hint = 24.0
+					wind = 0.68
+				"finesse":
+					hint = 18.0
+					wind = 0.56
+					rise = 0.24
+				"chip":
+					hint = 12.0
+					wind = 0.42
+					rise = 0.58
+				"volley", "half_volley", "first_time":
+					hint = 19.0
+					wind = 0.55
+					rise = 0.2
 		"cross":
 			hint = 17.0
 			rise = 0.38
 			wind = 0.5
-	c.set_ball(ball.pos, ball.vel)
-	# Passes are struck with the inside edge of the boot. Crosses and shots
-	# keep their instep/laces contact unless a later technique explicitly overrides it.
-	var surface := 1 if name == "pass" else 0
-	c.begin_kick(foot, dir, hint, p.act_contact, wind, 0.2, rise, surface)
+			match technique:
+				"ground_cross", "cutback":
+					hint = 13.0
+					rise = 0.03
+					wind = 0.44
+					surface = 1
+				"whipped":
+				hint = 22.0
+					rise = 0.28
+					wind = 0.58
+				"floated":
+				hint = 14.0
+				rise = 0.62
+				wind = 0.43
+		"pass":
+			match technique:
+				"lofted":
+					hint = 17.0
+					rise = 0.42
+					wind = 0.48
+					surface = 0
+				"through", "driven":
+					hint = 17.0
+					wind = 0.5
+					surface = 0
+				"short", "one_two":
+				hint = 11.0
+					wind = 0.36
+					surface = 1
+		c.set_ball(ball.pos, ball.vel)
+		# Technique now changes the procedural swing as well as the ball solver:
+		# side-foot actions stay compact; laces and aerial deliveries use a longer swing.
+		c.begin_kick(foot, dir, hint, p.act_contact, wind, 0.2, rise, surface)
 
 func end_action(p) -> void:
 	if enabled and p.id >= 0:
