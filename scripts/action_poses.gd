@@ -398,10 +398,14 @@ func _referee_signal(variant: String, t: float, length: float) -> void:
 			# Card is raised clearly above the head; the free arm remains down.
 			rig.hand(1, 0.02 * k, 2.02 * k, -0.12 * k, weight)
 			rig.hand(0, 0.0, 1.00 * k, 0.20 * k, weight * 0.18)
-		"goal", "indirect":
-			# One arm indicates the restart direction; arm stays straight and deliberate.
+		"goal":
+			# Points toward the centre circle after a goal.
 			rig.hand(0, 0.10 * k, 1.28 * k, 0.86 * k, weight)
 			rig.hand(1, 0.0, 1.00 * k, -0.16 * k, weight * 0.18)
+		"indirect":
+			# IFAB indirect-free-kick signal: arm held vertically overhead.
+			rig.hand(1, 0.0, 2.08 * k, -0.10 * k, weight)
+			rig.hand(0, 0.0, 1.00 * k, 0.16 * k, weight * 0.18)
 		_:
 			rig.hand(0, 0.0, 1.0 * k, 0.0, 0.0)
 			rig.hand(1, 0.0, 1.0 * k, 0.0, 0.0)
