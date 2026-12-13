@@ -30,6 +30,10 @@ var crouch_fast := 0.07            # pelvis lowered at sprint, metres
 var fly_speed := 5.2               # DEPRECATED: kept only so old data files load; the gait below no longer uses it
 var overlap_start := 0.55          # gate floor at full sprint: earliest fraction of the partner swing a lift may start
 var overlap_per_speed := 0.055     # how fast the flight window opens with speed (1.0 -> overlap_start over ~8 m/s)
+var lag_factor := 0.50             # fraction of the stance length a planted foot may trail its rest position
+var land_lead_per_speed := 0.05    # landing lead: how far ahead of its rest position a foot is placed, per m/s
+var land_lead_min := 0.0           # walking heel-strike lands ahead of the body; raise this to re-centre the stance window
+var land_lead_max := 0.18          # sprinters touch down almost under the body, so keep the run lead compact
 var side_limit := 0.28             # sideways error that forces a step while moving
 var idle_limit := 0.22             # distance from rest that forces a step when nearly still
 var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
@@ -235,7 +239,7 @@ func _consider_steps(dt: float) -> void:
                 if speed > 0.3:
                         var lag := (rest + ahead - foot_xz[i]).dot(dir)
                         var across := absf(e.dot(_left(dir)))
-                        want = want or lag > stance_len * 0.5 or across > side_limit
+                        want = want or lag > stance_len * lag_factor or across > side_limit
                 else:
                         want = want or e.length() > idle_limit
                 var yaw_off := absf(wrapf(foot_yaw[i] - fwd.angle(), -PI, PI))
@@ -302,9 +306,11 @@ func _predict_land(i: int, T: float) -> Vector2:
         var land := _rest(i, body, f_at)
         if speed > 0.3:
                 # The body's predicted travel already accounts for most of the stride length.
-                # A small lead keeps the foot from landing behind without asking IK to reach
-                # half a stance length beyond the projected hip.
-                land += (vel / speed) * minf(0.18, speed * 0.05)
+                # The lead is small at a sprint (runners touch down nearly under the body) but
+                # must not collapse at a walk: a walking heel-strike lands ahead of the hip,
+                # which is what keeps the stance window centred and the leg from
+                # over-stretching behind the body at toe-off.
+                land += (vel / speed) * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
         # Never past what the leg can reach from the body at that moment.
         var off := land - body
         var cap := leg_length * 0.92
