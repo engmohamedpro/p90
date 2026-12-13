@@ -1141,6 +1141,14 @@ func _update_actions(dt: float) -> void:
 				start_action(p, "getup" + p.action.trim_prefix("fall"), 0.9 + 0.3 * float(p.r.balance))
 			else:
 				end_action(p)
+	# The central referee is not in the outfield player array, but its one-shot signals
+	# use the same action clock and must return to locomotion after the gesture.
+	if referee.action != "":
+		referee.act_t += dt
+		if not referee.act_fired and referee.act_contact > 0.0 and referee.act_t >= referee.act_contact:
+			referee.act_fired = true
+		if referee.act_t >= referee.act_len:
+			end_action(referee)
 
 func _update_ball(dt: float) -> void:
 	if ball.owner >= 0:
