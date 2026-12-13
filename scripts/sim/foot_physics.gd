@@ -162,13 +162,13 @@ func begin_kick_action(sim, p, name: String, data: Dictionary) -> void:
 					wind = 0.44
 					surface = 1
 				"whipped":
-				hint = 22.0
+					hint = 22.0
 					rise = 0.28
 					wind = 0.58
 				"floated":
-				hint = 14.0
-				rise = 0.62
-				wind = 0.43
+					hint = 14.0
+					rise = 0.62
+					wind = 0.43
 		"pass":
 			match technique:
 				"lofted":
@@ -181,7 +181,7 @@ func begin_kick_action(sim, p, name: String, data: Dictionary) -> void:
 					wind = 0.5
 					surface = 0
 				"short", "one_two":
-				hint = 11.0
+					hint = 11.0
 					wind = 0.36
 					surface = 1
 		c.set_ball(ball.pos, ball.vel)
