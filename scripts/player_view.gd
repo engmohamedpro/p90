@@ -1150,11 +1150,13 @@ func _rig_update(dt: float, s: Dictionary, action: String, speed: float) -> void
 		_ragdoll.stop()
 		_fade = 1.0
 		fresh = true
-	if not _meta.has(pose_name):
+	# "" is the plain locomotion state (no action): the stance generator owns it and
+	# needs no clip timing, so it is the one pose allowed to live outside anim_meta.
+	if pose_name != "" and not _meta.has(pose_name):
 		push_error("P90 action contract failed: missing timing metadata for action '%s'." % pose_name)
 		get_tree().quit(1)
 		return
-	var info: Dictionary = _meta[pose_name]
+	var info: Dictionary = _meta.get(pose_name, {})
 	_poses.alert = _alert
 	_poses.keeper = _is_keeper
 	var t := float(s.action_time) if action != "" else 0.0
