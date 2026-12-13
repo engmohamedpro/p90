@@ -23,8 +23,8 @@ func _run() -> void:
 	pass_ball.vel = Vector3(14.0, 0.90, 0.0)
 	pass_ball.spin = pass_ball.spin_for(Vector2(18.0, 0.0), 5.0, 0.0)
 	var bounces := 0
-	var previous_y := pass_ball.pos.y
-	var peak := previous_y
+	var previous_y: float = pass_ball.pos.y
+	var peak: float = previous_y
 	for _i in 240:
 		pass_ball.integrate(dt)
 		peak = maxf(peak, pass_ball.pos.y)
