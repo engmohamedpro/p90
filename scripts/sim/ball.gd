@@ -155,18 +155,19 @@ func advance(p: Vector3, v: Vector3, w: Vector3, dt: float) -> Array:
 func integrate(dt: float) -> void:
 	# Adaptive substeps keep fast flight, low bounces and frame collisions stable at the
 	# match's 30 Hz tick without paying for tiny steps on a slowly rolling ball.
+	var near_frame := absf(absf(pos.x) - GOAL_X) < 2.0 and absf(pos.z) < POST_Z + 2.0
 	var steps := clampi(ceili(vel.length() * dt / 0.22), 1, 8)
-	if absf(absf(pos.x) - GOAL_X) < 2.0 and absf(pos.z) < POST_Z + 2.0:
+	if near_frame:
 		steps = maxi(steps, clampi(ceili(vel.length() * dt / 0.07), 1, 12))
 	for i in steps:
 		var fall := vel.y
-		var s := advance(pos, vel, spin, dt / steps)
-		pos = s[0]
-		vel = s[1]
-		spin = s[2]
+		var state := advance(pos, vel, spin, dt / steps)
+		pos = state[0]
+		vel = state[1]
+		spin = state[2]
 		if fall < -1.5 and vel.y >= 0.0:
 			struck(-fall)
-		if steps > 1:
+		if near_frame:
 			_frame()
 	age += dt
 
