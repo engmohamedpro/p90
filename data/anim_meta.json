@@ -613,5 +613,10 @@
   "length": 0.66,
   "contact": 0,
   "loop": false
+ },
+ "ref_signal": {
+  "length": 0.95,
+  "contact": 0.12,
+  "loop": false
  }
 }
