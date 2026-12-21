@@ -812,8 +812,8 @@
     "lift_fast": 0.22,
     "crouch_fast": 0.07,
     "overlap_start": 0.55,
-    "recovery_overlap_floor": 0.40,
-    "yaw_recovery_overlap_floor": 0.30,
+    "recovery_overlap_floor": 0.4,
+    "yaw_recovery_overlap_floor": 0.3,
     "overlap_per_speed": 0.11,
     "land_lead_per_speed": 0.34,
     "land_lead_min": 0.0,
@@ -825,6 +825,8 @@
     "turn_limit": 0.8,
     "stretch_limit": 1.06,
     "bob_max": 0.14,
+    "heel_rise_slow": 0.045,
+    "heel_rise_fast": 0.09,
     "lean_per_speed": 0.032,
     "lean_max": 0.36,
     "twist_amount": 0.24,
@@ -841,7 +843,9 @@
     "outside_yaw": 1.05,
     "outside_fwd": 0.1,
     "outside_side": 0.045,
-    "swing_time_stop": 0.3
+    "swing_time_stop": 0.3,
+    "land_lead_walk_max": 0.36,
+    "sole_below_root": 0.0329
   },
   "locomotion": {
     "walk": {
@@ -864,7 +868,7 @@
   "anthropometry": {
     "reference_height_m": 1.82,
     "avatar_height_m": {
-      "01": 1.854
+      "01": 1.9022
     },
     "referee_height_m": 1.8
   },

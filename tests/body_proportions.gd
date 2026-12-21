@@ -8,12 +8,11 @@ extends SceneTree
 ## Exit 0 on pass. Last line: PROPORTIONS-PASS / PROPORTIONS-FAIL.
 ##
 ## What it proves:
-##   - the avatar's body height (scalp of the body mesh, native metres) matches the
-##     height the game divides by when scaling bodies (data/match.json
-##     avatar_height_m); the full VISUAL stature (hair + shoe soles) is measured
-##     and reported separately — it runs ~2.6% over the declared height today,
-##     a calibration finding documented in the Phase 1 report, not silently
-##     normalised here
+##   - the avatar's TRUE visual stature (hair top to boot sole, native metres)
+##     matches the height the game divides by when scaling bodies
+##     (data/match.json avatar_height_m = 1.9022 since the Phase 2 stature
+##     calibration); the scalp height is checked against the recorded model
+##     fact (1.854) so a regenerated model cannot slip in unnoticed
 ##   - hip / knee / ankle joint heights sit at the human ratios of body height
 ##     (0.530 / 0.285 / 0.039 H), so the whole procedural motion stack is solving
 ##     on a correctly proportioned body
@@ -31,7 +30,13 @@ extends SceneTree
 ## outside is printed with its delta, so a regression is a named line, not a mystery.
 
 const MODEL_PATH := "res://models/P90_Character_Runtime/P90_Character.glb"
-const DECLARED_NATIVE_H := 1.854        # data/match.json anthropometry.avatar_height_m["01"]
+## data/match.json anthropometry.avatar_height_m["01"] now carries the TRUE visual
+## stature (hair top to boot sole, 1.9022 m, measured Phase 2) so a "1.82 m" player
+## draws 1.82 m from the pitch to the hair; before Phase 2 it carried the body-mesh
+## scalp height (1.854 m), which drew every player ~2.6 % tall with the boot soles
+## 33 mm under the pitch (Phase 1 finding 1).
+const DECLARED_NATIVE_H := 1.9022
+const SCALP_H := 1.854                 # recorded model fact: body-mesh scalp height
 
 # landmark -> [expected fraction of body height, tolerance]
 const JOINT_HEIGHTS := {
@@ -87,8 +92,8 @@ func _run() -> void:
         for i in skel.get_bone_count():
                 id[skel.get_bone_name(i)] = i
 
-        # ---- body height: scalp of the BODY mesh (the declared avatar_height_m
-        # convention), plus the full visual stature (hair + shoe soles) as info ----
+        # ---- body height: scalp of the BODY mesh (recorded model fact), and the
+        # ---- full visual stature (hair top to boot sole = the declared avatar_height_m) ----
         var body_top := -9.0
         var visual_bottom := 9.0
         var visual_top := -9.0
@@ -109,17 +114,18 @@ func _run() -> void:
                 visual_bottom = minf(visual_bottom, bottom)
                 if m.name.contains("Human_export"):
                         body_top = maxf(body_top, top)
-        var stature: float = body_top
-        print("  body height (scalp): %.4f m   declared avatar_height_m: %.3f m" % [stature, DECLARED_NATIVE_H])
-        if absf(stature - DECLARED_NATIVE_H) > 0.010:
-                _fail("body height %.4f m is more than 10 mm from the declared %.3f m the game scales by" % [stature, DECLARED_NATIVE_H])
+        print("  body height (scalp): %.4f m   recorded scalp convention: %.3f m" % [body_top, SCALP_H])
+        if absf(body_top - SCALP_H) > 0.010:
+                _fail("body height %.4f m is more than 10 mm from the recorded scalp height %.3f m (model regenerated?)" % [body_top, SCALP_H])
         var visual_stature: float = visual_top - visual_bottom
-        var over_pct: float = (visual_stature / DECLARED_NATIVE_H - 1.0) * 100.0
-        print("  visual stature (hair top to shoe sole): %.4f m = %+.1f%% vs the declared height" % [visual_stature, over_pct])
-        if over_pct > 4.0:
-                _fail("visual stature %.4f m runs %.1f%% over the declared height; recalibrate avatar_height_m" % [visual_stature, over_pct])
-        elif over_pct > 1.0:
-                print("  NOTE: drawn bodies run %.1f%% taller than the sim's stature assumption (hair + sole); see the Phase 1 report" % over_pct)
+        print("  visual stature (hair top to boot sole): %.4f m   declared avatar_height_m: %.3f m (%+.1f%%)" % [visual_stature, DECLARED_NATIVE_H, (visual_stature / DECLARED_NATIVE_H - 1.0) * 100.0])
+        print("    composition: scalp %.4f m, hair +%.0f mm, boot sole %.0f mm below the origin" % [body_top, (visual_top - body_top) * 1000.0, -visual_bottom * 1000.0])
+        if absf(visual_stature - DECLARED_NATIVE_H) > 0.010:
+                _fail("visual stature %.4f m is more than 10 mm from the declared avatar_height_m %.3f m the game scales by (recalibrate)" % [visual_stature, DECLARED_NATIVE_H])
+        # The human-ratio tables are fractions of the true standing height of the body
+        # mesh: scalp to sole, not scalp to origin.
+        var stature: float = body_top - visual_bottom
+        print("  standing body height (scalp to sole): %.4f m — ratio basis" % stature)
 
         # ---- joint landmarks from the bone rests, in world space ----
         var p := func(bone_name: String) -> Vector3:

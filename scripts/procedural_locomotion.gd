@@ -46,6 +46,11 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var land_lead_per_speed := 0.05
 @export var land_lead_min := 0.0
 @export var land_lead_max := 0.18
+@export var land_lead_walk_max := 0.36
+## Model geometry fact (P90_Character.glb): the boot soles hang this far BELOW the
+## model origin in the rest pose. The ankle placement and pelvis height add it, so
+## the visible sole stands ON the ground instead of 3.3 cm under the pitch.
+@export var sole_below_root := 0.0329
 @export_range(0.0, 2.0, 0.05) var land_accel_scale := 1.0
 @export_range(0.0, 0.5, 0.01) var land_accel_max := 0.24
 @export var side_limit := 0.28
@@ -54,6 +59,8 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var min_stance_time := 0.06
 @export var stretch_limit := 0.98
 @export var bob_max := 0.10
+@export var heel_rise_slow := 0.045
+@export var heel_rise_fast := 0.09
 @export_group("Legs")
 ## Multiplies the leg length measured from the skeleton.
 @export var leg_length_scale := 1.0
@@ -124,7 +131,8 @@ var _frame_calf: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var _foot_rest: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var _w_leg := 0.0
 var _w_up := 0.0
-var _ankle_units := 0.0                   # ankle height in skeleton units (scale independent)
+var _ankle_units := 0.0
+var _sole_metres := 0.0329                   # sole_below_root at the body's current scale, metres
 
 # The arm is a linked chain, not a single rigid pendulum. The upper arm leads,
 # the forearm follows with a little delay, and the wrist follows the forearm.
@@ -246,6 +254,9 @@ func refresh() -> void:
         apply_anatomy()
 func _measure() -> void:
         var unit := _skel.global_transform.basis.y.length()
+        # sole_below_root is authored at native model scale; scale it with the body like
+        # every other measurement (a 0.94-scale squad player otherwise stands 2 mm wrong).
+        _sole_metres = sole_below_root * unit
         leg_metres = (_len_a + _len_b) * unit * leg_length_scale
         var hips := _skel.get_bone_global_rest(_thigh[0]).origin.distance_to(_skel.get_bone_global_rest(_thigh[1]).origin) * 0.5 * unit
         core.leg_length = leg_metres
@@ -261,10 +272,10 @@ func push_tuning(c) -> void:
                         "swing_time_slow", "swing_time_stop", "swing_time_fast", "swing_time_per_speed",
                         "lift_slow", "lift_fast", "crouch_fast", "fly_speed",
                         "overlap_start", "overlap_per_speed", "recovery_overlap_floor", "yaw_recovery_overlap_floor", "lag_factor",
-                        "land_lead_per_speed", "land_lead_min", "land_lead_max",
+                        "land_lead_per_speed", "land_lead_min", "land_lead_max", "land_lead_walk_max", "sole_below_root",
                         "land_accel_scale", "land_accel_max",
                         "side_limit", "idle_limit", "turn_limit", "min_stance_time",
-                        "stretch_limit", "bob_max",
+                        "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
                         "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
                         "inside_yaw", "inside_fwd", "inside_side",
@@ -321,7 +332,7 @@ func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
         var g := _root.global_position
         var left := Vector3(-c.fwd.y, 0.0, -c.fwd.x)           # the sim's left, in the world
         # The core's hip height is built for its own leg and ankle sizes; this skeleton's may differ a little.
-        var h: float = c.pelvis_h + (leg_metres + ankle_metres) - (c.leg_length + c.ankle_height)
+        var h: float = c.pelvis_h + (leg_metres + ankle_metres + _sole_metres) - (c.leg_length + c.ankle_height)
         var target: Vector3 = inv * (Vector3(g.x, g.y + h, g.z) + left * c.sway + extra)
         var parent := _skel.get_bone_parent(_pelvis)
         var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
@@ -415,7 +426,7 @@ func foot_world(c, i: int, back: float) -> void:
         fw_yaw = c.s_yaw
         fw_pitch = c.s_pitch
         var heel := maxf(0.0, -fw_pitch)
-        fw_ankle = Vector3(f.x, f.y + ankle_metres + 0.12 * sin(heel), -f.z)
+        fw_ankle = Vector3(f.x, f.y + ankle_metres + _sole_metres + 0.12 * sin(heel), -f.z)
 
 # Two-bone leg IK to a world-space ankle with the boot turned to `yaw` (sim convention) and pitched.
 # The ankle range of motion is applied INSIDE, between the calf and the boot (see the

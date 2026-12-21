@@ -25,7 +25,7 @@ extends SceneTree
 
 const MATCH_SCENE := "res://scenes/match.tscn"
 const REFERENCE_HEIGHT := 1.82           # data/match.json anthropometry.reference_height_m
-const NATIVE_H := 1.854                  # data/match.json anthropometry.avatar_height_m["01"]
+const NATIVE_H := 1.9022                # data/match.json anthropometry.avatar_height_m["01"] (true visual stature, hair to sole)
 const REFEREE_H := 1.8                   # data/match.json anthropometry.referee_height_m
 
 var _fails := 0

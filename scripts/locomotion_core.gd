@@ -36,6 +36,7 @@ var lag_factor := 0.50             # fraction of the stance length a planted foo
 var land_lead_per_speed := 0.05    # landing lead: how far ahead of its rest position a foot is placed, per m/s
 var land_lead_min := 0.0           # walking heel-strike lands ahead of the body; raise this to re-centre the stance window
 var land_lead_max := 0.18          # sprinters touch down almost under the body, so keep the run lead compact
+var land_lead_walk_max := 0.36     # walking lead ceiling (human heel-strike ~0.30-0.36 m ahead); blends up to land_lead_max with speed
 var land_accel_scale := 1.0       # fraction of measured acceleration used for touchdown prediction
 var land_accel_max := 0.24         # maximum acceleration-based touchdown correction, metres
 var side_limit := 0.28             # sideways error that forces a step while moving
@@ -44,6 +45,8 @@ var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces
 var min_stance_time := 0.06
 var stretch_limit := 0.98         # request recovery steps before the support leg forces a deep pelvis drop
 var bob_max := 0.10                # maximum gait-driven pelvis drop below standing, beyond the sprint crouch
+var heel_rise_slow := 0.045        # late-stance ankle rise at a walk (heel-off rocker), metres
+var heel_rise_fast := 0.09         # ... at a sprint (forefoot contact): the trailing ankle lifts before toe-off
 var lean_per_speed := 0.020
 var lean_max := 0.26
 var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it
@@ -246,6 +249,7 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
         yaw_rate = lerpf(yaw_rate, clampf(prev_fwd.angle_to(fwd) / dt, -8.0, 8.0), k)
         accel = accel.lerp(((vel - prev_vel) / dt).limit_length(9.0), 1.0 - exp(-dt / 0.2))
         stance_len = _stance(speed)
+        _update_planted_heights(dt)
         var old0 := _foot3(0)
         var old1 := _foot3(1)
         for i in 2:
@@ -268,6 +272,30 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
 
 func _foot3(i: int) -> Vector3:
         return Vector3(foot_xz[i].x, foot_h[i], foot_xz[i].y)
+
+# Late-stance heel-off: a human walker/runner rolls over the planted foot, and the trailing
+# ANKLE rises 4-9 cm over the forefoot rocker before toe-off. The core used to keep planted
+# feet pinned at sole height, which forced the pelvis down ~11 cm at every double support to
+# satisfy hip-to-ankle reach with a straight segment — a "crouching" walk no human does
+# (measured Phase 2: 113 mm peak-to-peak pelvis oscillation at a 1.5 m/s walk; human walking
+# pelvis excursion is ~45-50 mm). The rise feeds the same foot_h that the pelvis solver, the
+# step logic and the view render read, so the visible heel lifts exactly when the geometry
+# uses it (the view's sample_foot heel pitch already matched this motion). The kick support
+# foot stays flat (players plant beside the ball), and the rise is filtered so it never pops.
+func _update_planted_heights(dt: float) -> void:
+        var dir := vel / speed if speed > 0.3 else Vector2.ZERO
+        var rise := 0.0
+        if dir != Vector2.ZERO:
+                rise = lerpf(heel_rise_slow, heel_rise_fast, smoothstep(0.3, 7.0, speed))
+        var k := 1.0 - exp(-dt / 0.08)
+        for i in 2:
+                if swinging[i] != 0 or i == kick_foot:
+                        continue
+                var late := 0.0
+                if dir != Vector2.ZERO:
+                        var behind := (_rest(i, pos, fwd) - foot_xz[i]).dot(dir)
+                        late = smoothstep(0.15, 0.5, behind / maxf(0.1, stance_len))
+                foot_h[i] = lerpf(float(foot_h[i]), rise * late, k)
 
 func _stance(sp: float) -> float:
         return leg_length * clampf(stance_base + stance_per_speed * sp, stance_min, stance_max)
@@ -342,8 +370,12 @@ func _consider_steps(dt: float) -> void:
                         # Horizontal extension and planted-foot yaw are earlier signals than
                         # total reach, which includes the large vertical hip-to-ankle distance.
                         # At ordinary gait values urgency is zero, preserving the normal gate.
+                        # The horizontal band opens earlier than the geometric limit on purpose: a blocked
+                        # step that waits until hip_d is near 1.0 L releases only after the leg has
+                        # overstretched past the view's IK clamp (measured Phase 2: shuffle reach 1.116 L
+                        # with the old 0.82..1.05 band; the recovery floor then cannot act in time).
                         var horizontal_ratio := hip_d / maxf(leg_length, 0.001)
-                        var reach_urgency := smoothstep(0.82, 1.05, horizontal_ratio)
+                        var reach_urgency := smoothstep(0.72, 0.90, horizontal_ratio)
                         var yaw_urgency := smoothstep(turn_limit, turn_limit * 2.0, yaw_off)
                         var total_reach_ratio := hip_reach / maxf(leg_length, 0.001)
                         var total_reach_urgency := smoothstep(reach_trigger / maxf(leg_length, 0.001), 1.15, total_reach_ratio)
@@ -358,7 +390,7 @@ func _consider_steps(dt: float) -> void:
                                         "time": _time, "foot": i, "partner": j,
                                         "base_gate": 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0),
                                         "gate": gate, "partner_phase": partner_phase,
-						"blocked": partner_phase < gate,
+                                                "blocked": partner_phase < gate,
                                         "recovery_urgency": recovery_urgency,
                                         "reach_urgency": reach_urgency, "yaw_urgency": yaw_urgency,
                                         "total_reach_urgency": total_reach_urgency,
@@ -462,7 +494,12 @@ func _predict_land(i: int, T: float) -> Vector2:
                 # braking. Fall back to current velocity if the prediction nearly stops.
                 var predicted_velocity := vel + accel * land_accel_scale * T
                 var lead_direction := predicted_velocity.normalized() if predicted_velocity.length_squared() > 0.09 else vel / speed
-                land += lead_direction * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
+                # Touchdown lead ceiling is speed-shaped: at walking pace a human heel-strike
+                # lands only ~0.30-0.36 m ahead of the hip (landing far out forces the pelvis
+                # to squat at every early stance); at running speed footballers reach further,
+                # so the ceiling blends up to land_lead_max.
+                var lead_cap := lerpf(minf(land_lead_walk_max, land_lead_max), land_lead_max, smoothstep(0.3, 4.5, speed))
+                land += lead_direction * clampf(speed * land_lead_per_speed, land_lead_min, lead_cap)
         # Touchdown reach is measured from the predicted hip, not the body centre.
         # The lateral hip offset matters when the landing target is close to full extension.
         var predicted_hip := body + _left(f_at) * hip_half_width * side(i)

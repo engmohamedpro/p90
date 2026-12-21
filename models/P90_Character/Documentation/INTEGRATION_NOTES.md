@@ -46,7 +46,7 @@ any of them — verified by the integration test.
 |---|---|---|
 | `core/match_session.gd` | Every Quick-Match slot gets avatar `01` | one canonical model for both teams and keepers |
 | `data/roster.json` | All 23 entries, including referee, use avatar `01` | same model in demo matches |
-| `data/match.json` | `anthropometry.avatar_height_m["01"] = 1.854` | stature scaling divides by the avatar's native height |
+| `data/match.json` | `anthropometry.avatar_height_m["01"] = 1.9022` (Phase 2: true visual stature, hair to sole; was 1.854 scalp) | stature scaling divides by the avatar's native height; the view adds `procedural_locomotion.sole_below_root = 0.0329` so boots stand on the ground |
 | `scripts/procedural_locomotion.gd` | ankle floor `maxf(3.0, drop)` → `maxf(0.03 / unit, drop)` (and the toe-fallback `10.0` → `0.1 / unit`) | the 3.0 floor was centimetre skeleton units; on a metres-scaled avatar it put the pelvis 3 m in the air. the old centimetre-rig floor is no longer needed by the active roster |
 | `scripts/pose_rig.gd` | one `var want := …` → `var want: Vector3 = …` | the committed file did not parse at all (see §5) |
 | `models/P90_Character/.gdignore` | stop the editor importing the asset folder | source assets, not game resources; also unblocks headless imports (§5) |
