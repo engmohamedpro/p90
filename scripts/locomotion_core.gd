@@ -148,6 +148,12 @@ var debug_blocked_yaw_gate_at_max := 0.0
 var debug_blocked_displacement_requests := 0
 var debug_blocked_actual_reach_max := 0.0
 var debug_blocked_actual_reach_requests := 0
+var debug_land_hip_reach_max := 0.0
+var debug_land_body_offset_max := 0.0
+var debug_pelvis_bob_clamp_max := 0.0
+var debug_pelvis_best_at_clamp := 0.0
+var debug_pelvis_floor_at_clamp := 0.0
+var debug_pelvis_height_at_clamp := 0.0
 var _debug_blocked_mask := 0
 var _debug_blocked_phase := PackedFloat32Array([0.0, 0.0])
 
@@ -180,6 +186,12 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_displacement_requests = 0
         debug_blocked_actual_reach_max = 0.0
         debug_blocked_actual_reach_requests = 0
+        debug_land_hip_reach_max = 0.0
+        debug_land_body_offset_max = 0.0
+        debug_pelvis_bob_clamp_max = 0.0
+        debug_pelvis_best_at_clamp = 0.0
+        debug_pelvis_floor_at_clamp = 0.0
+        debug_pelvis_height_at_clamp = 0.0
         _debug_blocked_mask = 0
         _debug_blocked_phase[0] = 0.0
         _debug_blocked_phase[1] = 0.0
@@ -410,6 +422,13 @@ func _predict_land(i: int, T: float) -> Vector2:
         var horizontal_cap := sqrt(maxf(0.0, touchdown_reach * touchdown_reach - vertical_reach * vertical_reach))
         if off.length() > horizontal_cap:
                 land = body + off.normalized() * horizontal_cap
+        if debug_metrics_enabled:
+                var predicted_hip := body + _left(f_at) * hip_half_width * side(i)
+                var hip_horizontal := predicted_hip.distance_to(land)
+                var hip_vertical := expected_pelvis - ankle_height
+                var predicted_hip_reach := sqrt(hip_horizontal * hip_horizontal + hip_vertical * hip_vertical) / maxf(leg_length, 0.001)
+                debug_land_hip_reach_max = maxf(debug_land_hip_reach_max, predicted_hip_reach)
+                debug_land_body_offset_max = maxf(debug_land_body_offset_max, (land - body).length())
         return land
 
 func _begin_swing(i: int) -> void:
@@ -511,6 +530,13 @@ func _pelvis(dt: float) -> void:
         # Keep the gait's vertical pelvis excursion bounded. The support-foot reach trigger
         # is deliberately earlier (stretch_limit) so this does not turn into a long-leg stretch.
         var bob_floor := stand_height() - crouch - bob_max
+        if debug_metrics_enabled and target < bob_floor:
+                var clamp_amount := bob_floor - target
+                if clamp_amount > debug_pelvis_bob_clamp_max:
+                        debug_pelvis_bob_clamp_max = clamp_amount
+                        debug_pelvis_best_at_clamp = best
+                        debug_pelvis_floor_at_clamp = bob_floor
+                        debug_pelvis_height_at_clamp = pelvis_h
         target = maxf(target, bob_floor)
         # Critically damped follow: a foot strike is absorbed instead of snapping.
         # Exact step of a critically damped spring (stable at any dt).
