@@ -256,18 +256,19 @@ func _consider_steps(dt: float) -> void:
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
                 # Reach requests a recovery step, but it does not bypass anti-phase.
                 # The pelvis solver keeps the planted leg within reach while the partner lands.
+                var reach_ratio := hip_reach / maxf(leg_length, 0.001)
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
-                # Request the recovery step before horizontal reach becomes impossible:
-                # lowering the pelvis cannot compensate once the ankle is farther away
-                # than the leg's full length in the ground plane.
+                # Request recovery before the support leg reaches its geometric limit.
+                # A trigger alone is not enough: the partner's anti-phase gate used to
+                # hold this foot down until the reach was already impossible.
                 var horizontal_reach_trigger := leg_length * 0.82
                 want = want or hip_d > horizontal_reach_trigger or hip_reach > reach_trigger
-                # A hard reach violation is no longer a normal cadence decision. Release
-                # the planted foot even if its partner has not completed the anti-phase
-                # window; otherwise reversals and shuffles can lock a foot to the ground
-                # while the body moves away. The 1.04 threshold is above normal walk reach,
-                # so ordinary walking keeps strict alternation.
-                var emergency_reach := hip_reach > leg_length * 1.04
+                # Relax phase timing progressively as the planted leg approaches full
+                # extension. This preserves alternation during normal strides, but avoids
+                # waiting for a fixed partner phase while the support ankle is being left
+                # behind. At the limit, only a short overlap is permitted.
+                var reach_urgency := smoothstep(0.84, 0.98, reach_ratio)
+                var emergency_reach := reach_ratio > 1.0
                 forced = forced or emergency_reach
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
@@ -285,7 +286,8 @@ func _consider_steps(dt: float) -> void:
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         # Emergency steps bypass the anti-phase gate. Otherwise a planted ankle can
                         # remain locked after the hip-to-foot reach is exceeded during starts/cuts.
-                        if not forced and swing_t[j] / swing_T[j] < gate:
+                        var phase_gate := lerpf(gate, 0.18, reach_urgency)
+                        if not forced and swing_t[j] / swing_T[j] < phase_gate:
                                 continue
                 elif j != kick_foot and speed < 2.2 and not forced:
                         # Walk stride centring: at walking speeds the anti-phase gate sits at
@@ -301,6 +303,7 @@ func _consider_steps(dt: float) -> void:
                         # phase the wrong way near 1.5 m/s. Above 2.2 m/s the anti-phase gate
                         # has opened and the gait is already symmetric.
                         var dwell := clampf((stance_len / maxf(speed, 0.35) - swing_duration(speed)) * 0.5, 0.0, 0.12)
+                        dwell *= 1.0 - reach_urgency
                         if dwell > dt and since_land[j] < dwell:
                                 continue
                 _begin_swing(i)
