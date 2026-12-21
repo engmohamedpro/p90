@@ -60,7 +60,8 @@ var active_competition_id := ""
 var active_fixture_id := -1
 var active_fixture_result_recorded := false
 
-var speed := 1                      # simulation steps per physics frame
+var speed := 1.0                    # simulation steps per physics frame; below 1 = slow motion
+var _speed_acc := 0.0               # fractional-step accumulator for slow motion
 var paused := false
 var play_mode := false               # a person plays team 0 (on-screen controls)
 var touch: TouchControls
@@ -732,9 +733,19 @@ func _remember() -> void:
 	_ball_prev = sim.ball.pos
 
 # Simulation: fixed 1/30 s steps; never reads rendered transforms.
+# speed >= 1 runs that many whole steps per physics frame; speed < 1 is debug
+# slow motion: the accumulator runs a step every 1/speed physics frames, so the
+# fixed step itself never changes and the simulation stays deterministic.
 func _physics_process(dt: float) -> void:
 	if not paused and not replaying:
-		tick(dt, speed)
+		if speed >= 1.0:
+			_speed_acc = 0.0
+			tick(dt, int(speed))
+		else:
+			_speed_acc += speed
+			if _speed_acc >= 1.0:
+				tick(dt, 1)
+				_speed_acc -= 1.0
 
 func tick(dt: float, steps: int) -> void:
 	for i in steps:
@@ -778,7 +789,7 @@ func _process(delta: float) -> void:
 	if replaying:
 		_advance_goal_replay(delta)
 		return
-	var a := 1.0 if paused else Engine.get_physics_interpolation_fraction()
+	var a := 1.0 if paused else _sim_fraction()
 	if prof:
 		prof.begin("render()")
 	render(0.0 if paused else delta * speed, a)
@@ -787,6 +798,16 @@ func _process(delta: float) -> void:
 		prof.add("frame", delta * 1000.0)
 	if director != null and director.step(delta, sim, views, ball_view.global_position, camera_mode):
 		start_goal_replay()
+
+# Interpolation towards the next executed simulation step. At whole speeds
+# that is the engine's own physics fraction (the last of N steps just ran, so
+# one step spans the tick). In slow motion the next step is several physics
+# frames away, so progress is the accumulator plus this tick's share.
+func _sim_fraction() -> float:
+	var f := Engine.get_physics_interpolation_fraction()
+	if speed >= 1.0:
+		return f
+	return clampf(_speed_acc + f * speed, 0.0, 0.999)
 
 # Keep a short rolling visual buffer at 30 Hz. It records presentation transforms only;
 # the authoritative simulation state is never rewound or modified.
@@ -1044,7 +1065,7 @@ func _feed_camera() -> void:
 	rig.ball_owner = b.owner
 	rig.owner_is_keeper = b.owner >= 0 and sim.players[b.owner].is_gk
 	rig.phase = sim.phase
-	rig.time_scale = float(maxi(1, speed))
+	rig.time_scale = maxf(1.0, speed)
 	var flight := 0
 	match b.kind:
 		"pass", "through":
@@ -1062,7 +1083,12 @@ func _feed_camera() -> void:
 
 # Presentation: interpolate between the last two simulation states.
 func render(delta: float, a: float) -> void:
+	# At whole speeds consecutive executed steps are one physics tick apart. In
+	# slow motion the gap between executed steps is 1/(30*speed) seconds, so the
+	# back-dating of action time and foot sampling must span that whole gap.
 	var step := 1.0 / Engine.physics_ticks_per_second
+	if speed < 1.0:
+		step /= speed
 	var ball = sim.ball
 	_tracked.resize(22)
 	_prepare_lod()

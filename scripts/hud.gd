@@ -2,7 +2,7 @@
 extends CanvasLayer
 
 const BroadcastBug := preload("res://scripts/broadcast_bug.gd")
-const SPEEDS := [1, 2, 4, 8]
+const SPEEDS := [1, 2, 4, 8, 0.5, 0.25]   # keys 1-4 keep the old whole speeds; 5/6 are debug slow motion
 const STATS := [["shots", "SHOTS"], ["on_target", "ON TARGET"], ["xg", "EXPECTED GOALS (xG)"], ["possession", "POSSESSION %"],
         ["passes", "PASSES"], ["passes_ok", "PASSES COMPLETED"], ["crosses", "CROSSES"], ["corners", "CORNERS"],
         ["fouls", "FOULS"], ["offsides", "OFFSIDES"], ["tackles", "TACKLES WON"], ["interceptions", "INTERCEPTIONS"], ["saves", "SAVES"]]
@@ -98,7 +98,7 @@ func setup(main) -> void:
         _button(_controls_bar, "About", func(): _about.visible = not _about.visible)
         _controls_bar.visible = _controls_visible
 
-        _hint_label = _label("H: Controls  |  Space: Pause  |  C: Camera  |  Tab: Stats  |  B: Bench  |  1-4: Speed", 13, false)
+        _hint_label = _label("H: Controls  |  Space: Pause  |  C: Camera  |  Tab: Stats  |  B: Bench  |  1-6: Speed", 13, false)
         _hint_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
         add_child(_hint_label)
         _hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -184,8 +184,8 @@ func toggle_camera_debug() -> void:
 
 func set_speed(index: int) -> void:
         _speed = index
-        _main.speed = SPEEDS[index]
-        _speed_button.text = "Speed %dx" % SPEEDS[index]
+        _main.speed = float(SPEEDS[index])
+        _speed_button.text = "Speed %.2gx" % float(SPEEDS[index])
 
 func _unhandled_key_input(event: InputEvent) -> void:
         if not event.is_pressed() or event.is_echo():
@@ -213,6 +213,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
                         set_speed(2)
                 KEY_4:
                         set_speed(3)
+                KEY_5:
+                        set_speed(4)
+                KEY_6:
+                        set_speed(5)
                 KEY_C:
                         toggle_camera()
                 KEY_R:
