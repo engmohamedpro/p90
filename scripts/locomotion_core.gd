@@ -140,6 +140,7 @@ var debug_blocked_reach_requests := 0
 var debug_blocked_yaw_requests := 0
 var debug_yaw_recovery_releases := 0
 var debug_yaw_attempts: Array[Dictionary] = []
+var debug_gate_attempts: Array[Dictionary] = []
 var debug_yaw_release_max_off := 0.0
 var debug_yaw_release_phase := 0.0
 var debug_yaw_release_speed := 0.0
@@ -179,6 +180,7 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_yaw_requests = 0
         debug_yaw_recovery_releases = 0
         debug_yaw_attempts.clear()
+        debug_gate_attempts.clear()
         debug_yaw_release_max_off = 0.0
         debug_yaw_release_phase = 0.0
         debug_yaw_release_speed = 0.0
@@ -350,6 +352,19 @@ func _consider_steps(dt: float) -> void:
                                 recovery_floor = minf(recovery_floor, yaw_recovery_overlap_floor)
                         gate = lerpf(gate, minf(gate, recovery_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
+                        if debug_metrics_enabled:
+                                debug_gate_attempts.append({
+                                        "time": _time, "foot": i, "partner": j,
+                                        "base_gate": 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0),
+                                        "gate": gate, "partner_phase": partner_phase,
+                                        "recovery_urgency": recovery_urgency,
+                                        "reach_urgency": reach_urgency, "yaw_urgency": yaw_urgency,
+                                        "total_reach_urgency": total_reach_urgency,
+                                        "yaw_off": yaw_off, "hip_d_ratio": horizontal_ratio,
+                                        "reach_ratio": total_reach_ratio, "since_land": since_land[i]
+                                })
+                                if debug_gate_attempts.size() > 256:
+                                        debug_gate_attempts.pop_front()
                         var yaw_released := partner_phase >= gate and yaw_off > turn_limit and yaw_urgency > 0.0
                         if debug_metrics_enabled and yaw_released:
                                 debug_yaw_recovery_releases += 1
