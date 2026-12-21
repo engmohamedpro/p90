@@ -107,7 +107,7 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 	c.reset(pos, face)
 	var r := {
 		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
-		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "max_foot_speed": 0.0,
+		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "landing_events": [], "max_foot_speed": 0.0,
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "yaw_peak_time": 0.0, "yaw_peak_foot": -1, "yaw_peak_foot_yaw": 0.0, "yaw_peak_face": 0.0, "yaw_peak_partner_swing": false, "yaw_peak_partner_phase": -1.0, "last_land": -1.0, "dist": 0.0,
 		"peak_ratio": 0.0, "peak_kind": "", "peak_foot": -1, "peak_time": 0.0,
 		"peak_horizontal": 0.0, "peak_vertical": 0.0, "peak_pelvis": 0.0, "peak_foot_h": 0.0,
@@ -140,6 +140,14 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 			if prev_swing[i] == 1 and sw == 0 and counted:
 				r["landings"] += 1
 				(r["land_times"] as Array).append(t)
+				var partner := 1 - i
+				var partner_phase := c.swing_t[partner] / maxf(c.swing_T[partner], 0.001) if c.swinging[partner] != 0 else -1.0
+				(r["landing_events"] as Array).append({
+						"time": t, "foot": i, "swing_T": c.swing_T[i],
+						"partner_swing": c.swinging[partner] != 0,
+						"partner_phase": partner_phase,
+						"x": c.foot_xz[i].x, "z": c.foot_xz[i].y
+				})
 				r["last_land"] = t
 			prev_swing[i] = sw
 			prev_xz[i] = c.foot_xz[i]
@@ -255,9 +263,22 @@ func _row(label: String, r: Dictionary) -> void:
 	if label.begins_with("steady 5.0") or label.begins_with("steady 7.5"):
 		var gaps: Array = []
 		var times: Array = r["land_times"]
+		var events: Array = r["landing_events"]
 		for k in range(1, times.size()):
 			gaps.append(snappedf(float(times[k]) - float(times[k - 1]), 0.001))
 		print("   landing gaps (s): ", gaps)
+		var sequence: Array = []
+		for event in events:
+			sequence.append("%d@%.3f/T%.3f" % [event["foot"], event["time"], event["swing_T"]])
+		print("   foot landings (foot@time/swing_T): ", sequence)
+	if label.begins_with("reverse 180") and not debug_core.debug_yaw_attempts.is_empty():
+		print("   yaw recovery attempts (last %d; blocked/released):" % debug_core.debug_yaw_attempts.size())
+		for event in debug_core.debug_yaw_attempts:
+			print("      t=%.3f foot=%d yaw=%.3f urg=%.2f partner=%d phase=%.3f gate=%.3f reach=%.3fL hip=%.3f lag=%.3f stance=%.3f -> %s" % [
+					event["time"], event["foot"], event["yaw_off"], event["yaw_urgency"],
+					event["partner"], event["partner_phase"], event["gate"],
+					event["hip_reach"] / maxf(debug_core.leg_length, 0.001),
+					event["hip_d"], event["lag"], event["since_land"], event["decision"]])
 	if debug_core.debug_phase_blocks > 0:
 		print("   anti-phase blocks=%d pre_solve_reach=%.3fL post_solve_blocked_reach=%.3fL post_solve_reach_requests=%d max_partner_phase=%.2f yaw_requests=%d yaw_releases=%d release_yaw=%.2frad release_phase=%.2f release_speed=%.2f yaw_max=%.2frad yaw_phase_at_max=%.2f yaw_speed_at_max=%.2f yaw_forced_at_max=%s yaw_gate_at_max=%.2f displacement_requests=%d" % [
 				debug_core.debug_phase_blocks, debug_core.debug_blocked_reach_max, debug_core.debug_blocked_actual_reach_max,
