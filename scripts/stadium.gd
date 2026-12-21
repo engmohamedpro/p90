@@ -8,6 +8,10 @@ const PitchGrass := preload("res://scripts/grass/pitch_grass.gd")
 const TurfNoise := preload("res://scripts/grass/turf_noise.gd")
 const GrassQuality := preload("res://scripts/grass/grass_quality.gd")
 
+# true  = the crowd is just the static photo painted on the terrace risers (fast, no animation).
+# false = also spawn the animated 3D fans from crowd.gd (up to data/match.json crowd_instances).
+const STATIC_CROWD := true
+
 var _nets: Array = []
 var _hit_net := -1
 var _hit_time := 0.0
@@ -108,11 +112,15 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	var crowd_look := _crowd_material(rng, _crowd_density)
 	_architecture(crowd_look)
 	# The painted risers are the backdrop; this MultiMesh supplies the actual seated fans.
-	crowd = Crowd.new()
-	crowd.name = "InstancedCrowd"
-	add_child(crowd)
-	_crowd_budget = 0
-	set_crowd_budget(crowd_budget)
+	# With STATIC_CROWD the fans are skipped entirely: the crowd is only the still photo on the
+	# terraces (no extra draw call, no shader animation, no per-frame work). `crowd` stays null,
+	# and set_crowd_budget() / cheer() / advance() all treat that as "no instanced crowd".
+	if not STATIC_CROWD:
+		crowd = Crowd.new()
+		crowd.name = "InstancedCrowd"
+		add_child(crowd)
+		_crowd_budget = 0
+		set_crowd_budget(crowd_budget)
 	_pitch(rng, environment_options)
 	for side in [-1.0, 1.0]:
 		_goal(side)

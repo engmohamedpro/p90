@@ -7,7 +7,7 @@ P90 is a native **Godot 4.7** mobile-first football game project. The runtime is
 - A fixed-step football match simulation, separate from rendering, with 22 players and a referee.
 - 3D player presentation with captured action clips, procedural locomotion, two-bone IK, pose springs and ragdoll falls.
 - Broadcast, close and tactical camera presentation.
-- Procedural stadium architecture, pitch/grass quality tiers, floodlights, advertising boards and an instanced crowd.
+- Procedural stadium architecture, pitch/grass quality tiers, floodlights, advertising boards and a static painted crowd (animated 3D fans are optional via `Stadium.STATIC_CROWD`).
 - Match HUD, touch controls, club/session integration and Supabase authentication scaffolding.
 
 ## Current status

@@ -110,9 +110,16 @@ func _run() -> void:
 	root.add_child(stadium)
 	stadium.build(2026, {"surface_wear": 0.18, "moisture": 0.08}, 200)
 	_check(stadium.pitch_grass != null, "stadium builds the P90 grass pitch")
-	_check(stadium.crowd != null, "stadium creates the instanced crowd node")
-	if stadium.crowd != null:
-		_check(stadium.crowd.count > 0 and stadium.crowd.count <= 200, "stadium populates a bounded crowd MultiMesh (got %d)" % stadium.crowd.count)
+	if Stadium.STATIC_CROWD:
+		_check(stadium.crowd == null, "static crowd: no animated 3D fans are created")
+		_check(stadium.get_node_or_null("CrowdStand_00") != null, "static crowd: painted terrace stands still exist")
+		stadium.cheer(1.0)
+		stadium.advance(0.016)
+		_check(true, "static crowd: cheer()/advance() are safe without fans")
+	else:
+		_check(stadium.crowd != null, "stadium creates the instanced crowd node")
+		if stadium.crowd != null:
+			_check(stadium.crowd.count > 0 and stadium.crowd.count <= 200, "stadium populates a bounded crowd MultiMesh (got %d)" % stadium.crowd.count)
 	if stadium.pitch_grass != null:
 		_check(stadium.get_node_or_null("Pitch/PitchSurface") != null, "PitchSurface node exists")
 		stadium.set_pitch_lite(true)
