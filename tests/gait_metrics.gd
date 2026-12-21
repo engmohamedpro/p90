@@ -235,7 +235,7 @@ func _row(label: String, r: Dictionary) -> void:
 			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"], _even_cv(r["land_times"])])
 	var debug_core: Core = r["core"]
 	if debug_core.debug_phase_blocks > 0:
-		print("   anti-phase blocks=%d pre_solve_reach=%.3fL post_solve_blocked_reach=%.3fL post_solve_reach_requests=%d max_partner_phase=%.2f yaw_requests=%d yaw_max=%.2frad yaw_phase=%.2f displacement_requests=%d" % [
+		print("   anti-phase blocks=%d pre_solve_reach=%.3fL post_solve_blocked_reach=%.3fL post_solve_reach_requests=%d max_partner_phase=%.2f yaw_requests=%d yaw_max=%.2frad yaw_phase_at_max=%.2f displacement_requests=%d" % [
 				debug_core.debug_phase_blocks, debug_core.debug_blocked_reach_max, debug_core.debug_blocked_actual_reach_max,
 				debug_core.debug_blocked_actual_reach_requests, debug_core.debug_blocked_partner_phase_max,
 				debug_core.debug_blocked_yaw_requests, debug_core.debug_blocked_yaw_max,
