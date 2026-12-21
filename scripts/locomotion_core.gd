@@ -358,7 +358,9 @@ func _advance_swing(i: int, dt: float) -> void:
                 var support_reach := support_hip.distance_to(foot_xz[support]) / maxf(leg_length, 0.001)
                 phase_rate += 0.65 * smoothstep(0.88, 1.02, support_reach)
         swing_t[i] += dt * phase_rate
-        if swing_t[i] < swing_T[i] * 0.7:
+        # Keep the touchdown prediction live until late swing. The body keeps moving;
+        # freezing the target at 70% leaves the final 30% of body travel unaccounted for.
+        if swing_t[i] < swing_T[i] * 0.95:
                 _retarget(i, 0.4)
         if swing_t[i] >= swing_T[i]:
                 swinging[i] = 0
