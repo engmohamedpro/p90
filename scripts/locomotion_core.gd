@@ -248,9 +248,14 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
         if kick_foot >= 0:
                 _advance_kick(dt)
         _consider_steps(dt)
+        # Solve the pelvis from actual support feet first, then keep each airborne
+        # ankle inside the same two-bone reach envelope used by the view IK.
+        _pelvis(dt)
+        for i in 2:
+                if swinging[i] != 0 and i != kick_foot:
+                        _constrain_swing_reach(i)
         foot_vel[0] = (_foot3(0) - old0) / dt
         foot_vel[1] = (_foot3(1) - old1) / dt
-        _pelvis(dt)
         _debug_measure_blocked_reach()
         _upper_body()
 
@@ -412,20 +417,19 @@ func _predict_land(i: int, T: float) -> Vector2:
                 var predicted_velocity := vel + accel * land_accel_scale * T
                 var lead_direction := predicted_velocity.normalized() if predicted_velocity.length_squared() > 0.09 else vel / speed
                 land += lead_direction * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
-        # Constrain touchdown by the actual 3D leg reach, not a horizontal
-        # radius of 0.92 leg lengths. At touchdown the ankle is near ground level;
-        # account for the pelvis bob floor and reserve a small IK margin.
-        var off := land - body
+        # Touchdown reach is measured from the predicted hip, not the body centre.
+        # The lateral hip offset matters when the landing target is close to full extension.
+        var predicted_hip := body + _left(f_at) * hip_half_width * side(i)
+        var off := land - predicted_hip
         var expected_pelvis := stand_height() - crouch_fast * smoothstep(0.3, 7.0, speed) - bob_max
-        var vertical_reach := maxf(0.0, expected_pelvis - ankle_height)
-        var touchdown_reach := leg_length * 0.965
+        var vertical_reach := expected_pelvis - ankle_height
+        var touchdown_reach := leg_length * 0.985
         var horizontal_cap := sqrt(maxf(0.0, touchdown_reach * touchdown_reach - vertical_reach * vertical_reach))
         if off.length() > horizontal_cap:
-                land = body + off.normalized() * horizontal_cap
+                land = predicted_hip + off.normalized() * horizontal_cap
         if debug_metrics_enabled:
-                var predicted_hip := body + _left(f_at) * hip_half_width * side(i)
                 var hip_horizontal := predicted_hip.distance_to(land)
-                var hip_vertical := expected_pelvis - ankle_height
+                var hip_vertical := vertical_reach
                 var predicted_hip_reach := sqrt(hip_horizontal * hip_horizontal + hip_vertical * hip_vertical) / maxf(leg_length, 0.001)
                 debug_land_hip_reach_max = maxf(debug_land_hip_reach_max, predicted_hip_reach)
                 debug_land_body_offset_max = maxf(debug_land_body_offset_max, (land - body).length())
@@ -489,6 +493,22 @@ func _swing_pos(i: int, t: float) -> Vector3:
         return Vector3(xz.x, lift[i] * sin(PI * u), xz.y)
 
 # ---- pelvis ----------------------------------------------------------------------------------
+func _constrain_swing_reach(i: int) -> void:
+        # This is a geometric safety projection, not a new gait phase. The pelvis is
+        # already solved from support feet; keep the airborne ankle inside the IK sphere.
+        var hip := pos + _left(fwd) * hip_half_width * side(i)
+        var vertical := pelvis_h - (foot_h[i] + ankle_height)
+        var max_reach := leg_length * 0.985
+        if absf(vertical) >= max_reach:
+                foot_h[i] = maxf(0.0, pelvis_h - ankle_height - max_reach * 0.98)
+                vertical = pelvis_h - (foot_h[i] + ankle_height)
+        var horizontal_cap := sqrt(maxf(0.0, max_reach * max_reach - vertical * vertical))
+        var offset := foot_xz[i] - hip
+        var distance := offset.length()
+        if distance > horizontal_cap and distance > 0.0001:
+                foot_xz[i] = hip + offset * (horizontal_cap / distance)
+
+
 func _pelvis(dt: float) -> void:
         var sp := smoothstep(0.3, 7.0, speed)
         var crouch := crouch_fast * sp
@@ -497,19 +517,18 @@ func _pelvis(dt: float) -> void:
         var best := 1.0e9
         var supports := 0
         for i in 2:
-                if i == kick_foot:
+                if i == kick_foot or swinging[i] != 0:
                         continue
                 var hip := pos + left * hip_half_width * side(i)
                 var d := hip.distance_to(foot_xz[i])
-                if swinging[i] != 0:
-                        # The pelvis must make room for the airborne ankle too. Previously
-                        # only planted feet constrained pelvis height, so a swing target could
-                        # sit beyond the two-bone IK reach while the support leg looked valid.
-                        var swing_dy := sqrt(maxf(0.0, reach * reach - d * d))
-                        best = minf(best, foot_h[i] + ankle_height + swing_dy)
-                        continue
-                var support_dy := sqrt(maxf(0.0, reach * reach - d * d))
-                best = minf(best, foot_h[i] + ankle_height + support_dy)
+                if d >= reach:
+                        # No pelvis height can solve a support foot whose horizontal
+                        # distance already exceeds the leg length. Do not turn that
+                        # impossible geometry into a fake zero-height square-root result.
+                        best = minf(best, foot_h[i] + ankle_height)
+                else:
+                        var support_dy := sqrt(reach * reach - d * d)
+                        best = minf(best, foot_h[i] + ankle_height + support_dy)
                 supports += 1
         airborne = supports == 0
         var target := stand_height() - crouch
