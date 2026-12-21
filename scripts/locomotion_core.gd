@@ -29,6 +29,7 @@ var lift_fast := 0.22
 var crouch_fast := 0.07            # pelvis lowered at sprint, metres
 var fly_speed := 5.2               # DEPRECATED: kept only so old data files load; the gait below no longer uses it
 var overlap_start := 0.55          # gate floor at full sprint: earliest fraction of the partner swing a lift may start
+var recovery_overlap_floor := 0.48 # severe reach/yaw recovery may release slightly before the normal anti-phase gate
 var overlap_per_speed := 0.055     # how fast the flight window opens with speed (1.0 -> overlap_start over ~8 m/s)
 var lag_factor := 0.50             # fraction of the stance length a planted foot may trail its rest position
 var land_lead_per_speed := 0.05    # landing lead: how far ahead of its rest position a foot is placed, per m/s
@@ -339,7 +340,7 @@ func _consider_steps(dt: float) -> void:
                         var reach_urgency := smoothstep(0.82, 1.05, horizontal_ratio)
                         var yaw_urgency := smoothstep(turn_limit, turn_limit * 2.0, yaw_off)
                         var recovery_urgency := maxf(reach_urgency, yaw_urgency)
-                        gate = lerpf(gate, minf(gate, overlap_start), recovery_urgency)
+                        gate = lerpf(gate, minf(gate, recovery_overlap_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
                         # Severe horizontal reach or foot-yaw error may use the configured
                         # overlap floor; ordinary steps retain the unmodified anti-phase gate.
