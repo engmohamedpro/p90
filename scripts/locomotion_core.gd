@@ -443,7 +443,8 @@ func _upper_body() -> void:
         var sp := smoothstep(0.2, 7.0, speed)
         var walk_drive := smoothstep(0.12, 0.75, speed)
         var run_blend := smoothstep(1.8, 6.0, speed)
-        var arm_drive := walk_drive * lerpf(0.42, 1.0, run_blend)
+        # Keep the upper body alive at ordinary walking speed; arm swing follows the legs.
+        var arm_drive := walk_drive * lerpf(0.60, 1.0, run_blend)
         var f0 := (foot_xz[0] - pos).dot(fwd)
         var f1 := (foot_xz[1] - pos).dot(fwd)
         var span := maxf(0.2, stance_len * 0.6)
@@ -452,12 +453,16 @@ func _upper_body() -> void:
         # Opposite-arm gait: a forward leg drives its same-side arm backwards.
         # The walk baseline gives a clear 0.3-0.4 rad swing at normal walking pace;
         # running scales toward the configured full amplitude.
-        pelvis_yaw = -twist_amount * sp * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
+        # Pelvic rotation must remain visible at walking speed; the high-speed ramp
+        # almost disabled it below jogging pace. The shoulders counter-rotate in PoseRig.
+        var torso_drive := walk_drive * lerpf(0.55, 1.0, run_blend)
+        pelvis_yaw = -twist_amount * torso_drive * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
         arm_swing[0] = -arm_swing_amount * arm_drive * n0
         arm_swing[1] = -arm_swing_amount * arm_drive * n1
+        # Keep a little natural asymmetry without suppressing the forward arm drive.
         for k in 2:
                 if arm_swing[k] > 0.0:
-                        arm_swing[k] *= 0.62
+                        arm_swing[k] *= 0.82
         elbow = lerpf(elbow_walk, elbow_run, run_blend)
         var a_fwd := accel.dot(fwd)
         var a_side := accel.dot(_left(fwd))
