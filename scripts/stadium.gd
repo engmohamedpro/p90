@@ -2,28 +2,18 @@
 extends Node3D
 
 const Ball := preload("res://scripts/sim/ball.gd")
-const Crowd := preload("res://scripts/crowd.gd")
 const AdBoards := preload("res://scripts/ad_boards.gd")
 const PitchGrass := preload("res://scripts/grass/pitch_grass.gd")
 const TurfNoise := preload("res://scripts/grass/turf_noise.gd")
 const GrassQuality := preload("res://scripts/grass/grass_quality.gd")
-
-# true  = the crowd is just the static photo painted on the terrace risers (fast, no animation).
-# false = also spawn the animated 3D fans from crowd.gd (up to data/match.json crowd_instances).
-const STATIC_CROWD := true
 
 var _nets: Array = []
 var _hit_net := -1
 var _hit_time := 0.0
 var _hit_push := 0.0
 var _stand_index := 0
-var _tiers: Array = []
-var crowd: Crowd = null
 var ad_boards: Node3D = null
 var _look: Dictionary = {}
-var _crowd_budget := 0
-var _crowd_density := 0.82
-var _crowd_seed := 0
 var _pitch_node: MeshInstance3D = null
 var _pitch_full: ShaderMaterial = null
 var _pitch_lite: ShaderMaterial = null
@@ -104,23 +94,12 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = random_seed
 	_look = lighting_settings(environment_options)
-	_crowd_density = clampf(float(environment_options.get("crowd_density", 0.82)), 0.2, 1.0)
-	_crowd_seed = random_seed
 	_stand_index = 0
-	_tiers.clear()
-	# Crowd art is optional: a missing texture must never prevent the pitch or lights from building.
-	var crowd_look := _crowd_material(rng, _crowd_density)
+	var crowd_look := _crowd_material()
+	if crowd_look == null:
+		push_error("P90 requires res://assets/crowd/p90_crowd_broadcast.jpg. Add the crowd image; no fallback is provided.")
+		return
 	_architecture(crowd_look)
-	# The painted risers are the backdrop; this MultiMesh supplies the actual seated fans.
-	# With STATIC_CROWD the fans are skipped entirely: the crowd is only the still photo on the
-	# terraces (no extra draw call, no shader animation, no per-frame work). `crowd` stays null,
-	# and set_crowd_budget() / cheer() / advance() all treat that as "no instanced crowd".
-	if not STATIC_CROWD:
-		crowd = Crowd.new()
-		crowd.name = "InstancedCrowd"
-		add_child(crowd)
-		_crowd_budget = 0
-		set_crowd_budget(crowd_budget)
 	_pitch(rng, environment_options)
 	for side in [-1.0, 1.0]:
 		_goal(side)
@@ -250,7 +229,6 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 	add_child(node)
 	node.position = tier.at
 	node.rotation.y = tier.turn
-	_tiers.append(tier)
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3,
 		uv_a: Vector2 = Vector2.ZERO, uv_b: Vector2 = Vector2.RIGHT, uv_c: Vector2 = Vector2.ONE, uv_d: Vector2 = Vector2.DOWN) -> void:
@@ -521,15 +499,6 @@ func set_floodlight_count(count: int) -> void:
 		light.visible = index < shown
 		light.light_energy = energy
 
-func set_crowd_budget(budget: int) -> void:
-	if crowd == null or budget < 1 or budget == _crowd_budget:
-		return
-	_crowd_budget = budget
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _crowd_seed + 17
-	crowd.build(_tiers, rng, _crowd_density, budget)
-	crowd.set_shade(float(_look.crowd_brightness), float(_look.camera_flashes))
-
 func _turf_noise(rng: RandomNumberGenerator) -> ImageTexture:
 	return TurfNoise.build(rng)
 
@@ -669,14 +638,10 @@ func ripple(at: Vector3, speed: float) -> void:
 	_nets[_hit_net].set_shader_parameter("hit_time", 0.0)
 
 func cheer(amount: float) -> void:
-	if crowd != null:
-		crowd.cheer(amount)
 	if ad_boards != null:
 		ad_boards.cheer(amount)
 
 func advance(delta: float) -> void:
-	if crowd != null:
-		crowd.advance(delta)
 	if ad_boards != null:
 		ad_boards.advance(delta)
 	if _hit_net < 0 or delta <= 0.0:
@@ -690,34 +655,10 @@ func advance(delta: float) -> void:
 	if _hit_time > 2.8:
 		_hit_net = -1
 
-func _crowd_material(rng: RandomNumberGenerator, density: float) -> StandardMaterial3D:
+func _crowd_material() -> StandardMaterial3D:
 	var crowd_texture := load("res://assets/crowd/p90_crowd_broadcast.jpg") as Texture2D
 	if crowd_texture == null:
-		# Procedural fallback keeps the stadium complete when the optional photo is unavailable.
-		push_warning("P90 crowd photo unavailable; using procedural crowd texture.")
-		var image := Image.create(512, 256, false, Image.FORMAT_RGB8)
-		image.fill(Color("2c2d31"))
-		var crowd_colors: Array[Color] = [
-			Color("b52b35"), Color("e0e0d8"), Color("263f70"),
-			Color("d2a33c"), Color("3b7657"), Color("777b82")
-		]
-		var skin_colors: Array[Color] = [
-			Color("d9a17b"), Color("b97855"), Color("8e5b43"), Color("edc09b")
-		]
-		for row in 16:
-			var x := rng.randi_range(0, 5)
-			while x < 505:
-				var y := row * 16
-				if rng.randf() > (1.0 - density) * 0.65:
-					var shirt: Color = crowd_colors[rng.randi_range(0, crowd_colors.size() - 1)]
-					var dy := rng.randi_range(-1, 1)
-					image.fill_rect(Rect2i(x + 1, y + 6 + dy, 5, 9), shirt)
-					image.fill_rect(Rect2i(x, y + 8 + dy, 7, 7), shirt)
-					var skin: Color = skin_colors[rng.randi_range(0, skin_colors.size() - 1)]
-					image.fill_rect(Rect2i(x + 2, y + 2 + dy, 3, 4), skin)
-				x += rng.randi_range(7, 9)
-		image.generate_mipmaps()
-		crowd_texture = ImageTexture.create_from_image(image)
+		return null
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = crowd_texture
 	material.roughness = 1.0
