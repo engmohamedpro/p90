@@ -30,6 +30,7 @@ var crouch_fast := 0.07            # pelvis lowered at sprint, metres
 var fly_speed := 5.2               # DEPRECATED: kept only so old data files load; the gait below no longer uses it
 var overlap_start := 0.55          # gate floor at full sprint: earliest fraction of the partner swing a lift may start
 var recovery_overlap_floor := 0.48 # severe reach/yaw recovery may release slightly before the normal anti-phase gate
+var yaw_recovery_overlap_floor := 0.30 # severe planted-foot twist may release earlier than reach-only recovery
 var overlap_per_speed := 0.055     # how fast the flight window opens with speed (1.0 -> overlap_start over ~8 m/s)
 var lag_factor := 0.50             # fraction of the stance length a planted foot may trail its rest position
 var land_lead_per_speed := 0.05    # landing lead: how far ahead of its rest position a foot is placed, per m/s
@@ -342,7 +343,10 @@ func _consider_steps(dt: float) -> void:
                         var total_reach_ratio := hip_reach / maxf(leg_length, 0.001)
                         var total_reach_urgency := smoothstep(reach_trigger / maxf(leg_length, 0.001), 1.15, total_reach_ratio)
                         var recovery_urgency := maxf(maxf(reach_urgency, yaw_urgency), total_reach_urgency)
-                        gate = lerpf(gate, minf(gate, recovery_overlap_floor), recovery_urgency)
+                        var recovery_floor := recovery_overlap_floor
+                        if yaw_urgency > 0.0:
+                                recovery_floor = minf(recovery_floor, yaw_recovery_overlap_floor)
+                        gate = lerpf(gate, minf(gate, recovery_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
                         # Severe horizontal reach or foot-yaw error may use the configured
                         # overlap floor; ordinary steps retain the unmodified anti-phase gate.
@@ -540,8 +544,15 @@ func _pelvis(dt: float) -> void:
                 # reach ceiling so a new support leg cannot teleport the pelvis vertically.
                 # The small emergency margin below remains available to protect the planted
                 # ankle from a large transient mismatch while the ceiling catches up.
-                var limit_rate := 2.0 if best < pelvis_reach_limit else 3.0
-                pelvis_reach_limit = move_toward(pelvis_reach_limit, best, limit_rate * dt)
+                var support_emergency := best < pelvis_reach_limit and best < pelvis_h - (ankle_height + leg_length * stretch_limit)
+                if support_emergency:
+                        # Once the planted leg exceeds its reach budget, the visual bob floor
+                        # must not force the pelvis to remain above the only feasible support height.
+                        # The critically damped pelvis spring still smooths the descent.
+                        pelvis_reach_limit = minf(pelvis_reach_limit, best)
+                else:
+                        var limit_rate := 2.0 if best < pelvis_reach_limit else 3.0
+                        pelvis_reach_limit = move_toward(pelvis_reach_limit, best, limit_rate * dt)
                 target = minf(pelvis_reach_limit, target)
         else:
                 pelvis_reach_limit = move_toward(pelvis_reach_limit, stand_height(), 3.0 * dt)
@@ -552,6 +563,11 @@ func _pelvis(dt: float) -> void:
         # Keep the gait's vertical pelvis excursion bounded. The support-foot reach trigger
         # is deliberately earlier (stretch_limit) so this does not turn into a long-leg stretch.
         var bob_floor := stand_height() - crouch - bob_max
+        # The nominal bob limit is a presentation preference, not a stronger constraint
+        # than a planted leg's physical reach. In an emergency, lower the floor to the
+        # support-derived ceiling instead of stretching the leg to preserve pelvis height.
+        if supports > 0 and best < bob_floor:
+                bob_floor = minf(bob_floor, best + 0.015)
         if debug_metrics_enabled and target < bob_floor:
                 var clamp_amount := bob_floor - target
                 if clamp_amount > debug_pelvis_bob_clamp_max:
@@ -571,7 +587,8 @@ func _pelvis(dt: float) -> void:
         var carry := pelvis_vy + w * err
         pelvis_h = target + (err + carry * dt) * decay
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
-        pelvis_h = clampf(pelvis_h, maxf(stand_height() * 0.7, bob_floor), stand_height() + 0.05)
+        var pelvis_min := bob_floor if supports > 0 and best < stand_height() - crouch - bob_max else maxf(stand_height() * 0.7, bob_floor)
+        pelvis_h = clampf(pelvis_h, pelvis_min, stand_height() + 0.05)
         if best < 1.0e8:
                 # Keep the IK reach safeguard for both support and swing feet, but cap only
                 # a small transient overshoot. The bob floor remains the hard visual limit.
