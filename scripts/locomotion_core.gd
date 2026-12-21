@@ -434,24 +434,10 @@ func _retarget(i: int, blend: float) -> void:
         land_yaw[i] = yaw_at
 
 func _advance_swing(i: int, dt: float) -> void:
-        # If the planted partner is nearing horizontal leg reach, finish this swing
-        # sooner. This lets the support foot lift immediately after touchdown without
-        # forcing both feet airborne or allowing the pelvis to collapse to ankle height.
-        var phase_rate := 1.0
-        var support := 1 - i
-        if swinging[support] == 0 and support != kick_foot:
-                var support_hip := pos + _left(fwd) * hip_half_width * side(support)
-                var support_horizontal := support_hip.distance_to(foot_xz[support])
-                var support_vertical := pelvis_h - (foot_h[support] + ankle_height)
-                var support_reach := sqrt(
-                        support_horizontal * support_horizontal
-                        + support_vertical * support_vertical
-                ) / maxf(leg_length, 0.001)
-                # A support leg approaching full extension shortens the partner's
-                # remaining flight time. This is a bounded recovery response, not a
-                # general cadence boost: it only engages near the IK reach boundary.
-                phase_rate += 2.0 * smoothstep(0.82, 0.98, support_reach)
-        swing_t[i] += dt * phase_rate
+        # Swing phase advances in simulation time. Do not accelerate the phase to
+        # compensate for a stretched support leg: that creates discontinuous foot
+        # velocity and makes touchdown timing depend on IK error.
+        swing_t[i] += dt
         # Keep the touchdown prediction live until late swing. The body keeps moving;
         # freezing the target at 70% leaves the final 30% of body travel unaccounted for.
         if swing_t[i] < swing_T[i] * 0.95:
