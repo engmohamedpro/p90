@@ -401,16 +401,24 @@ func _print_overlap_variant(speed: float, label: String, r: Dictionary) -> void:
 func _print_gate_attempts(speed: float, variant: String, r: Dictionary) -> void:
 	var c: Core = r["core"]
 	var events: Array = c.debug_gate_attempts
-	print("   gate trace %.1f m/s %s attempts=%d overlap_per_speed=%.3f overlap_start=%.2f" % [
-		speed, variant, events.size(), c.overlap_per_speed, c.overlap_start])
-	var count := mini(events.size(), 10)
+	var blocked: Array = []
+	var min_margin := INF
+	for event in events:
+		var margin := float(event["partner_phase"]) - float(event["gate"])
+		min_margin = minf(min_margin, margin)
+		if bool(event["blocked"]):
+			blocked.append(event)
+	print("   gate trace %.1f m/s %s attempts=%d blocked=%d passed=%d min_phase_minus_gate=%.3f overlap_per_speed=%.3f overlap_start=%.2f" % [
+		speed, variant, events.size(), blocked.size(), events.size() - blocked.size(),
+		min_margin if not events.is_empty() else 0.0, c.overlap_per_speed, c.overlap_start])
+	var count := mini(blocked.size(), 12)
 	for i in count:
-		var e: Dictionary = events[i]
-		print("      t=%.3f foot=%d phase=%.3f base=%.3f gate=%.3f urg=%.3f [reach=%.3f yaw=%.3f total=%.3f] hip=%.3fL reach=%.3fL yaw=%.3f stance=%.3f" % [
-			e["time"], e["foot"], e["partner_phase"], e["base_gate"], e["gate"],
-			e["recovery_urgency"], e["reach_urgency"], e["yaw_urgency"],
-			e["total_reach_urgency"], e["hip_d_ratio"], e["reach_ratio"],
-			e["yaw_off"], e["since_land"]])
+		var e: Dictionary = blocked[i]
+		print("      BLOCK t=%.3f foot=%d phase=%.3f gate=%.3f margin=%.3f urg=%.3f [reach=%.3f yaw=%.3f total=%.3f] hip=%.3fL reach=%.3fL yaw=%.3f stance=%.3f" % [
+			e["time"], e["foot"], e["partner_phase"], e["gate"],
+			float(e["partner_phase"]) - float(e["gate"]), e["recovery_urgency"],
+			e["reach_urgency"], e["yaw_urgency"], e["total_reach_urgency"],
+			e["hip_d_ratio"], e["reach_ratio"], e["yaw_off"], e["since_land"]])
 
 # Stand 1 s, run to 5 m/s, hold, brake to a stop. The first strides after a standing start are
 # where a planted foot is most likely to be left behind.
