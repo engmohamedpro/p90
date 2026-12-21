@@ -339,7 +339,9 @@ func _consider_steps(dt: float) -> void:
                         var horizontal_ratio := hip_d / maxf(leg_length, 0.001)
                         var reach_urgency := smoothstep(0.82, 1.05, horizontal_ratio)
                         var yaw_urgency := smoothstep(turn_limit, turn_limit * 2.0, yaw_off)
-                        var recovery_urgency := maxf(reach_urgency, yaw_urgency)
+                        var total_reach_ratio := hip_reach / maxf(leg_length, 0.001)
+                        var total_reach_urgency := smoothstep(reach_trigger / maxf(leg_length, 0.001), 1.15, total_reach_ratio)
+                        var recovery_urgency := maxf(maxf(reach_urgency, yaw_urgency), total_reach_urgency)
                         gate = lerpf(gate, minf(gate, recovery_overlap_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
                         # Severe horizontal reach or foot-yaw error may use the configured
