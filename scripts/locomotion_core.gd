@@ -313,8 +313,9 @@ func _consider_steps(dt: float) -> void:
                                                 debug_blocked_reach_requests += 1
                                         if yaw_off > turn_limit:
                                                 debug_blocked_yaw_requests += 1
-                                                debug_blocked_yaw_max = maxf(debug_blocked_yaw_max, yaw_off)
-                                                debug_blocked_yaw_phase_max = maxf(debug_blocked_yaw_phase_max, partner_phase)
+                                                if yaw_off > debug_blocked_yaw_max:
+                                                        debug_blocked_yaw_max = yaw_off
+                                                        debug_blocked_yaw_phase_max = partner_phase
                                         if displacement_recovery:
                                                 debug_blocked_displacement_requests += 1
                                 continue
