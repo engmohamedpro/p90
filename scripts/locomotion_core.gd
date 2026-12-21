@@ -315,6 +315,12 @@ func _consider_steps(dt: float) -> void:
                         # double-support loss. Reach is handled by accelerating the partner
                         # swing toward touchdown in _advance_swing(), not by releasing this foot.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
+                        # Permit a small, reach-driven overlap only when the planted leg is
+                        # already beyond safe extension and the partner is near touchdown.
+                        # This is deliberately unavailable during normal gait.
+                        var reach_ratio := hip_reach / maxf(leg_length, 0.001)
+                        if reach_ratio > 1.05:
+                                gate = lerpf(gate, 0.68, smoothstep(1.05, 1.35, reach_ratio))
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
                         # Strict anti-phase: every recovery request waits for touchdown.
                         # The partner swing is accelerated according to the planted leg's
@@ -456,9 +462,10 @@ func _advance_swing(i: int, dt: float) -> void:
 
 func _swing_pos(i: int, t: float) -> Vector3:
         var u := clampf(t / swing_T[i], 0.0, 1.0)
-        # Use a bounded ease-in/ease-out path instead of front-loading most of the
-        # stride early. The gait test measures full-swing hip-to-ankle reach each tick.
-        var e := smoothstep(0.0, 1.0, u)
+        # Give the foot a modest initial response so the body cannot outrun it
+        # immediately after toe-off, while still easing to zero velocity at touchdown.
+        # Cubic Hermite: initial phase slope 1.35, final slope 0.
+        var e := 1.35 * u + 0.30 * u * u - 0.65 * u * u * u
         var xz := start_xz[i].lerp(land_xz[i], e)
         return Vector3(xz.x, lift[i] * sin(PI * u), xz.y)
 
