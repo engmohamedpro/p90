@@ -257,7 +257,11 @@ func _consider_steps(dt: float) -> void:
                 # Reach requests a recovery step, but it does not bypass anti-phase.
                 # The pelvis solver keeps the planted leg within reach while the partner lands.
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
-                want = want or hip_reach > reach_trigger
+                # Request the recovery step before horizontal reach becomes impossible:
+                # lowering the pelvis cannot compensate once the ankle is farther away
+                # than the leg's full length in the ground plane.
+                var horizontal_reach_trigger := leg_length * 0.82
+                want = want or hip_d > horizontal_reach_trigger or hip_reach > reach_trigger
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
@@ -311,11 +315,16 @@ func _predict_land(i: int, T: float) -> Vector2:
                 # which is what keeps the stance window centred and the leg from
                 # over-stretching behind the body at toe-off.
                 land += (vel / speed) * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
-        # Never past what the leg can reach from the body at that moment.
+        # Constrain touchdown by the actual 3D leg reach, not a horizontal
+        # radius of 0.92 leg lengths. At touchdown the ankle is near ground level;
+        # account for the pelvis bob floor and reserve a small IK margin.
         var off := land - body
-        var cap := leg_length * 0.92
-        if off.length() > cap:
-                land = body + off.normalized() * cap
+        var expected_pelvis := stand_height() - crouch_fast * smoothstep(0.3, 7.0, speed) - bob_max
+        var vertical_reach := maxf(0.0, expected_pelvis - ankle_height)
+        var touchdown_reach := leg_length * 0.965
+        var horizontal_cap := sqrt(maxf(0.0, touchdown_reach * touchdown_reach - vertical_reach * vertical_reach))
+        if off.length() > horizontal_cap:
+                land = body + off.normalized() * horizontal_cap
         return land
 
 func _begin_swing(i: int) -> void:
