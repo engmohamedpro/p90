@@ -162,14 +162,14 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 		if is_near:
 			lower["cut_x"] = 4.4
 			lower["cut_rows"] = 10
-		_terrace(lower, risers, lower_seats, wall)
+		_terrace(lower, crowd_look, lower_seats, wall)
 		if not stand.upper:
 			continue
 		var top_h := LOWER_H0 + float(LOWER_ROWS) * LOWER_RISE
 		_local_box(at, turn, Vector3(0.0, top_h - 0.15, -(lower_d + CONCOURSE * 0.5)), Vector3(width, 0.3, CONCOURSE + 0.2), concrete)
 		var upper := {"at": at + orient * Vector3(0.0, 0.0, -upper_front), "turn": turn, "width": width, "rows": UPPER_ROWS,
 			"depth": UPPER_DEPTH, "rise": UPPER_RISE, "h0": UPPER_H0, "weight": stand.weight * stand.upper_weight}
-		_terrace(upper, risers, upper_seats, wall)
+		_terrace(upper, crowd_look, upper_seats, wall)
 	_box(Vector3(0.0, ROOF_Y * 0.5, -(far_back + 0.4)), Vector3(extent * 2.0 + 1.6, ROOF_Y, 0.8), dark_concrete)
 	var end_len := far_back + NEAR_FRONT
 	for side in [-1.0, 1.0]:
