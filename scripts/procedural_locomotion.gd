@@ -24,6 +24,8 @@ const Core := preload("res://scripts/locomotion_core.gd")
 ## Stance length = leg length * (stance_base + stance_per_speed * speed).
 @export var stance_base := 0.56
 @export var stance_per_speed := 0.19
+@export var stance_min := 0.40
+@export var stance_max := 1.25
 @export var swing_time_slow := 0.50
 @export var swing_time_stop := 0.30
 @export var swing_time_fast := 0.36
@@ -35,11 +37,16 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var fly_speed := 5.2
 ## Gate floor at full sprint: earliest fraction of the partner swing a lift may start.
 @export var overlap_start := 0.55
-## How fast the flight window opens with speed (1.0 -> overlap_start over ~8 m/s).
+## How fast the flight window opens with speed.
 @export var overlap_per_speed := 0.055
+@export var lag_factor := 0.50
+@export var land_lead_per_speed := 0.05
+@export var land_lead_min := 0.0
+@export var land_lead_max := 0.18
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
+@export var min_stance_time := 0.06
 @export var stretch_limit := 0.98
 @export var bob_max := 0.10
 @export_group("Legs")
@@ -49,6 +56,15 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var kick_power := 1.0
 @export var max_foot_speed := 24.0
 @export var touch_reach := 0.55
+@export var inside_yaw := 1.35
+@export var inside_fwd := 0.06
+@export var inside_side := 0.045
+@export var outside_yaw := 1.05
+@export var outside_fwd := 0.10
+@export var outside_side := 0.045
+@export var outside_toe_yaw := 0.48
+@export var outside_toe_fwd := 0.145
+@export var outside_toe_side := 0.065
 @export_group("Upper body")
 @export var lean_per_speed := 0.020
 @export var lean_max := 0.26
@@ -202,10 +218,20 @@ func _measure() -> void:
 
 # Copies the exported tuning (and extra_tuning) into a core. Also used for an external core.
 func push_tuning(c) -> void:
-        for key in ["stance_base", "stance_per_speed", "swing_time_slow", "swing_time_stop", "swing_time_fast", "swing_time_per_speed",
-                        "lift_slow", "lift_fast", "crouch_fast", "fly_speed", "overlap_start", "overlap_per_speed", "side_limit", "idle_limit",
-                        "turn_limit", "stretch_limit", "bob_max", "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
-                        "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run"]:
+        # Keep the view's core identical to the values loaded from match.json.
+        # This explicit list contains every public locomotion tuning field on LocomotionCore.
+        for key in ["stance_base", "stance_per_speed", "stance_min", "stance_max",
+                        "swing_time_slow", "swing_time_stop", "swing_time_fast", "swing_time_per_speed",
+                        "lift_slow", "lift_fast", "crouch_fast", "fly_speed",
+                        "overlap_start", "overlap_per_speed", "lag_factor",
+                        "land_lead_per_speed", "land_lead_min", "land_lead_max",
+                        "side_limit", "idle_limit", "turn_limit", "min_stance_time",
+                        "stretch_limit", "bob_max",
+                        "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
+                        "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
+                        "inside_yaw", "inside_fwd", "inside_side",
+                        "outside_yaw", "outside_fwd", "outside_side",
+                        "outside_toe_yaw", "outside_toe_fwd", "outside_toe_side"]:
                 c.set(key, get(key))
         for key in extra_tuning:
                 if key in c:
