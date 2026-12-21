@@ -368,7 +368,6 @@ func _check_steady(speed: float) -> void:
 		_warn("%s: uneven stepping, landing-gap CV %.3f (long/short step alternation)" % [label, cv])
 
 
-
 # Compare the production overlap floor against a diagnostic candidate without changing match.json.
 # Both variants use identical deterministic scenarios and report cadence, phase timing and support.
 func _check_overlap_ab() -> void:
@@ -390,7 +389,6 @@ func _print_overlap_variant(speed: float, label: String, r: Dictionary) -> void:
 	for event in r["swing_start_events"]:
 		starts.append(float(event["time"]))
 	var land_rate := float(r["landings"]) / maxf(float(r["window"]), 0.0001)
-	var c: Core = r["core"]
 	print("   overlap A/B %.1f m/s %-12s cadence=%.3f landing_CV=%.3f start_CV=%.3f dswing=%.1f%% air=%.1f%% stretch_p=%.3f stretch_s=%.3f reach_xz=%.3f drift=%.4f" % [
 			speed, label, land_rate, _even_cv(r["land_times"]), _even_cv(starts),
 			100.0 * float(r["dswing"]) / maxf(float(r["ticks"]), 1.0),
