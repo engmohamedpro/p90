@@ -262,7 +262,8 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _spring(dt)
         _to_rest()
         # 1. pelvis
-        _twist(_pelvis, Vector3.UP, cur[CH_YAW])
+        # Apply the gait core's pelvis counter-rotation to the actual pelvis.
+        _twist(_pelvis, Vector3.UP, cur[CH_YAW] + c.pelvis_yaw)
         _twist(_pelvis, Vector3(0, 0, 1), -cur[CH_PITCH])
         _o_phase(c, dt)
         _twist(_pelvis, Vector3(1, 0, 0), -cur[CH_ROLL] - _o_pelvis_roll)
@@ -274,7 +275,9 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _twist(_spine2, Vector3(0, 0, 1), -c.lean_fwd * 0.5)
         _twist(_spine1, Vector3(1, 0, 0), -c.lean_side * 0.5)
         _twist(_spine2, Vector3(1, 0, 0), -c.lean_side * 0.5)
-        _twist(_spine1, Vector3.UP, -c.pelvis_yaw * loco.chest_counter)
+        # Distribute chest counter-rotation across both spine joints.
+        _twist(_spine1, Vector3.UP, -c.pelvis_yaw * loco.chest_counter * 0.55)
+        _twist(_spine2, Vector3.UP, -c.pelvis_yaw * loco.chest_counter * 0.45)
         var sp := cur[CH_SPITCH]
         var sr := cur[CH_SROLL]
         var sy := cur[CH_SYAW]
@@ -372,7 +375,7 @@ func _arm(c, i: int, dt: float) -> void:
         var th2: float = _arm_fore_phase[i]
         # The clavicle carries a small part of the arm swing. Without this,
         # the upper arm pivots too much from a fixed shoulder like a rigid mannequin.
-        _twist(_clav[i], Vector3(0, 0, 1), th * 0.12)
+        _twist(_clav[i], Vector3(0, 0, 1), th * 0.18)
         _twist(_clav[i], Vector3(1, 0, 0), -a_side * 0.006)
         s = _skel.get_bone_global_pose(_uarm[i]).origin
         var a: float = _len_u[i]
