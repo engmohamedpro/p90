@@ -350,6 +350,12 @@ func _consider_steps(dt: float) -> void:
                                 recovery_floor = minf(recovery_floor, yaw_recovery_overlap_floor)
                         gate = lerpf(gate, minf(gate, recovery_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
+                        var yaw_released := partner_phase >= gate and yaw_off > turn_limit and yaw_urgency > 0.0
+                        if debug_metrics_enabled and yaw_released:
+                                debug_yaw_recovery_releases += 1
+                                debug_yaw_release_max_off = maxf(debug_yaw_release_max_off, yaw_off)
+                                debug_yaw_release_phase = partner_phase
+                                debug_yaw_release_speed = speed
                         if debug_metrics_enabled and yaw_off > turn_limit * 0.75:
                                 debug_yaw_attempts.append({
                                         "time": _time, "foot": i, "partner": j,
@@ -360,7 +366,7 @@ func _consider_steps(dt: float) -> void:
                                         "total_reach_urgency": total_reach_urgency,
                                         "hip_d": hip_d, "hip_reach": hip_reach,
                                         "lag": _lag(i, dir), "since_land": since_land[i],
-                                        "decision": "blocked" if partner_phase < gate else "released"
+                                        "decision": "blocked" if partner_phase < gate else ("released" if yaw_released else "allowed")
                                 })
                                 if debug_yaw_attempts.size() > 24:
                                         debug_yaw_attempts.pop_front()
