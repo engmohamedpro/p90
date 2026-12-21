@@ -34,6 +34,8 @@ var lag_factor := 0.50             # fraction of the stance length a planted foo
 var land_lead_per_speed := 0.05    # landing lead: how far ahead of its rest position a foot is placed, per m/s
 var land_lead_min := 0.0           # walking heel-strike lands ahead of the body; raise this to re-centre the stance window
 var land_lead_max := 0.18          # sprinters touch down almost under the body, so keep the run lead compact
+var land_accel_scale := 1.0       # fraction of measured acceleration used for touchdown prediction
+var land_accel_max := 0.24         # maximum acceleration-based touchdown correction, metres
 var side_limit := 0.28             # sideways error that forces a step while moving
 var idle_limit := 0.22             # distance from rest that forces a step when nearly still
 var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
@@ -350,17 +352,20 @@ func _lag(i: int, dir: Vector2) -> float:
         return (_rest(i, pos, fwd) - foot_xz[i]).dot(dir)
 
 func _predict_land(i: int, T: float) -> Vector2:
-        var body := pos + vel * T * 0.95
+        # Constant-velocity prediction is wrong during acceleration and braking. Use the
+        # measured, smoothed acceleration for a bounded second-order correction. The cap
+        # prevents stale acceleration from throwing touchdown far ahead during a hard cut.
+        var accel_prediction := (accel * land_accel_scale * (0.5 * T * T)).limit_length(land_accel_max)
+        var body := pos + vel * T * 0.95 + accel_prediction
         var yaw_at := fwd.angle() + yaw_rate * T * 0.5
         var f_at := Vector2.from_angle(yaw_at)
         var land := _rest(i, body, f_at)
         if speed > 0.3:
-                # The body's predicted travel already accounts for most of the stride length.
-                # The lead is small at a sprint (runners touch down nearly under the body) but
-                # must not collapse at a walk: a walking heel-strike lands ahead of the hip,
-                # which is what keeps the stance window centred and the leg from
-                # over-stretching behind the body at toe-off.
-                land += (vel / speed) * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
+                # Keep the lead direction aligned with the predicted travel, especially while
+                # braking. Fall back to current velocity if the prediction nearly stops.
+                var predicted_velocity := vel + accel * land_accel_scale * T
+                var lead_direction := predicted_velocity.normalized() if predicted_velocity.length_squared() > 0.09 else vel / speed
+                land += lead_direction * clampf(speed * land_lead_per_speed, land_lead_min, land_lead_max)
         # Constrain touchdown by the actual 3D leg reach, not a horizontal
         # radius of 0.92 leg lengths. At touchdown the ankle is near ground level;
         # account for the pelvis bob floor and reserve a small IK margin.
