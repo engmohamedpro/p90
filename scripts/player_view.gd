@@ -74,7 +74,12 @@ var _blend_meshes: Array = []       # mesh instances that carry the body blend s
 var _tint := Color.WHITE
 var _stamina := 0.72                # fit players breathe less for the same effort
 var _tired := 0.0                   # smoothed 0..1 fatigue
-var _breath := randf() * TAU
+# One deterministic RNG per body: every idle-phase offset (breath, scan, hem,
+# match wait) draws from it after setup() seeds it — never the unseeded global
+# randf() — so the same body moves identically in every replay; the anatomy
+# audit depends on that determinism.
+var _rng := RandomNumberGenerator.new()
+var _breath := 0.0
 var _sweat := 0.0                   # tiredness last written to the skin
 var _soft_bone := PackedInt32Array()
 var _soft_q: Array = []             # current rotation of each soft joint
@@ -108,7 +113,7 @@ var flexibility := 1.0
 var head_scale := 0.95             # real heads are ~12.5% of stature; the scanned heads run large
 var run_lean := 0.0
 var arm_carry := 0.0
-var _scan_t := randf() * 3.0       # shoulder checks: pros look around before the ball arrives
+var _scan_t := 0.0                 # shoulder checks: pros look around before the ball arrives
 var _scan_side := 1.0
 var _look := Vector2.ZERO           # smoothed (yaw, downward pitch) of the head
 var _last_face := Vector2.ZERO
@@ -127,7 +132,7 @@ var _is_keeper := false
 var _fall_serial := -1
 var _fade := 0.0                    # cross-fade from the ragdoll's last pose into the get-up
 var _gait_off := [0.0, 0.0, 0.0]
-var _match_wait := randf() * 0.12
+var _match_wait := 0.0
 
 var detail := 0
 var _lod_dt := 0.0
@@ -141,7 +146,7 @@ var _fabric: Node = null            # guarded GPU cloth bridge; legacy springs r
 var _hem := Vector3.ZERO           # world-space hem displacement on a spring
 var _hem_v := Vector3.ZERO
 var _hem_prev := Vector3.ZERO
-var _hem_phase := randf() * TAU
+var _hem_phase := 0.0
 var _speed := 0.0
 var _gait_weights := Vector3.ZERO   # smoothed walk, jog and sprint blend
 var _local := Vector2.ZERO          # smoothed (forward, left) velocity
@@ -156,11 +161,18 @@ var _act_time := 0.0
 var _act_serial := -1
 var _idle_style := 0
 
-func setup(_avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
+func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
 	_c = config
 	_meta = meta
 	# P90 uses one canonical character asset for outfield players, keepers and referee.
 	_avatar = "01"
+	# Deterministic per-body phase offsets: the seed depends only on the body's
+	# identity inputs (avatar, start phase, role), never the clock or the OS.
+	_rng.seed = hash("%s|%+.6f|%d" % [avatar_id, start_phase, int(keeper)])
+	_breath = _rng.randf() * TAU
+	_scan_t = _rng.randf() * 3.0
+	_match_wait = _rng.randf() * 0.12
+	_hem_phase = _rng.randf() * TAU
 	for gi in 3:
 		_gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
 	_lean = Node3D.new()
@@ -416,10 +428,15 @@ func _enforce_shoulder_rom() -> void:
 		return
 	var ext: float = _rig._anatomy.limit("shoulder", "extension")
 	var chest_basis := _skel.get_bone_global_pose(_chest).basis.orthonormalized() * _skel.get_bone_global_rest(_chest).basis.orthonormalized().inverse()
+	# The excess is measured in the chest's anatomical frame, so the correction must
+	# rotate about THAT frame's sagittal axis (mapped into skeleton space). Twisting
+	# about raw skeleton Z left several degrees of excess whenever the chest was
+	# tilted and the arm target far over (header windup) — the anatomy audit flickered
+	# exactly there. A rotation about the chest Z shifts the chest-frame XY projection
+	# (the atan2 inputs) by exactly the twist angle, so one pass converges; the loop
+	# only polishes float rounding.
+	var sagittal_axis: Vector3 = (chest_basis * Vector3(0, 0, 1)).normalized()
 	for i in 2:
-		# Iterate: the rotation axis is skeleton-space while the limit is measured in
-		# the chest's (possibly tilted) frame, so one pass removes most but not all
-		# of the excess; three converge to the limit.
 		for _it in 3:
 			var s: Vector3 = _skel.get_bone_global_pose(_arms[i][0]).origin
 			var e: Vector3 = _skel.get_bone_global_pose(_arms[i][1]).origin
@@ -430,7 +447,7 @@ func _enforce_shoulder_rom() -> void:
 			var over := -ext - sag
 			if over <= 0.001:
 				break
-			_twist(_arms[i][0], Vector3(0, 0, 1), over)
+			_twist(_arms[i][0], sagittal_axis, over)
 
 func _apply_lean() -> void:
 	# The shoulder guard runs after every pose writer and before the root lean.
@@ -1021,7 +1038,7 @@ func _watch(dt: float, on: bool, ball: Vector3) -> void:
 				# Quick check over the shoulder at the space and the men around him.
 				wanted = Vector2(_scan_side * 0.7, 0.0)
 				if _scan_t < 0.0:
-					_scan_t = 2.2 + randf() * 2.2
+					_scan_t = 2.2 + _rng.randf() * 2.2
 					_scan_side = -_scan_side
 	_look = _look.lerp(wanted, 1.0 - exp(-dt / 0.16))
 	var free := 1.0 - (_act_weight if _move_clip == "" else 0.0) * 0.6
@@ -1140,7 +1157,7 @@ func set_procedural(tuning: Dictionary) -> void:
 	loco.calibrate_from_rest()
 	var rig := PoseRig.new()
 	rig.flexibility = flexibility
-	if not rig.setup(loco, _skel, self):
+	if not rig.setup(loco, _skel, self, _rng.randi()):
 		push_error("P90 pose contract failed: required bones or rest-pose measurements are invalid.")
 		get_tree().quit(1)
 		loco.queue_free()

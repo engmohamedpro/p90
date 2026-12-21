@@ -104,10 +104,16 @@ var _lw := Vector3.ZERO
 var _g := Vector3.ZERO
 var ready_ok := false
 
-func setup(p_loco, skeleton: Skeleton3D, root: Node3D) -> bool:
+func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
         loco = p_loco
         _skel = skeleton
         _root = root
+        # Deterministic per-body organic phases: the caller (PlayerView) hands this rig
+        # a draw from its own seeded RNG, so replays of the same body are identical.
+        var rng := RandomNumberGenerator.new()
+        rng.seed = p_seed
+        _o_breath = rng.randf() * TAU
+        _o_shift = rng.randf() * TAU
         var n := func(bone_name: String) -> int: return _skel.find_bone(bone_name)
         _pelvis = n.call("Bip01 Pelvis")
         _waist = n.call("Bip01 Spine")
@@ -547,8 +553,8 @@ var _o_head := Vector2.ZERO
 var _o_side := Vector2.ZERO           # chest roll lagging the sideways acceleration
 var _o_prev_vy := 0.0
 var _o_clock := 0.0
-var _o_breath := randf() * TAU
-var _o_shift := randf() * TAU
+var _o_breath := 0.0                 # seeded per body in setup(), never the unseeded global randf()
+var _o_shift := 0.0
 
 func _o_swing(c, i: int) -> float:
         if c.swinging[i] == 0:

@@ -32,13 +32,15 @@ godot --headless --path . --script res://tests/match_smoke.gd
 godot --headless --path . --script res://tests/ball_physics_smoke.gd
 godot --headless --path . --script res://tests/slow_motion_smoke.gd
 godot --headless --path . --script res://tests/body_debug_smoke.gd
+godot --headless --path . --script res://tests/body_proportions.gd
+godot --headless --path . --script res://tests/body_variation.gd
 ```
 
 The online Supabase harness runs as a scene (it needs the booted autoloads):
 `godot --headless --path . res://tests/e2e_stats.tscn` with `E2E_EMAIL`,
 `E2E_PASS` (and optionally `E2E_XP`, `E2E_COINS`) in the environment.
 
-The grass test checks resource loading, mesh/LOD logic and stadium integration. The locomotion test checks that the procedural pelvis stays within its configured vertical excursion during walk, jog and sprint. Gait metrics measures cadence, flight share and planted-foot drift against fixed-step scenarios. The anatomy audit poses the real skeleton and fails when any measured joint leaves the human range of motion. Slow-motion and body-debug tests drive the live match scene headless. Known open failures are listed in `documentation/phase0_discovery_2026-12-22.md`.
+The grass test checks resource loading, mesh/LOD logic and stadium integration. The locomotion test checks that the procedural pelvis stays within its configured vertical excursion during walk, jog and sprint. Gait metrics measures cadence, flight share and planted-foot drift against fixed-step scenarios. The anatomy audit poses the real skeleton and fails when any measured joint leaves the human range of motion. The proportions audit checks the skeleton against the classic human proportion ratios (Drillis & Contini / Winter). The variation audit boots the real match and verifies every player's rolled height, build and flexibility actually reach the drawn body. Slow-motion and body-debug tests drive the live match scene headless. Known open failures are listed in `documentation/phase0_discovery_2026-12-22.md` (locomotion pelvis drop at walk/jog: still open, gait tuning).
 
 In-match debug keys: `F3` frame profiler, `F4` camera debug, `F5` body inspector (skeleton, foot plants, gait readout), `F6` next body, `1-6` speed (5/6 = 0.5x/0.25x slow motion). Headless tests do not validate GPU shader compilation, visual quality, frame time or mobile thermal behaviour; those require real-device captures.
 
