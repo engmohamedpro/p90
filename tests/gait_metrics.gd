@@ -52,6 +52,7 @@ func _init() -> void:
 	print("%-22s %5s %6s %6s %6s %5s %9s %9s %8s %8s %6s" % ["scenario", "steps", "step/s", "step_m", "dswing%", "air%", "stretch_p", "stretch_s", "reach_xz", "drift_m", "evenCV"])
 	for sp in [0.0, 1.0, 1.4, 3.0, 5.0, 7.5]:
 		_check_steady(float(sp))
+	_check_overlap_ab()
 	_check_start_stop()
 	_check_cut("cut 90 deg at 4 m/s", PI * 0.5)
 	_check_cut("reverse 180 at 4 m/s", PI)
@@ -365,6 +366,36 @@ func _check_steady(speed: float) -> void:
 	var cv := _even_cv(r["land_times"])
 	if cv > 0.12:
 		_warn("%s: uneven stepping, landing-gap CV %.3f (long/short step alternation)" % [label, cv])
+
+
+
+# Compare the production overlap floor against a diagnostic candidate without changing match.json.
+# Both variants use identical deterministic scenarios and report cadence, phase timing and support.
+func _check_overlap_ab() -> void:
+	var original := float(_tuning.get("overlap_start", 0.55))
+	for speed in [5.0, 7.5]:
+		var want_fn := func(_t: float) -> Vector2: return Vector2(speed, 0.0)
+		var face_fn := func(_t: float, _v: Vector2, _f: Vector2) -> Vector2: return Vector2.RIGHT
+		_tuning["overlap_start"] = original
+		var baseline := _run(13.0, want_fn, face_fn, 3.0)
+		_tuning["overlap_start"] = 0.70
+		var candidate := _run(13.0, want_fn, face_fn, 3.0)
+		_print_overlap_variant(speed, "A floor=%.2f" % original, baseline)
+		_print_overlap_variant(speed, "B floor=0.70", candidate)
+	_tuning["overlap_start"] = original
+
+
+func _print_overlap_variant(speed: float, label: String, r: Dictionary) -> void:
+	var starts: Array = []
+	for event in r["swing_start_events"]:
+		starts.append(float(event["time"]))
+	var land_rate := float(r["landings"]) / maxf(float(r["window"]), 0.0001)
+	var c: Core = r["core"]
+	print("   overlap A/B %.1f m/s %-12s cadence=%.3f landing_CV=%.3f start_CV=%.3f dswing=%.1f%% air=%.1f%% stretch_p=%.3f stretch_s=%.3f reach_xz=%.3f drift=%.4f" % [
+			speed, label, land_rate, _even_cv(r["land_times"]), _even_cv(starts),
+			100.0 * float(r["dswing"]) / maxf(float(r["ticks"]), 1.0),
+			100.0 * float(r["air"]) / maxf(float(r["ticks"]), 1.0),
+			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"]])
 
 
 # Stand 1 s, run to 5 m/s, hold, brake to a stop. The first strides after a standing start are
