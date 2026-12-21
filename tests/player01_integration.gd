@@ -25,6 +25,7 @@ var _fails := 0
 var _view = null
 var _skel: Skeleton3D
 var _pelvis := -1
+var _spine1 := -1
 var _toe_l := -1
 var _toe_r := -1
 var _foot_l := -1
@@ -119,6 +120,7 @@ func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture
 func _grab_bones(view) -> void:
         _skel = view.find_children("*", "Skeleton3D", true, false)[0]
         _pelvis = _skel.find_bone("Bip01 Pelvis")
+        _spine1 = _skel.find_bone("Bip01 Spine1")
         _toe_l = _skel.find_bone("Bip01 L Toe0")
         _toe_r = _skel.find_bone("Bip01 R Toe0")
         _foot_l = _skel.find_bone("Bip01 L Foot")
@@ -191,6 +193,10 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
         var hand_r_start := Vector3.ZERO
         var hand_l_range := 0.0
         var hand_r_range := 0.0
+        var pelvis_yaw_min := 9.0
+        var pelvis_yaw_max := -9.0
+        var chest_yaw_min := 9.0
+        var chest_yaw_max := -9.0
         var samples := 0
         var to_world := Vector3(face.x, 0.0, -face.y)
         var side_world := Vector3(to_world.z, 0.0, -to_world.x)
@@ -208,6 +214,12 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
                         var fl: Vector3 = xf * _skel.get_bone_global_pose(_foot_l).origin
                         var hl: Vector3 = _skel.get_bone_global_pose(_hand_l).origin
                         var hr: Vector3 = _skel.get_bone_global_pose(_hand_r).origin
+                        var pelvis_yaw: float = _skel.get_bone_pose_rotation(_pelvis).get_euler().y
+                        var chest_yaw: float = _skel.get_bone_pose_rotation(_spine1).get_euler().y
+                        pelvis_yaw_min = minf(pelvis_yaw_min, pelvis_yaw)
+                        pelvis_yaw_max = maxf(pelvis_yaw_max, pelvis_yaw)
+                        chest_yaw_min = minf(chest_yaw_min, chest_yaw)
+                        chest_yaw_max = maxf(chest_yaw_max, chest_yaw)
                         if samples == 0:
                                 hand_l_start = hl
                                 hand_r_start = hr
@@ -236,8 +248,13 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
         print("  %-8s pelvis=[%.3f, %.3f] foot=[%.3f, %.3f] swing=%.2f m fwd_foot=%.3f m side=%.3f m hands=[%.3f, %.3f] m" % [
                         name, pelvis_min, pelvis_max, foot_min, foot_max, swing - swing_back,
                         ahead_acc / maxi(1, samples), lateral_acc / maxi(1, samples), hand_l_range, hand_r_range])
+        print("           upper-body yaw range: pelvis=%.3f rad chest=%.3f rad" % [
+                        pelvis_yaw_max - pelvis_yaw_min, chest_yaw_max - chest_yaw_min])
         if name in ["walk", "jog", "sprint"] and (hand_l_range < 0.025 or hand_r_range < 0.025):
                 _fail("%s: shoulder-led arm swing is missing (hand ranges L=%.3f m R=%.3f m)" % [name, hand_l_range, hand_r_range])
+        if name in ["walk", "jog"] and (pelvis_yaw_max - pelvis_yaw_min < 0.035 or chest_yaw_max - chest_yaw_min < 0.035):
+                _fail("%s: pelvis/chest counter-rotation is missing (pelvis=%.3f rad chest=%.3f rad)" % [
+                        name, pelvis_yaw_max - pelvis_yaw_min, chest_yaw_max - chest_yaw_min])
         if name == "shot" and (hand_l_range < 0.05 or hand_r_range < 0.05):
                 _fail("shot: whole-body arm counterbalance is missing (hand ranges L=%.3f m R=%.3f m)" % [hand_l_range, hand_r_range])
         if pelvis_min < pelvis_band[0] or pelvis_max > pelvis_band[1]:
