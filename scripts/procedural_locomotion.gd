@@ -38,6 +38,7 @@ const Core := preload("res://scripts/locomotion_core.gd")
 ## Gate floor at full sprint: earliest fraction of the partner swing a lift may start.
 @export var overlap_start := 0.55
 @export_range(0.35, 0.55, 0.01) var recovery_overlap_floor := 0.48
+@export_range(0.20, 0.48, 0.01) var yaw_recovery_overlap_floor := 0.30
 ## How fast the flight window opens with speed.
 @export var overlap_per_speed := 0.055
 @export var lag_factor := 0.50
@@ -226,7 +227,7 @@ func push_tuning(c) -> void:
         for key in ["stance_base", "stance_per_speed", "stance_min", "stance_max",
                         "swing_time_slow", "swing_time_stop", "swing_time_fast", "swing_time_per_speed",
                         "lift_slow", "lift_fast", "crouch_fast", "fly_speed",
-                        "overlap_start", "overlap_per_speed", "recovery_overlap_floor", "lag_factor",
+                        "overlap_start", "overlap_per_speed", "recovery_overlap_floor", "yaw_recovery_overlap_floor", "lag_factor",
                         "land_lead_per_speed", "land_lead_min", "land_lead_max",
                         "land_accel_scale", "land_accel_max",
                         "side_limit", "idle_limit", "turn_limit", "min_stance_time",
