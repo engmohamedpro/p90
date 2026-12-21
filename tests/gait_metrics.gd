@@ -127,8 +127,11 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		vel = vel.move_toward(want, rate * DT)
 		pos += vel * DT
 		face = face_fn.call(t, vel, face)
-		c.step(DT, pos, vel, face)
 		var counted := t >= window_start
+		# Keep diagnostics inside the same measurement window as stretch/cadence metrics.
+		# The core records blocked-reach events during step(), so set this before stepping.
+		c.debug_metrics_enabled = counted
+		c.step(DT, pos, vel, face)
 		for i in 2:
 			var sw: int = c.swinging[i]
 			# Drift: a foot that was planted last tick and is planted now must not have moved.
