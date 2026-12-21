@@ -187,6 +187,10 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
         # facing: averaged ahead-ness of the forward foot (metres) and its side offset
         var ahead_acc := 0.0
         var lateral_acc := 0.0
+        var hand_l_start := Vector3.ZERO
+        var hand_r_start := Vector3.ZERO
+        var hand_l_range := 0.0
+        var hand_r_range := 0.0
         var samples := 0
         var to_world := Vector3(face.x, 0.0, -face.y)
         var side_world := Vector3(to_world.z, 0.0, -to_world.x)
@@ -202,8 +206,14 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
                         var tl: Vector3 = xf * _skel.get_bone_global_pose(_toe_l).origin
                         var tr: Vector3 = xf * _skel.get_bone_global_pose(_toe_r).origin
                         var fl: Vector3 = xf * _skel.get_bone_global_pose(_foot_l).origin
-                        var hl: Vector3 = xf * _skel.get_bone_global_pose(_hand_l).origin
-                        var hr: Vector3 = xf * _skel.get_bone_global_pose(_hand_r).origin
+                        var hl: Vector3 = _skel.get_bone_global_pose(_hand_l).origin
+                        var hr: Vector3 = _skel.get_bone_global_pose(_hand_r).origin
+                        if samples == 0:
+                                hand_l_start = hl
+                                hand_r_start = hr
+                        else:
+                                hand_l_range = maxf(hand_l_range, hl.distance_to(hand_l_start))
+                                hand_r_range = maxf(hand_r_range, hr.distance_to(hand_r_start))
                         for v in [pel, tl, tr, fl, hl, hr]:
                                 if not (is_finite(v.x) and is_finite(v.y) and is_finite(v.z)):
                                         _fail("NaN in %s at t=%.2f" % [name, t])
@@ -223,9 +233,13 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
                         swing = maxf(swing, along_l)
                         swing_back = minf(swing_back, along_l)
         var move_name := name in ["jog", "sprint"]
-        print("  %-8s pelvis=[%.3f, %.3f] foot=[%.3f, %.3f] swing=%.2f m fwd_foot=%.3f m side=%.3f m" % [
+        print("  %-8s pelvis=[%.3f, %.3f] foot=[%.3f, %.3f] swing=%.2f m fwd_foot=%.3f m side=%.3f m hands=[%.3f, %.3f] m" % [
                         name, pelvis_min, pelvis_max, foot_min, foot_max, swing - swing_back,
-                        ahead_acc / maxi(1, samples), lateral_acc / maxi(1, samples)])
+                        ahead_acc / maxi(1, samples), lateral_acc / maxi(1, samples), hand_l_range, hand_r_range])
+        if name in ["walk", "jog", "sprint"] and (hand_l_range < 0.025 or hand_r_range < 0.025):
+                _fail("%s: shoulder-led arm swing is missing (hand ranges L=%.3f m R=%.3f m)" % [name, hand_l_range, hand_r_range])
+        if name == "shot" and (hand_l_range < 0.05 or hand_r_range < 0.05):
+                _fail("shot: whole-body arm counterbalance is missing (hand ranges L=%.3f m R=%.3f m)" % [hand_l_range, hand_r_range])
         if pelvis_min < pelvis_band[0] or pelvis_max > pelvis_band[1]:
                 _fail("%s: pelvis height [%.3f, %.3f] outside %s" % [name, pelvis_min, pelvis_max, str(pelvis_band)])
         if foot_min < -0.15 or foot_max > 0.55:
