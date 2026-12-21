@@ -314,15 +314,18 @@ func _consider_steps(dt: float) -> void:
                         # Preserve normal anti-phase timing; severe reach error may request
                         # a bounded late overlap so the trailing support foot is not left behind.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
-                        # Permit a small, reach-driven overlap only when the planted leg is
-                        # already beyond safe extension and the partner is near touchdown.
-                        # This is deliberately unavailable during normal gait.
-                        var reach_ratio := hip_reach / maxf(leg_length, 0.001)
-                        if reach_ratio > 1.05:
-                                gate = lerpf(gate, minf(gate, 0.68), smoothstep(1.05, 1.35, reach_ratio))
+                        # Open the recovery window before the full 3D reach becomes critical.
+                        # Horizontal extension and planted-foot yaw are earlier signals than
+                        # total reach, which includes the large vertical hip-to-ankle distance.
+                        # At ordinary gait values urgency is zero, preserving the normal gate.
+                        var horizontal_ratio := hip_d / maxf(leg_length, 0.001)
+                        var reach_urgency := smoothstep(0.82, 1.05, horizontal_ratio)
+                        var yaw_urgency := smoothstep(turn_limit, turn_limit * 2.0, yaw_off)
+                        var recovery_urgency := maxf(reach_urgency, yaw_urgency)
+                        gate = lerpf(gate, minf(gate, overlap_start), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
-                        # Normal gait keeps the anti-phase gate. Only severe reach error
-                        # can lower it, and never below the bounded 0.68 phase threshold.
+                        # Severe horizontal reach or foot-yaw error may use the configured
+                        # overlap floor; ordinary steps retain the unmodified anti-phase gate.
                         if partner_phase < gate:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
