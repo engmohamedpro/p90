@@ -56,6 +56,11 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
+## Foot-yaw error the hip absorbs (footballer IR+ER) before a planted boot pivots
+## on the ground. Keep in sync with data/body_profile.json footballer values.
+@export var hip_yaw_pivot := 1.0
+## How fast a planted boot pivots on the grass during a turn, rad/s.
+@export var pivot_rate := 10.0
 @export var min_stance_time := 0.06
 @export var stretch_limit := 0.98
 @export var bob_max := 0.10
@@ -209,6 +214,9 @@ func apply_anatomy() -> void:
         hip_ext = -_anatomy.limit("hip", "extension")
         hip_abd = _anatomy.limit("hip", "abduction")
         hip_add = -_anatomy.limit("hip", "adduction")
+        hip_ir = _anatomy.limit("hip", "internal_rotation")
+        hip_er = _anatomy.limit("hip", "external_rotation")
+        ankle_twist = _anatomy.limit("ankle", "twist")
         knee_min = _anatomy.min_knee_angle()
         ankle_dorsi = _anatomy.limit("ankle", "dorsiflexion")
         ankle_plantar = -_anatomy.limit("ankle", "plantarflexion")
@@ -274,7 +282,7 @@ func push_tuning(c) -> void:
                         "overlap_start", "overlap_per_speed", "recovery_overlap_floor", "yaw_recovery_overlap_floor", "lag_factor",
                         "land_lead_per_speed", "land_lead_min", "land_lead_max", "land_lead_walk_max", "sole_below_root",
                         "land_accel_scale", "land_accel_max",
-                        "side_limit", "idle_limit", "turn_limit", "min_stance_time",
+                        "side_limit", "idle_limit", "turn_limit", "hip_yaw_pivot", "pivot_rate", "min_stance_time",
                         "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
                         "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
@@ -411,6 +419,14 @@ func _leg_pose(c, i: int, back: float, w: float) -> void:
 @export var hip_ext := -0.45     # thigh swung back
 @export var hip_abd := 0.85      # out to the side
 @export var hip_add := -0.35     # across the other leg
+## Hip long-axis rotation (the thigh's twist): internal = toes toward the midline,
+## external = toes outward. Footballer values (Figueroa-Mayordomo 2026) from
+## data/body_profile.json; these drive the knee-flexion plane's facing.
+@export var hip_ir := 0.419     # internal rotation limit, rad
+@export var hip_er := 0.576      # external rotation limit, rad
+## Transverse play of the boot against the shin (ankle/subtalar complex), rad.
+## The visible boot yaw may only lead the solved shin by this much.
+@export var ankle_twist := 0.14
 # Ankle (boot pitch): negative = plantarflexion (toes down), positive = dorsiflexion.
 # Applied to every leg solve; the gait core's authored pitch curves were previously
 # the only bound, so a kick could dorsiflex the boot ~29 deg against a ~20-25 deg ankle.
@@ -421,10 +437,12 @@ var _anatomy = null               # BodyAnatomy when the profile is in use
 var fw_ankle := Vector3.ZERO
 var fw_yaw := 0.0
 var fw_pitch := 0.0
+var fw_kick := false                     # this foot is the core's kick foot (authored surface yaw)
 func foot_world(c, i: int, back: float) -> void:
         var f: Vector3 = c.sample_foot(i, back)           # (x, sole height, z) in sim space
         fw_yaw = c.s_yaw
         fw_pitch = c.s_pitch
+        fw_kick = i == c.kick_foot
         var heel := maxf(0.0, -fw_pitch)
         fw_ankle = Vector3(f.x, f.y + ankle_metres + _sole_metres + 0.12 * sin(heel), -f.z)
 
@@ -436,6 +454,40 @@ func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -
         var toes_world := Vector3(cos(yaw), 0.0, -sin(yaw))
         var fwd := (inv.basis * toes_world).normalized()
         var up := (inv.basis * Vector3.UP).normalized()
+        # Hip rotation DOF: a real leg carries the boot's yaw at the HIP (internal/external
+        # rotation), and the boot may only lead the shin by the ankle's small transverse
+        # play. Without this DOF the knee-flexion plane stayed body-forward while the boot
+        # turned, which read as an ankle twist (Phase 2 gait_metrics: reverse-180 measured
+        # 1.63 rad of planted-foot yaw; the sim-side pivot now caps the error, and this
+        # solver makes the DRAWN leg honest: the knee plane faces where the rotated thigh
+        # points it). The kick foot keeps the authored surface yaw: the strike geometry is
+        # solved against it, so the boot must render exactly what the sim aims.
+        var pole := (Vector3(1, 0, 0) * 0.65 + fwd * 0.35).normalized()
+        if limit_joints and not fw_kick:
+                # The pelvis's ANATOMICAL forward: the body's forward (skeleton X) carried
+                # through the pelvis's pose delta (pose * rest^-1, the same frame
+                # _limit_hip uses). The pelvis bone's own X axis will not do: Bip01-style
+                # rigs author the pelvis frame tilted, and using it rotated both leg
+                # planes by that tilt (the Phase 3 audit caught it as ~50 deg of phantom
+                # hip rotation).
+                var pelvis_fwd := _skel.get_bone_global_pose(_pelvis).basis.orthonormalized() \
+                                * _skel.get_bone_global_rest(_pelvis).basis.orthonormalized().inverse() * Vector3(1, 0, 0)
+                pelvis_fwd.y = 0.0
+                if pelvis_fwd.length_squared() > 0.000001 and hip_er > 0.0 and hip_ir > 0.0:
+                        pelvis_fwd = pelvis_fwd.normalized()
+                        fwd.y = 0.0
+                        fwd = fwd.normalized() if fwd.length_squared() > 0.000001 else pelvis_fwd
+                        # Left-positive yaw from the pelvis forward to the boot forward.
+                        var e := atan2(pelvis_fwd.z * fwd.x - pelvis_fwd.x * fwd.z,
+                                        pelvis_fwd.x * fwd.x + pelvis_fwd.z * fwd.z)
+                        var s := 1.0 if i == 0 else -1.0
+                        # External (outward) is positive on the leg's own side.
+                        var ext := clampf(e * s, -hip_ir, hip_er)
+                        var rot := ext * s
+                        # What the hip cannot absorb is the ankle's transverse play, not more.
+                        var tw := clampf(e - rot, -ankle_twist, ankle_twist)
+                        pole = _yaw_about_up(pelvis_fwd, rot)
+                        fwd = _yaw_about_up(pelvis_fwd, rot + tw)
         var fx := fwd
         var fy := (up - fx * up.dot(fx)).normalized()
 
@@ -451,8 +503,7 @@ func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -
                 dir = _limit_hip(i, dir)
         var reach := clampf(dist, maxf(absf(a - b) + a * 0.02, sqrt(a * a + b * b - 2.0 * a * b * cos(knee_min))), (a + b) * 0.995)
         var ang := acos(clampf((a * a + reach * reach - b * b) / (2.0 * a * reach), -1.0, 1.0))
-        # Knees point forward (and follow the boot a little when it is turned).
-        var pole := (Vector3(1, 0, 0) * 0.65 + fwd * 0.35).normalized()
+        # `pole` was chosen above: the pelvis forward rotated by the clamped hip rotation.
         var perp := pole - dir * pole.dot(dir)
         perp = perp.normalized() if perp.length_squared() > 0.000001 else Vector3(1, 0, 0)
         var knee := hip + dir * (a * cos(ang)) + perp * (a * sin(ang))
@@ -521,6 +572,12 @@ func _blend_rotation(bone: int, target: Quaternion, w: float) -> void:
         _skel.set_bone_pose_rotation(bone, cur.slerp(target if cur.dot(target) >= 0.0 else -target, w))
 
 # ---- helpers ------------------------------------------------------------------------------------------
+# Rotate a horizontal vector about the vertical axis; positive turns towards -Z (the left).
+static func _yaw_about_up(v: Vector3, a: float) -> Vector3:
+        var c := cos(a)
+        var s := sin(a)
+        return Vector3(v.x * c + v.z * s, 0.0, -v.x * s + v.z * c).normalized()
+
 # Orthonormal frame with x along `a` and z as near to `h` as it can be.
 static func _frame(a: Vector3, h: Vector3) -> Basis:
         var x := a.normalized()

@@ -35,7 +35,7 @@
                         "adduction": 20,
                         "internal_rotation": 45,
                         "external_rotation": 45,
-                        "comment": "Sagittal clamps are applied to the hip->ankle direction by the leg IK; rotation values are stored for future hip-twist work and for the anatomy audit."
+                        "comment": "Sagittal clamps are applied to the hip->ankle direction by the leg IK. internal/external_rotation (footballer values below replace these) drive the knee-flexion plane's facing in the leg solver and the planted-foot pivot budget (locomotion_core.gd hip_yaw_pivot): a planted boot pivots on the grass once its yaw error exceeds what the hip can absorb."
                 },
                 "knee": {
                         "flexion": 135,
@@ -45,7 +45,8 @@
                 "ankle": {
                         "dorsiflexion": 20,
                         "plantarflexion": 50,
-                        "comment": "Applied to the boot pitch channel in the leg IK. Without this the swing/kick pitch is only bounded by the gait core's authored sine curves."
+                        "twist": 8,
+                        "comment": "Dorsiflexion/plantarflexion are applied to the boot pitch channel in the leg IK. twist is the transverse play of the boot against the shin (ankle/subtalar complex, tibial rotation relative to the foot): the visible boot yaw may only lead the solved shin by this much, and the leg solver carries the rest at the hip. ~8 deg is a working convention from standard biomechanics descriptions of subtalar joint play, not a cited mean."
                 },
                 "shoulder": {
                         "flexion": 180,
@@ -80,8 +81,8 @@
                         "extension": 8,
                         "reason_extension": "Sprint late-stance hip extension of ~-15 to -25 deg is measured WITH anterior pelvic tilt; a pure femur-on-pelvis clamp of 20 deg would pull the visible foot off its simulation target at toe-off.",
                         "abduction": 4,
-                        "adduction": 15,
-                        "reason_adduction": "Dynamic sidestep cutting loads the hip into high adduction with pelvic drop well beyond the 20 deg passive clinical value; the in-game sprint cut measured 35 deg of femur adduction."
+                        "adduction": 20,
+                        "reason_adduction": "Dynamic sidestep cutting loads the hip into high adduction with pelvic drop well beyond the 20 deg passive clinical value; the in-game sprint turn measured 41 deg of femur adduction with the pelvis-drop layers on top (anatomy audit, turn phase, 2026-12-22)."
                 },
                 "knee": {
                         "flexion": 10,

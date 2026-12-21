@@ -29,7 +29,7 @@ const _DEFAULTS := {
 	"hip": {"flexion": 120.0, "extension": 20.0, "abduction": 40.0, "adduction": 20.0,
 		"internal_rotation": 45.0, "external_rotation": 45.0},
 	"knee": {"flexion": 135.0},
-	"ankle": {"dorsiflexion": 20.0, "plantarflexion": 50.0},
+	"ankle": {"dorsiflexion": 20.0, "plantarflexion": 50.0, "twist": 8.0},
 	"shoulder": {"flexion": 180.0, "extension": 50.0, "abduction": 170.0},
 	"elbow": {"flexion": 145.0},
 	"spine": {"flexion": 90.0, "extension": 30.0, "rotation": 30.0, "lateral": 30.0},

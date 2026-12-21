@@ -823,6 +823,8 @@
     "side_limit": 0.28,
     "idle_limit": 0.22,
     "turn_limit": 0.8,
+    "hip_yaw_pivot": 1.0,
+    "pivot_rate": 10.0,
     "stretch_limit": 1.06,
     "bob_max": 0.14,
     "heel_rise_slow": 0.045,

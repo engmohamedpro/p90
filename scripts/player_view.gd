@@ -663,8 +663,14 @@ func _bend_knees(amount: float) -> void:
 					fix = rel + _loco.ankle_dorsi
 				if absf(fix) < 0.001:
 					break
-				# Pitch about the boot's own lateral axis (yaw-independent, + = toes up).
-				var axis: Vector3 = toe_dir.cross(Vector3.UP).normalized()
+				# Pitch about the boot's own lateral axis: the HORIZONTAL forward of
+				# the toes crossed with up. Using the pitched toe direction itself tilts
+				# the axis off the hinge and leaks the correction into the boot's yaw
+				# (an ankle twist whenever the boot is pitched and turned).
+				var fwd_h: Vector3 = toe_dir
+				fwd_h.y = 0.0
+				fwd_h = fwd_h.normalized() if fwd_h.length_squared() > 0.000001 else Vector3(1, 0, 0)
+				var axis: Vector3 = fwd_h.cross(Vector3.UP).normalized()
 				foot_target = Basis(axis, fix) * foot_target
 		var calf := _skel.get_bone_global_pose(_legs[i][1]).basis
 		_skel.set_bone_pose_rotation(_legs[i][2], (calf.inverse() * foot_target).orthonormalized().get_rotation_quaternion())

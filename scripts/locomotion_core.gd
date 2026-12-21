@@ -42,6 +42,10 @@ var land_accel_max := 0.24         # maximum acceleration-based touchdown correc
 var side_limit := 0.28             # sideways error that forces a step while moving
 var idle_limit := 0.22             # distance from rest that forces a step when nearly still
 var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
+var hip_yaw_pivot := 1.0           # foot-yaw error the hip absorbs before a planted boot pivots on the ground
+                                   # (footballer hip IR 24 + ER 33 deg, data/body_profile.json). The step
+                                   # logic keeps requesting the step: this budget stays above turn_limit.
+var pivot_rate := 10.0            # rad/s a planted boot pivots on the grass (forefoot/heel pivot in a turn)
 var min_stance_time := 0.06
 var stretch_limit := 0.98         # request recovery steps before the support leg forces a deep pelvis drop
 var bob_max := 0.10                # maximum gait-driven pelvis drop below standing, beyond the sprint crouch
@@ -250,6 +254,7 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
         accel = accel.lerp(((vel - prev_vel) / dt).limit_length(9.0), 1.0 - exp(-dt / 0.2))
         stance_len = _stance(speed)
         _update_planted_heights(dt)
+        _update_planted_yaw(dt)
         var old0 := _foot3(0)
         var old1 := _foot3(1)
         for i in 2:
@@ -296,6 +301,31 @@ func _update_planted_heights(dt: float) -> void:
                         var behind := (_rest(i, pos, fwd) - foot_xz[i]).dot(dir)
                         late = smoothstep(0.15, 0.5, behind / maxf(0.1, stance_len))
                 foot_h[i] = lerpf(float(foot_h[i]), rise * late, k)
+
+# A planted foot is fixed in the world — including its yaw. When the body heading turns
+# faster than the step logic can release the support foot (anti-phase gate: the partner is
+# still airborne), the yaw error between the planted toes and the heading used to grow past
+# 1.6 rad (Phase 2 gait_metrics, reverse-180 "twisted ankle") — far beyond what a hip can
+# absorb (footballer IR 24 + ER 33 deg, data/body_profile.json). A human does not twist the
+# ankle there: he PIVOTS the boot on the grass — forefoot pivot when the foot trails the
+# body, heel pivot when it leads. Beyond hip_yaw_pivot the planted yaw chases the heading at
+# a bounded pivot rate. The budget can never undercut the step request: pivot_at stays above
+# turn_limit, so the foot still lifts the moment the anti-phase gate opens — the pivot only
+# protects the joint during the blocked window. Kicks never pivot: the plant beside the
+# ball is fixed by begin_kick and the strike geometry is solved against it.
+func _update_planted_yaw(dt: float) -> void:
+        if kick_foot >= 0:
+                return
+        var pivot_at := maxf(hip_yaw_pivot, turn_limit + 0.05)
+        var body_yaw := fwd.angle()
+        for i in 2:
+                if swinging[i] != 0:
+                        continue
+                var off := wrapf(foot_yaw[i] - body_yaw, -PI, PI)
+                if absf(off) <= pivot_at:
+                        continue
+                var excess := absf(off) - pivot_at
+                foot_yaw[i] = wrapf(foot_yaw[i] - signf(off) * minf(excess, pivot_rate * dt), -PI, PI)
 
 func _stance(sp: float) -> float:
         return leg_length * clampf(stance_base + stance_per_speed * sp, stance_min, stance_max)
