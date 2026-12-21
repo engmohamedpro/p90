@@ -1048,6 +1048,10 @@ func step_on(foot: int, target: Vector3, weight: float) -> void:
 		return
 	_two_bone(_legs[foot][0], _legs[foot][1], _legs[foot][2], goal, weight * (1.0 - far))
 
+# Debug tooling (scripts/debug/body_debug.gd): the live skeleton to draw.
+func skeleton_node() -> Skeleton3D:
+	return _skel
+
 func pelvis_position() -> Vector3:
 	return _skel.global_transform * _skel.get_bone_global_pose(_pelvis).origin
 

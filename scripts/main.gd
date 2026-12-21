@@ -16,6 +16,7 @@ const CareerManager := preload("res://scripts/career_manager.gd")
 const UserControl := preload("res://scripts/sim/user_control.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const Quality := preload("res://scripts/quality.gd")
+const BodyDebug := preload("res://scripts/debug/body_debug.gd")
 
 const SLOT_LABELS := {"RCB": "CB", "LCB": "CB", "RCM": "CM", "LCM": "CM", "RDM": "DM", "LDM": "DM"}
 const HOME_ORDER := ["GK", "RB", "RCB", "LCB", "LB", "DM", "RCM", "LCM", "RW", "ST", "LW"]
@@ -34,6 +35,8 @@ var env: Environment                  # kept so a quality change can switch glow
 var _optics_rect: ColorRect           # full broadcast grade (reads the whole screen: high only)
 var _vignette: TextureRect            # cheap edge darkening for the middle tier
 var _labels_on := false
+var body_debug: Node3D = null          # F5 body inspector (scripts/debug/body_debug.gd)
+var _body_debug_i := -1                # -1 = follow the ball
 var _states: Array = []               # one reusable animation-input dictionary per body
 var _lod_planes: Array[Plane] = []    # camera frustum, taken once per frame
 var _lod_half := 0.5
@@ -60,7 +63,8 @@ var active_competition_id := ""
 var active_fixture_id := -1
 var active_fixture_result_recorded := false
 
-var speed := 1                      # simulation steps per physics frame
+var speed := 1.0                    # simulation steps per physics frame; below 1 = slow motion
+var _speed_acc := 0.0               # fractional-step accumulator for slow motion
 var paused := false
 var play_mode := false               # a person plays team 0 (on-screen controls)
 var touch: TouchControls
@@ -732,9 +736,19 @@ func _remember() -> void:
 	_ball_prev = sim.ball.pos
 
 # Simulation: fixed 1/30 s steps; never reads rendered transforms.
+# speed >= 1 runs that many whole steps per physics frame; speed < 1 is debug
+# slow motion: the accumulator runs a step every 1/speed physics frames, so the
+# fixed step itself never changes and the simulation stays deterministic.
 func _physics_process(dt: float) -> void:
 	if not paused and not replaying:
-		tick(dt, speed)
+		if speed >= 1.0:
+			_speed_acc = 0.0
+			tick(dt, int(speed))
+		else:
+			_speed_acc += speed
+			if _speed_acc >= 1.0:
+				tick(dt, 1)
+				_speed_acc -= 1.0
 
 func tick(dt: float, steps: int) -> void:
 	for i in steps:
@@ -778,7 +792,7 @@ func _process(delta: float) -> void:
 	if replaying:
 		_advance_goal_replay(delta)
 		return
-	var a := 1.0 if paused else Engine.get_physics_interpolation_fraction()
+	var a := 1.0 if paused else _sim_fraction()
 	if prof:
 		prof.begin("render()")
 	render(0.0 if paused else delta * speed, a)
@@ -787,6 +801,18 @@ func _process(delta: float) -> void:
 		prof.add("frame", delta * 1000.0)
 	if director != null and director.step(delta, sim, views, ball_view.global_position, camera_mode):
 		start_goal_replay()
+	if body_debug != null and hud != null:
+		hud.set_body_debug_text(body_debug.update_and_readout(sim, views, _body_debug_target()))
+
+# Interpolation towards the next executed simulation step. At whole speeds
+# that is the engine's own physics fraction (the last of N steps just ran, so
+# one step spans the tick). In slow motion the next step is several physics
+# frames away, so progress is the accumulator plus this tick's share.
+func _sim_fraction() -> float:
+	var f := Engine.get_physics_interpolation_fraction()
+	if speed >= 1.0:
+		return f
+	return clampf(_speed_acc + f * speed, 0.0, 0.999)
 
 # Keep a short rolling visual buffer at 30 Hz. It records presentation transforms only;
 # the authoritative simulation state is never rewound or modified.
@@ -893,6 +919,41 @@ func _advance_goal_replay(delta: float) -> void:
 			hud.show_replay(false)
 			_remember()
 			render(0.0, 1.0)
+
+# F5: whole-body inspector - skeleton lines, foot plants, landing targets and a
+# per-body readout (speed, action, foot phase, planted drift, leg reach).
+func toggle_body_debug() -> void:
+	if body_debug == null:
+		body_debug = BodyDebug.new()
+		add_child(body_debug)
+	else:
+		body_debug.queue_free()
+		body_debug = null
+		if hud != null:
+			hud.set_body_debug_text("")
+
+# F6: walk through the 22 players and the referee; -1 follows the ball.
+func cycle_body_debug() -> void:
+	if body_debug == null:
+		toggle_body_debug()
+		_body_debug_i = -1
+		return
+	_body_debug_i = (_body_debug_target() + 1) % 23
+
+func _body_debug_target() -> int:
+	if _body_debug_i >= 0:
+		return _body_debug_i
+	if sim.ball.owner >= 0 and sim.ball.owner < 22:
+		return sim.ball.owner
+	var b := sim.ball.ground()
+	var best := 0
+	var best_d := INF
+	for i in 22:
+		var d: float = sim.players[i].pos.distance_squared_to(b)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 # F3: time the simulation and the presentation, and show renderer load.
 func set_profiling(on: bool) -> void:
@@ -1044,7 +1105,7 @@ func _feed_camera() -> void:
 	rig.ball_owner = b.owner
 	rig.owner_is_keeper = b.owner >= 0 and sim.players[b.owner].is_gk
 	rig.phase = sim.phase
-	rig.time_scale = float(maxi(1, speed))
+	rig.time_scale = maxf(1.0, speed)
 	var flight := 0
 	match b.kind:
 		"pass", "through":
@@ -1062,7 +1123,12 @@ func _feed_camera() -> void:
 
 # Presentation: interpolate between the last two simulation states.
 func render(delta: float, a: float) -> void:
+	# At whole speeds consecutive executed steps are one physics tick apart. In
+	# slow motion the gap between executed steps is 1/(30*speed) seconds, so the
+	# back-dating of action time and foot sampling must span that whole gap.
 	var step := 1.0 / Engine.physics_ticks_per_second
+	if speed < 1.0:
+		step /= speed
 	var ball = sim.ball
 	_tracked.resize(22)
 	_prepare_lod()
