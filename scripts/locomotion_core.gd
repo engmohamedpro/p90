@@ -262,6 +262,13 @@ func _consider_steps(dt: float) -> void:
                 # than the leg's full length in the ground plane.
                 var horizontal_reach_trigger := leg_length * 0.82
                 want = want or hip_d > horizontal_reach_trigger or hip_reach > reach_trigger
+                # A hard reach violation is no longer a normal cadence decision. Release
+                # the planted foot even if its partner has not completed the anti-phase
+                # window; otherwise reversals and shuffles can lock a foot to the ground
+                # while the body moves away. The 1.04 threshold is above normal walk reach,
+                # so ordinary walking keeps strict alternation.
+                var emergency_reach := hip_reach > leg_length * 1.04
+                forced = forced or emergency_reach
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
