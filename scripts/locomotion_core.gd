@@ -288,9 +288,9 @@ func _consider_steps(dt: float) -> void:
                         want = want or e.length() > idle_limit
                 var yaw_off := absf(wrapf(foot_yaw[i] - fwd.angle(), -PI, PI))
                 want = want or yaw_off > turn_limit
-                # At walking pace, yaw recovery must still respect anti-phase.
-                # At running pace, a badly twisted planted boot may be released early.
-                forced = forced or (yaw_off > turn_limit and speed >= 2.2)
+                # A yaw error requests a step, but never removes the support foot
+                # before its partner lands. Recovery urgency is handled by accelerating
+                # the airborne partner below, preserving single-support safety.
                 # Use the current full 3D hip-to-ankle reach. Predicting the body one tick
                 # ahead made ordinary walking feet trigger early, then the emergency bypass
                 # lifted the support leg while its partner was still airborne.
@@ -316,16 +316,11 @@ func _consider_steps(dt: float) -> void:
                         # swing toward touchdown in _advance_swing(), not by releasing this foot.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
-                        # Release a severely twisted planted boot within a bounded six-tick window before
-                        # the anti-phase gate. Reach/displacement recovery stays strictly gated.
-                        var yaw_recovery_due := forced and yaw_off > turn_limit * 2.0 and partner_phase + 6.0 * dt / maxf(swing_T[j], 0.001) >= gate
-                        if debug_metrics_enabled and partner_phase < gate and yaw_recovery_due:
-                                debug_yaw_recovery_releases += 1
-                                if yaw_off > debug_yaw_release_max_off:
-                                        debug_yaw_release_max_off = yaw_off
-                                        debug_yaw_release_phase = partner_phase
-                                        debug_yaw_release_speed = speed
-                        if partner_phase < gate and not yaw_recovery_due:
+                        # Strict anti-phase: every recovery request waits for touchdown.
+                        # The partner swing is accelerated according to the planted leg's
+                        # full 3D reach in _advance_swing(), so we recover without creating
+                        # an uncontrolled double-support loss.
+                        if partner_phase < gate:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
                                         debug_blocked_reach_max = maxf(debug_blocked_reach_max, hip_reach / maxf(leg_length, 0.001))
@@ -446,8 +441,16 @@ func _advance_swing(i: int, dt: float) -> void:
         var support := 1 - i
         if swinging[support] == 0 and support != kick_foot:
                 var support_hip := pos + _left(fwd) * hip_half_width * side(support)
-                var support_reach := support_hip.distance_to(foot_xz[support]) / maxf(leg_length, 0.001)
-                phase_rate += 0.65 * smoothstep(0.88, 1.02, support_reach)
+                var support_horizontal := support_hip.distance_to(foot_xz[support])
+                var support_vertical := pelvis_h - (foot_h[support] + ankle_height)
+                var support_reach := sqrt(
+                        support_horizontal * support_horizontal
+                        + support_vertical * support_vertical
+                ) / maxf(leg_length, 0.001)
+                # A support leg approaching full extension shortens the partner's
+                # remaining flight time. This is a bounded recovery response, not a
+                # general cadence boost: it only engages near the IK reach boundary.
+                phase_rate += 2.0 * smoothstep(0.82, 0.98, support_reach)
         swing_t[i] += dt * phase_rate
         # Keep the touchdown prediction live until late swing. The body keeps moving;
         # freezing the target at 70% leaves the final 30% of body travel unaccounted for.
