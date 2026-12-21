@@ -102,6 +102,7 @@ func _make_core() -> Core:
 # otherwise, like match_sim.gd does.
 func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: float) -> Dictionary:
 	var c := _make_core()
+	c.debug_gate_trace_enabled = true
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var face: Vector2 = face_fn.call(0.0, vel, Vector2.RIGHT)
@@ -134,13 +135,13 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		# The core records blocked-reach events during step(), so set this before stepping.
 		c.debug_metrics_enabled = counted
 		c.step(DT, pos, vel, face)
-		if counted:
-			(r["state_trace"] as Array).append([
-				c.pos, c.vel, c.fwd, c.foot_xz[0], c.foot_xz[1],
-				c.foot_h[0], c.foot_h[1], c.foot_yaw[0], c.foot_yaw[1],
-				c.swinging[0], c.swinging[1], c.swing_t[0], c.swing_t[1],
-				c.swing_T[0], c.swing_T[1], c.since_land[0], c.since_land[1], c.pelvis_h
-			])
+		# Keep the full trace from simulation start; the measurement window begins later.
+		(r["state_trace"] as Array).append([
+			c.pos, c.vel, c.fwd, c.foot_xz[0], c.foot_xz[1],
+			c.foot_h[0], c.foot_h[1], c.foot_yaw[0], c.foot_yaw[1],
+			c.swinging[0], c.swinging[1], c.swing_t[0], c.swing_t[1],
+			c.swing_T[0], c.swing_T[1], c.since_land[0], c.since_land[1], c.pelvis_h
+		])
 		for i in 2:
 			var sw: int = c.swinging[i]
 			# Drift: a foot that was planted last tick and is planted now must not have moved.
