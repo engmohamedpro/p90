@@ -381,6 +381,8 @@ func _check_overlap_ab() -> void:
 		var candidate := _run(13.0, want_fn, face_fn, 3.0)
 		_print_overlap_variant(speed, "A floor=%.2f" % original, baseline)
 		_print_overlap_variant(speed, "B floor=0.70", candidate)
+		_print_gate_attempts(speed, "A", baseline)
+		_print_gate_attempts(speed, "B", candidate)
 	_tuning["overlap_start"] = original
 
 
@@ -394,6 +396,21 @@ func _print_overlap_variant(speed: float, label: String, r: Dictionary) -> void:
 			100.0 * float(r["dswing"]) / maxf(float(r["ticks"]), 1.0),
 			100.0 * float(r["air"]) / maxf(float(r["ticks"]), 1.0),
 			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"]])
+
+
+func _print_gate_attempts(speed: float, variant: String, r: Dictionary) -> void:
+        var c: Core = r["core"]
+        var events: Array = c.debug_gate_attempts
+        print("   gate trace %.1f m/s %s attempts=%d overlap_per_speed=%.3f overlap_start=%.2f" % [
+                        speed, variant, events.size(), c.overlap_per_speed, c.overlap_start])
+        var count := mini(events.size(), 10)
+        for i in count:
+                var e: Dictionary = events[i]
+                print("      t=%.3f foot=%d phase=%.3f base=%.3f gate=%.3f urg=%.3f [reach=%.3f yaw=%.3f total=%.3f] hip=%.3fL reach=%.3fL yaw=%.3f stance=%.3f" % [
+                                e["time"], e["foot"], e["partner_phase"], e["base_gate"], e["gate"],
+                                e["recovery_urgency"], e["reach_urgency"], e["yaw_urgency"],
+                                e["total_reach_urgency"], e["hip_d_ratio"], e["reach_ratio"],
+                                e["yaw_off"], e["since_land"]])
 
 
 # Stand 1 s, run to 5 m/s, hold, brake to a stop. The first strides after a standing start are
