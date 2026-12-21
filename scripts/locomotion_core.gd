@@ -310,7 +310,7 @@ func _consider_steps(dt: float) -> void:
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
                         # Release a severely twisted planted boot at most one tick before
                         # the anti-phase gate. Reach/displacement recovery stays strictly gated.
-                        var yaw_recovery_due := forced and yaw_off > turn_limit * 2.0 and partner_phase + dt / maxf(swing_T[j], 0.001) >= gate
+                        var yaw_recovery_due := forced and yaw_off > turn_limit * 2.0 and partner_phase + 2.0 * dt / maxf(swing_T[j], 0.001) >= gate
                         if partner_phase < gate and not yaw_recovery_due:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
