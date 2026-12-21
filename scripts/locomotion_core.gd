@@ -135,6 +135,10 @@ var debug_blocked_partner_phase_max := 0.0
 var debug_blocked_reach_requests := 0
 var debug_blocked_yaw_requests := 0
 var debug_blocked_displacement_requests := 0
+var debug_blocked_actual_reach_max := 0.0
+var debug_blocked_actual_reach_requests := 0
+var _debug_blocked_mask := 0
+var _debug_blocked_phase := PackedFloat32Array([0.0, 0.0])
 
 var _initialised := false
 var _time := 0.0
@@ -154,6 +158,11 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_reach_requests = 0
         debug_blocked_yaw_requests = 0
         debug_blocked_displacement_requests = 0
+        debug_blocked_actual_reach_max = 0.0
+        debug_blocked_actual_reach_requests = 0
+        _debug_blocked_mask = 0
+        _debug_blocked_phase[0] = 0.0
+        _debug_blocked_phase[1] = 0.0
         pos = p
         fwd = f.normalized() if f.length_squared() > 0.0001 else Vector2.RIGHT
         vel = Vector2.ZERO
@@ -210,6 +219,7 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
         foot_vel[0] = (_foot3(0) - old0) / dt
         foot_vel[1] = (_foot3(1) - old1) / dt
         _pelvis(dt)
+        _debug_measure_blocked_reach()
         _upper_body()
 
 func _foot3(i: int) -> Vector3:
@@ -291,6 +301,8 @@ func _consider_steps(dt: float) -> void:
                                         debug_phase_blocks += 1
                                         debug_blocked_reach_max = maxf(debug_blocked_reach_max, hip_reach / maxf(leg_length, 0.001))
                                         debug_blocked_partner_phase_max = maxf(debug_blocked_partner_phase_max, partner_phase)
+                                        _debug_blocked_mask |= 1 << i
+                                        _debug_blocked_phase[i] = partner_phase
                                         if hip_d > horizontal_reach_trigger or hip_reach > reach_trigger:
                                                 debug_blocked_reach_requests += 1
                                         if yaw_off > turn_limit:
@@ -315,6 +327,22 @@ func _consider_steps(dt: float) -> void:
                         if dwell > dt and since_land[j] < dwell:
                                 continue
                 _begin_swing(i)
+
+func _debug_measure_blocked_reach() -> void:
+        if not debug_metrics_enabled or _debug_blocked_mask == 0:
+                return
+        for i in 2:
+                if (_debug_blocked_mask & (1 << i)) == 0:
+                        continue
+                var hip := pos + _left(fwd) * hip_half_width * side(i)
+                var horizontal := hip.distance_to(foot_xz[i])
+                var vertical := pelvis_h - (foot_h[i] + ankle_height)
+                var actual_reach := sqrt(horizontal * horizontal + vertical * vertical) / maxf(leg_length, 0.001)
+                debug_blocked_actual_reach_max = maxf(debug_blocked_actual_reach_max, actual_reach)
+                if horizontal > leg_length * 0.82 or actual_reach > minf(stretch_limit, 1.02):
+                        debug_blocked_actual_reach_requests += 1
+        _debug_blocked_mask = 0
+
 
 func _lag(i: int, dir: Vector2) -> float:
         if swinging[i] != 0 or dir == Vector2.ZERO:
