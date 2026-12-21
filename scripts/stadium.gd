@@ -125,7 +125,6 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 
 	var tint := clampf(0.68 + 0.32 * float(_look.crowd_brightness), 0.68, 1.0)
 	crowd_look.albedo_color = Color(tint, tint, tint)
-	crowd_look.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
 	var fill := float(_look.crowd_brightness) / 0.4
 	crowd_look.emission_enabled = true
 	crowd_look.emission_texture = crowd_look.albedo_texture
@@ -675,7 +674,6 @@ func _crowd_material() -> StandardMaterial3D:
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	material.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
 	return material
 
 func _flat(colour: Color) -> StandardMaterial3D:
