@@ -133,6 +133,7 @@ var _support_xz := Vector2.ZERO    # where the standing foot of a kick is put, b
 var _support_yaw := 0.0
 
 var debug_metrics_enabled := false
+var debug_gate_trace_enabled := false # Captures gate decisions even before the measurement window.
 var debug_phase_blocks := 0
 var debug_blocked_reach_max := 0.0
 var debug_blocked_partner_phase_max := 0.0
@@ -352,7 +353,7 @@ func _consider_steps(dt: float) -> void:
                                 recovery_floor = minf(recovery_floor, yaw_recovery_overlap_floor)
                         gate = lerpf(gate, minf(gate, recovery_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
-                        if debug_metrics_enabled:
+                        if debug_gate_trace_enabled:
                                 debug_gate_attempts.append({
                                         "time": _time, "foot": i, "partner": j,
                                         "base_gate": 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0),
