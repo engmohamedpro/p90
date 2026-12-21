@@ -357,6 +357,7 @@ func _consider_steps(dt: float) -> void:
                                         "time": _time, "foot": i, "partner": j,
                                         "base_gate": 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0),
                                         "gate": gate, "partner_phase": partner_phase,
+						"blocked": partner_phase < gate,
                                         "recovery_urgency": recovery_urgency,
                                         "reach_urgency": reach_urgency, "yaw_urgency": yaw_urgency,
                                         "total_reach_urgency": total_reach_urgency,
