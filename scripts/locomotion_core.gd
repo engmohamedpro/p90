@@ -258,10 +258,6 @@ func _consider_steps(dt: float) -> void:
                 # The pelvis solver keeps the planted leg within reach while the partner lands.
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
                 want = want or hip_reach > reach_trigger
-                # If the support ankle is already beyond practical reach, release it even
-                # while the opposite foot is airborne. Keeping it planted is not a valid
-                # anti-phase constraint: it creates an impossible leg during cuts/reversals.
-                forced = forced or hip_reach > leg_length * 1.02
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless it would overstretch
                 if not want:
@@ -354,12 +350,6 @@ func _advance_swing(i: int, dt: float) -> void:
         # sooner. This lets the support foot lift immediately after touchdown without
         # forcing both feet airborne or allowing the pelvis to collapse to ankle height.
         var phase_rate := 1.0
-        # Advance a swing that is falling behind the moving hip. At sprint speed the
-        # body can travel a quarter metre per simulation tick; a fixed swing clock lets
-        # the ankle become unreachable before the next landing.
-        var swing_hip := pos + _left(fwd) * hip_half_width * side(i)
-        var swing_reach := swing_hip.distance_to(foot_xz[i]) / maxf(leg_length, 0.001)
-        phase_rate += 0.85 * smoothstep(0.82, 1.02, swing_reach)
         var support := 1 - i
         if swinging[support] == 0 and support != kick_foot:
                 var support_hip := pos + _left(fwd) * hip_half_width * side(support)
