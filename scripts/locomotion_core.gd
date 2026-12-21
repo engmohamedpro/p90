@@ -139,6 +139,7 @@ var debug_blocked_partner_phase_max := 0.0
 var debug_blocked_reach_requests := 0
 var debug_blocked_yaw_requests := 0
 var debug_yaw_recovery_releases := 0
+var debug_yaw_attempts: Array[Dictionary] = []
 var debug_yaw_release_max_off := 0.0
 var debug_yaw_release_phase := 0.0
 var debug_yaw_release_speed := 0.0
@@ -177,6 +178,7 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_reach_requests = 0
         debug_blocked_yaw_requests = 0
         debug_yaw_recovery_releases = 0
+        debug_yaw_attempts.clear()
         debug_yaw_release_max_off = 0.0
         debug_yaw_release_phase = 0.0
         debug_yaw_release_speed = 0.0
@@ -348,6 +350,20 @@ func _consider_steps(dt: float) -> void:
                                 recovery_floor = minf(recovery_floor, yaw_recovery_overlap_floor)
                         gate = lerpf(gate, minf(gate, recovery_floor), recovery_urgency)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
+                        if debug_metrics_enabled and yaw_off > turn_limit * 0.75:
+                                debug_yaw_attempts.append({
+                                        "time": _time, "foot": i, "partner": j,
+                                        "yaw_off": yaw_off, "yaw_urgency": yaw_urgency,
+                                        "partner_phase": partner_phase, "partner_swing_t": swing_t[j],
+                                        "partner_swing_T": swing_T[j], "gate": gate,
+                                        "reach_urgency": reach_urgency,
+                                        "total_reach_urgency": total_reach_urgency,
+                                        "hip_d": hip_d, "hip_reach": hip_reach,
+                                        "lag": _lag(i, dir), "since_land": since_land[i],
+                                        "decision": "blocked" if partner_phase < gate else "released"
+                                })
+                                if debug_yaw_attempts.size() > 24:
+                                        debug_yaw_attempts.pop_front()
                         # Severe horizontal reach or foot-yaw error may use the configured
                         # overlap floor; ordinary steps retain the unmodified anti-phase gate.
                         if partner_phase < gate:
