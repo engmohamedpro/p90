@@ -322,8 +322,7 @@ func _consider_steps(dt: float) -> void:
                 # Request recovery before the support leg reaches its geometric limit.
                 # A trigger alone is not enough: the partner's anti-phase gate used to
                 # hold this foot down until the reach was already impossible.
-                var support_reach_limit := leg_length * 0.985
-                var horizontal_reach_trigger := sqrt(maxf(0.0, support_reach_limit * support_reach_limit - hip_dy * hip_dy)) * 0.98
+                var horizontal_reach_trigger := leg_length * 0.82
                 want = want or hip_d > horizontal_reach_trigger or hip_reach > reach_trigger
                 if kick_foot >= 0 and not kick_done and not forced:
                         continue                  # the standing leg of a kick stays put, unless yaw recovery requires release
@@ -337,8 +336,8 @@ func _consider_steps(dt: float) -> void:
                         # Horizontal extension and planted-foot yaw are earlier signals than
                         # total reach, which includes the large vertical hip-to-ankle distance.
                         # At ordinary gait values urgency is zero, preserving the normal gate.
-                        var horizontal_ratio := hip_d / maxf(horizontal_reach_trigger, 0.001)
-                        var reach_urgency := smoothstep(1.0, 1.15, horizontal_ratio)
+                        var horizontal_ratio := hip_d / maxf(leg_length, 0.001)
+                        var reach_urgency := smoothstep(0.82, 1.05, horizontal_ratio)
                         var yaw_urgency := smoothstep(turn_limit, turn_limit * 2.0, yaw_off)
                         var recovery_urgency := maxf(reach_urgency, yaw_urgency)
                         gate = lerpf(gate, minf(gate, recovery_overlap_floor), recovery_urgency)
