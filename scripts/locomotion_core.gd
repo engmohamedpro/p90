@@ -136,6 +136,8 @@ var debug_blocked_reach_max := 0.0
 var debug_blocked_partner_phase_max := 0.0
 var debug_blocked_reach_requests := 0
 var debug_blocked_yaw_requests := 0
+var debug_blocked_yaw_max := 0.0
+var debug_blocked_yaw_phase_max := 0.0
 var debug_blocked_displacement_requests := 0
 var debug_blocked_actual_reach_max := 0.0
 var debug_blocked_actual_reach_requests := 0
@@ -159,6 +161,8 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_partner_phase_max = 0.0
         debug_blocked_reach_requests = 0
         debug_blocked_yaw_requests = 0
+        debug_blocked_yaw_max = 0.0
+        debug_blocked_yaw_phase_max = 0.0
         debug_blocked_displacement_requests = 0
         debug_blocked_actual_reach_max = 0.0
         debug_blocked_actual_reach_requests = 0
@@ -309,6 +313,8 @@ func _consider_steps(dt: float) -> void:
                                                 debug_blocked_reach_requests += 1
                                         if yaw_off > turn_limit:
                                                 debug_blocked_yaw_requests += 1
+                                                debug_blocked_yaw_max = maxf(debug_blocked_yaw_max, yaw_off)
+                                                debug_blocked_yaw_phase_max = maxf(debug_blocked_yaw_phase_max, partner_phase)
                                         if displacement_recovery:
                                                 debug_blocked_displacement_requests += 1
                                 continue
