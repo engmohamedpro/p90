@@ -542,6 +542,7 @@ func _pelvis(dt: float) -> void:
                 supports += 1
         airborne = supports == 0
         var target := stand_height() - crouch
+        var support_emergency := false
         if supports > 0:
                 # A support foot can change in one simulation tick. Filter the resulting
                 # reach ceiling so a new support leg cannot teleport the pelvis vertically.
@@ -551,7 +552,7 @@ func _pelvis(dt: float) -> void:
                 # Only override the presentation floor after the actual planted leg
                 # exceeds its configured stretch budget. A low support-derived ceiling
                 # alone is normal during walking and must not collapse the whole body.
-                var support_emergency := max_support_reach > leg_length * stretch_limit and best < pelvis_reach_limit and best + 0.015 < nominal_bob_floor
+                support_emergency = max_support_reach > leg_length * stretch_limit and best < pelvis_reach_limit and best + 0.015 < nominal_bob_floor
                 if support_emergency:
                         # Once the planted leg exceeds its reach budget, the visual bob floor
                         # must not force the pelvis to remain above the only feasible support height.
@@ -573,7 +574,7 @@ func _pelvis(dt: float) -> void:
         # The nominal bob limit is a presentation preference, not a stronger constraint
         # than a planted leg's physical reach. In an emergency, lower the floor to the
         # support-derived ceiling instead of stretching the leg to preserve pelvis height.
-        var support_emergency := supports > 0 and max_support_reach > leg_length * stretch_limit and best + 0.015 < bob_floor
+        support_emergency = support_emergency or (supports > 0 and max_support_reach > leg_length * stretch_limit and best + 0.015 < bob_floor)
         if support_emergency:
                 bob_floor = minf(bob_floor, best + 0.015)
         if debug_metrics_enabled and target < bob_floor:
