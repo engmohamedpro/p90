@@ -121,14 +121,19 @@ func _stance(s: Dictionary, run: float) -> void:
 		# separated and visible, with tiny non-looping-in-place readiness shifts.
 		var a := alert * idle
 		if keeper:
-			var sway := sin(_clock * 2.7) * 0.035 * a
-			var bounce := (0.5 + 0.5 * sin(_clock * 5.4)) * 0.018 * a
-			rig.body(-0.12 * k * a + bounce, 0.0, sway, 0.035 * a, sin(_clock * 2.7) * 0.025 * a, 0.0)
-			rig.trunk(0.18 * a, 0.0, 0.0, 0.04 * a)
-			rig.hand(0, 0.34 * k, 1.12 * k, 0.43 * k, a)
-			rig.hand(1, 0.34 * k, 1.12 * k, -0.43 * k, a)
-			rig.foot(0, -0.025 * k, 0.0, 0.14 * k, a, 0.02)
-			rig.foot(1, -0.025 * k, 0.0, -0.14 * k, a, 0.02)
+			# The low goalkeeper set is a stationary readiness pose. Fade it out
+			# with actual movement speed; the normalized run blend stays near zero
+			# throughout a walk and must not keep the keeper crouched while moving.
+			var movement_speed: float = Vector2(s.get("velocity", Vector2.ZERO)).length()
+			var set_weight := a * (1.0 - smoothstep(0.35, 1.5, movement_speed))
+			var sway := sin(_clock * 2.7) * 0.035 * set_weight
+			var bounce := (0.5 + 0.5 * sin(_clock * 5.4)) * 0.018 * set_weight
+			rig.body(-0.12 * k * set_weight + bounce, 0.0, sway, 0.035 * set_weight, sin(_clock * 2.7) * 0.025 * set_weight, 0.0)
+			rig.trunk(0.18 * set_weight, 0.0, 0.0, 0.04 * set_weight)
+			rig.hand(0, 0.34 * k, 1.12 * k, 0.43 * k, set_weight)
+			rig.hand(1, 0.34 * k, 1.12 * k, -0.43 * k, set_weight)
+			rig.foot(0, -0.025 * k, 0.0, 0.14 * k, set_weight, 0.02)
+			rig.foot(1, -0.025 * k, 0.0, -0.14 * k, set_weight, 0.02)
 		else:
 			# Outfield players keep a narrower ready position.
 			var wide := 0.26
