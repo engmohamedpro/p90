@@ -311,9 +311,8 @@ func _consider_steps(dt: float) -> void:
                 if not want:
                         continue
                 if swinging[j] != 0 and j != kick_foot:
-                        # Strict anti-phase: recovery demand cannot create an unplanned
-                        # double-support loss. Reach is handled by accelerating the partner
-                        # swing toward touchdown in _advance_swing(), not by releasing this foot.
+                        # Preserve normal anti-phase timing; severe reach error may request
+                        # a bounded late overlap so the trailing support foot is not left behind.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         # Permit a small, reach-driven overlap only when the planted leg is
                         # already beyond safe extension and the partner is near touchdown.
