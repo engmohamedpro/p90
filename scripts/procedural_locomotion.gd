@@ -43,6 +43,8 @@ const Core := preload("res://scripts/locomotion_core.gd")
 @export var land_lead_per_speed := 0.05
 @export var land_lead_min := 0.0
 @export var land_lead_max := 0.18
+@export_range(0.0, 2.0, 0.05) var land_accel_scale := 1.0
+@export_range(0.0, 0.5, 0.01) var land_accel_max := 0.24
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
@@ -225,6 +227,7 @@ func push_tuning(c) -> void:
                         "lift_slow", "lift_fast", "crouch_fast", "fly_speed",
                         "overlap_start", "overlap_per_speed", "lag_factor",
                         "land_lead_per_speed", "land_lead_min", "land_lead_max",
+                        "land_accel_scale", "land_accel_max",
                         "side_limit", "idle_limit", "turn_limit", "min_stance_time",
                         "stretch_limit", "bob_max",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
