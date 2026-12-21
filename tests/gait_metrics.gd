@@ -234,6 +234,12 @@ func _row(label: String, r: Dictionary) -> void:
 			100.0 * float(r["dswing"]) / ticks, 100.0 * float(r["air"]) / ticks,
 			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"], _even_cv(r["land_times"])])
 	var debug_core: Core = r["core"]
+	if debug_core.debug_land_hip_reach_max > 0.0 or debug_core.debug_pelvis_bob_clamp_max > 0.0:
+		print("   landing prediction: max_hip_reach=%.3fL max_body_offset=%.3fm" % [
+				debug_core.debug_land_hip_reach_max, debug_core.debug_land_body_offset_max])
+		print("   pelvis floor clamp: max_blocked_drop=%.3fm best=%.3fm floor=%.3fm pelvis_before=%.3fm" % [
+				debug_core.debug_pelvis_bob_clamp_max, debug_core.debug_pelvis_best_at_clamp,
+				debug_core.debug_pelvis_floor_at_clamp, debug_core.debug_pelvis_height_at_clamp])
 	if debug_core.debug_phase_blocks > 0:
 		print("   anti-phase blocks=%d pre_solve_reach=%.3fL post_solve_blocked_reach=%.3fL post_solve_reach_requests=%d max_partner_phase=%.2f yaw_requests=%d yaw_releases=%d release_yaw=%.2frad release_phase=%.2f release_speed=%.2f yaw_max=%.2frad yaw_phase_at_max=%.2f yaw_speed_at_max=%.2f yaw_forced_at_max=%s yaw_gate_at_max=%.2f displacement_requests=%d" % [
 				debug_core.debug_phase_blocks, debug_core.debug_blocked_reach_max, debug_core.debug_blocked_actual_reach_max,
