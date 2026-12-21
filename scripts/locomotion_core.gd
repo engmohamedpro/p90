@@ -128,6 +128,14 @@ var _surface := 0                  # 0 toe/laces, 1 inside of the foot, 2 outsid
 var _support_xz := Vector2.ZERO    # where the standing foot of a kick is put, beside the ball
 var _support_yaw := 0.0
 
+var debug_metrics_enabled := false
+var debug_phase_blocks := 0
+var debug_blocked_reach_max := 0.0
+var debug_blocked_partner_phase_max := 0.0
+var debug_blocked_reach_requests := 0
+var debug_blocked_yaw_requests := 0
+var debug_blocked_displacement_requests := 0
+
 var _initialised := false
 var _time := 0.0
 var s_yaw := 0.0                   # filled by sample_foot
@@ -140,6 +148,12 @@ func _left(f: Vector2) -> Vector2:
         return Vector2(-f.y, f.x)
 
 func reset(p: Vector2, f: Vector2) -> void:
+        debug_phase_blocks = 0
+        debug_blocked_reach_max = 0.0
+        debug_blocked_partner_phase_max = 0.0
+        debug_blocked_reach_requests = 0
+        debug_blocked_yaw_requests = 0
+        debug_blocked_displacement_requests = 0
         pos = p
         fwd = f.normalized() if f.length_squared() > 0.0001 else Vector2.RIGHT
         vel = Vector2.ZERO
@@ -271,7 +285,18 @@ func _consider_steps(dt: float) -> void:
                         # double-support loss. Reach is handled by accelerating the partner
                         # swing toward touchdown in _advance_swing(), not by releasing this foot.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
-                        if swing_t[j] / swing_T[j] < gate:
+                        var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
+                        if partner_phase < gate:
+                                if debug_metrics_enabled:
+                                        debug_phase_blocks += 1
+                                        debug_blocked_reach_max = maxf(debug_blocked_reach_max, hip_reach / maxf(leg_length, 0.001))
+                                        debug_blocked_partner_phase_max = maxf(debug_blocked_partner_phase_max, partner_phase)
+                                        if hip_d > horizontal_reach_trigger or hip_reach > reach_trigger:
+                                                debug_blocked_reach_requests += 1
+                                        if yaw_off > turn_limit:
+                                                debug_blocked_yaw_requests += 1
+                                        if displacement_recovery:
+                                                debug_blocked_displacement_requests += 1
                                 continue
                 elif j != kick_foot and speed < 2.2 and not forced:
                         # Walk stride centring: at walking speeds the anti-phase gate sits at
