@@ -433,10 +433,9 @@ func _pelvis(dt: float) -> void:
         pelvis_h = target + (err + carry * dt) * decay
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
         pelvis_h = clampf(pelvis_h, maxf(stand_height() * 0.7, bob_floor), stand_height() + 0.05)
-        if supports > 0:
-                # Keep the IK reach safeguard, but cap only a small transient overshoot.
-                # The old hard clamp to best copied every support-foot height discontinuity
-                # directly into the pelvis and was the visible vertical pop.
+        if best < 1.0e8:
+                # Keep the IK reach safeguard for both support and swing feet, but cap only
+                # a small transient overshoot. The bob floor remains the hard visual limit.
                 var emergency_ceiling := maxf(best + 0.015, bob_floor)
                 if pelvis_h > emergency_ceiling:
                         pelvis_h = emergency_ceiling
