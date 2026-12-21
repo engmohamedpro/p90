@@ -263,7 +263,8 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _to_rest()
         # 1. pelvis
         # Apply the gait core's pelvis counter-rotation to the actual pelvis.
-        _twist(_pelvis, Vector3.UP, cur[CH_YAW] + c.pelvis_yaw)
+        # Action yaw belongs to PoseRig; locomotion yaw is applied once by loco._pelvis_pose().
+        _twist(_pelvis, Vector3.UP, cur[CH_YAW])
         _twist(_pelvis, Vector3(0, 0, 1), -cur[CH_PITCH])
         _o_phase(c, dt)
         _twist(_pelvis, Vector3(1, 0, 0), -cur[CH_ROLL] - _o_pelvis_roll)
