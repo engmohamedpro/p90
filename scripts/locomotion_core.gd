@@ -256,7 +256,6 @@ func _consider_steps(dt: float) -> void:
                 var hip_reach := sqrt(hip_d * hip_d + hip_dy * hip_dy)
                 # Reach requests a recovery step, but it does not bypass anti-phase.
                 # The pelvis solver keeps the planted leg within reach while the partner lands.
-                var reach_ratio := hip_reach / maxf(leg_length, 0.001)
                 var reach_trigger := leg_length * minf(stretch_limit, 1.02)
                 # Request recovery before the support leg reaches its geometric limit.
                 # A trigger alone is not enough: the partner's anti-phase gate used to
