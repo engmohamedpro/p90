@@ -544,7 +544,8 @@ func _pelvis(dt: float) -> void:
                 # reach ceiling so a new support leg cannot teleport the pelvis vertically.
                 # The small emergency margin below remains available to protect the planted
                 # ankle from a large transient mismatch while the ceiling catches up.
-                var support_emergency := best < pelvis_reach_limit and best < pelvis_h - (ankle_height + leg_length * stretch_limit)
+                var nominal_bob_floor := stand_height() - crouch - bob_max
+                var support_emergency := best < pelvis_reach_limit and best + 0.015 < nominal_bob_floor
                 if support_emergency:
                         # Once the planted leg exceeds its reach budget, the visual bob floor
                         # must not force the pelvis to remain above the only feasible support height.
