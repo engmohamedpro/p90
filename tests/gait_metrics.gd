@@ -12,12 +12,11 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/gait_metrics.gd
 ## Exit code 0 on pass, 1 on any hard failure. Last line: GAIT-METRICS-PASS or GAIT-METRICS-FAIL.
 ##
-## FAIL (hard): NaN, planted-foot drift, a planted leg past 1.05 leg lengths in steady running,
-## double swing for more than 5% of walking ticks, no steps while moving, steps while idle,
-## non-deterministic replay.
-## WARN (look at it): everything else, including leg reach during starts, stops and cuts, and the
-## cadence bands. Those bands are my estimates from general gait biomechanics, not a cited
-## dataset. A WARN is "measure, then decide", not necessarily a bug.
+## FAIL (hard): NaN, planted-foot drift, ANY planted or swinging ankle beyond 1.05
+## leg lengths, double swing for more than 5% of walking ticks, no steps while moving,
+## steps while idle, non-deterministic replay.
+## WARN (look at it): cadence bands and secondary plausibility metrics. Those bands are estimates
+## from general gait biomechanics, not a cited dataset. A WARN is "measure, then decide".
 ##
 ## Columns: stretch_p = worst hip-to-ankle distance of a PLANTED foot in leg lengths (the core
 ## solves the pelvis from planted feet, so this should stay near 1.0); stretch_s = same for a
@@ -222,13 +221,11 @@ func _check_common(label: String, r: Dictionary, steady: bool) -> void:
 	if float(r["drift"]) > 0.01:
 		_fail("%s: planted foot drifted %.3f m in total" % [label, r["drift"]])
 	var sp: float = r["stretch_p"]
-	if steady and sp > 1.05:
-		_fail("%s: planted leg stretched to %.3f leg lengths" % [label, sp])
-	elif sp > 1.10:
-		_warn("%s: planted leg stretched to %.3f leg lengths (the view's IK clamps at 0.995, so the visible foot is pulled off its planted spot)" % [label, sp])
+	if sp > 1.05:
+		_fail("%s: planted leg stretched to %.3f leg lengths (IK limit 0.995)" % [label, sp])
 	var ss: float = r["stretch_s"]
 	if ss > 1.05:
-		_warn("%s: swinging foot target %.3f leg lengths from the hip (beyond what IK can reach)" % [label, ss])
+		_fail("%s: swinging foot target %.3f leg lengths from the hip (IK limit 0.995)" % [label, ss])
 
 
 func _check_steady(speed: float) -> void:
