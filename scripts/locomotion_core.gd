@@ -302,7 +302,10 @@ func _consider_steps(dt: float) -> void:
                         # swing toward touchdown in _advance_swing(), not by releasing this foot.
                         var gate := 1.0 if speed < 2.2 else clampf(1.0 - overlap_per_speed * (speed - 1.0), overlap_start, 1.0)
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
-                        if partner_phase < gate:
+                        # Release a severely twisted planted boot at most one tick before
+                        # the anti-phase gate. Reach/displacement recovery stays strictly gated.
+                        var yaw_recovery_due := forced and yaw_off > turn_limit * 2.0 and partner_phase + dt / maxf(swing_T[j], 0.001) >= gate
+                        if partner_phase < gate and not yaw_recovery_due:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
                                         debug_blocked_reach_max = maxf(debug_blocked_reach_max, hip_reach / maxf(leg_length, 0.001))
