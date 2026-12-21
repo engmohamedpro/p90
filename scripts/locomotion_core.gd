@@ -387,12 +387,19 @@ func _pelvis(dt: float) -> void:
         var best := 1.0e9
         var supports := 0
         for i in 2:
-                if swinging[i] != 0 or (i == kick_foot):
+                if i == kick_foot:
                         continue
                 var hip := pos + left * hip_half_width * side(i)
                 var d := hip.distance_to(foot_xz[i])
-                var dy := sqrt(maxf(0.0, reach * reach - d * d))
-                best = minf(best, foot_h[i] + ankle_height + dy)
+                if swinging[i] != 0:
+                        # The pelvis must make room for the airborne ankle too. Previously
+                        # only planted feet constrained pelvis height, so a swing target could
+                        # sit beyond the two-bone IK reach while the support leg looked valid.
+                        var swing_dy := sqrt(maxf(0.0, reach * reach - d * d))
+                        best = minf(best, foot_h[i] + ankle_height + swing_dy)
+                        continue
+                var support_dy := sqrt(maxf(0.0, reach * reach - d * d))
+                best = minf(best, foot_h[i] + ankle_height + support_dy)
                 supports += 1
         airborne = supports == 0
         var target := stand_height() - crouch
