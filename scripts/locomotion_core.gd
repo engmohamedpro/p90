@@ -320,12 +320,10 @@ func _consider_steps(dt: float) -> void:
                         # This is deliberately unavailable during normal gait.
                         var reach_ratio := hip_reach / maxf(leg_length, 0.001)
                         if reach_ratio > 1.05:
-                                gate = lerpf(gate, 0.68, smoothstep(1.05, 1.35, reach_ratio))
+                                gate = lerpf(gate, minf(gate, 0.68), smoothstep(1.05, 1.35, reach_ratio))
                         var partner_phase := swing_t[j] / maxf(swing_T[j], 0.001)
-                        # Strict anti-phase: every recovery request waits for touchdown.
-                        # The partner swing is accelerated according to the planted leg's
-                        # full 3D reach in _advance_swing(), so we recover without creating
-                        # an uncontrolled double-support loss.
+                        # Normal gait keeps the anti-phase gate. Only severe reach error
+                        # can lower it, and never below the bounded 0.68 phase threshold.
                         if partner_phase < gate:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
