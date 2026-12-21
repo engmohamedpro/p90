@@ -82,6 +82,7 @@ func _load_tuning() -> void:
 # Same construction as scripts/sim/foot_physics.gd: data tuning, then leg proportions from stature.
 func _make_core() -> Core:
 	var c := Core.new()
+	c.debug_metrics_enabled = true
 	for key in _tuning:
 		if key in SKIP_KEYS:
 			continue
@@ -229,6 +230,12 @@ func _row(label: String, r: Dictionary) -> void:
 			label, steps, float(steps) / win, float(r["dist"]) / maxf(float(steps), 1.0),
 			100.0 * float(r["dswing"]) / ticks, 100.0 * float(r["air"]) / ticks,
 			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"], _even_cv(r["land_times"])])
+	var debug_core: Core = r["core"]
+	if debug_core.debug_phase_blocks > 0:
+		print("   anti-phase blocks=%d max_blocked_reach=%.3fL max_partner_phase=%.2f reach_requests=%d yaw_requests=%d displacement_requests=%d" % [
+				debug_core.debug_phase_blocks, debug_core.debug_blocked_reach_max, debug_core.debug_blocked_partner_phase_max,
+				debug_core.debug_blocked_reach_requests, debug_core.debug_blocked_yaw_requests,
+				debug_core.debug_blocked_displacement_requests])
 	if float(r["peak_ratio"]) > 1.05:
 		print("   peak: %s foot=%d t=%.2f pelvis=%.3f horiz=%.3f vert=%.3f foot_h=%.3f partner_phase=%.2f" % [
 				r["peak_kind"], r["peak_foot"], r["peak_time"], r["peak_pelvis"], r["peak_horizontal"],
