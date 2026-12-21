@@ -329,7 +329,6 @@ func advance(dt: float, s: Dictionary) -> void:
 	_act_weight = move_toward(_act_weight, 1.0 if standing_action else 0.0, dt / 0.12)
 	_rig_update(dt, s, action, speed)
 	if detail >= 1:
-		_apply_gait_shoulder_turn()
 		# Keep the eight lightweight soft joints alive at broadcast LOD.
 		# This adds shoulder/forearm/hand follow-through without running the
 		# expensive close-player presentation layers below.
@@ -342,7 +341,6 @@ func advance(dt: float, s: Dictionary) -> void:
 		_apply_lean()
 		return
 	_soft_joints(dt)
-	_apply_gait_shoulder_turn()
 	_dribble_posture(dt, s.dribbling and action == "")
 	_personal(smoothstep(1.0, 5.0, _speed))
 	_vitality(dt, s)
@@ -428,31 +426,14 @@ func _lift_pelvis(amount: float) -> void:
 func _broadcast_silhouette(_s: Dictionary) -> void:
 	pass
 
-# Apply after the pose writer; this runs for close and broadcast-distance players.
-func _apply_gait_shoulder_turn() -> void:
-	var gait_blend := smoothstep(0.25, 0.9, _speed)
-	if gait_blend <= 0.001:
-		return
-	var swing := sin(_phase * TAU)
-	_twist(_spine, Vector3.UP, 0.075 * gait_blend * swing)
-	_twist(_chest, Vector3.UP, 0.11 * gait_blend * swing)
-
-# Additional athletic biomechanics & per-event choreography on top of mocap:
 func _athletic_biomechanics(s: Dictionary) -> void:
 	var action: String = s.action
 	if action != "" or bool(s.celebrate):
 		return
 	if s.holding:
 		return
-	# Add extra arm drive only at sprint pace; shoulder counter-rotation is applied
-	# separately for every LOD so broadcast-distance players get it too.
-	var swing := sin(_phase * TAU)
-	var sprint_blend := smoothstep(3.0, 6.8, _speed) * 0.28
-	if sprint_blend > 0.02:
-		_twist(_arms[0][0], Vector3(0, 0, 1), 0.28 * sprint_blend * swing)
-		_twist(_arms[1][0], Vector3(0, 0, 1), -0.28 * sprint_blend * swing)
-		_twist(_arms[0][1], Vector3(0, 0, 1), 0.28 * sprint_blend)
-		_twist(_arms[1][1], Vector3(0, 0, 1), 0.28 * sprint_blend)
+	# PoseRig derives shoulder-led arm swing and chest counter-rotation from the
+	# simulation gait core; a second view-clocked arm cycle would double the motion.
 	if s.dribbling and _speed > 1.2:
 		var low_cog := smoothstep(1.2, 5.2, _speed) * 0.042
 		_bend_knees(low_cog)
