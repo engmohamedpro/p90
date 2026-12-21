@@ -108,6 +108,9 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
 		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "max_foot_speed": 0.0,
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "last_land": -1.0, "dist": 0.0,
+		"peak_ratio": 0.0, "peak_kind": "", "peak_foot": -1, "peak_time": 0.0,
+		"peak_horizontal": 0.0, "peak_vertical": 0.0, "peak_pelvis": 0.0, "peak_foot_h": 0.0,
+		"peak_partner_phase": -1.0,
 	}
 	var prev_swing := [0, 0]
 	var prev_xz := [c.foot_xz[0], c.foot_xz[1]]
@@ -151,6 +154,17 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 			var dxz: float = hip.distance_to(c.foot_xz[i])
 			var dy: float = c.pelvis_h - (c.foot_h[i] + c.ankle_height)
 			var ratio := sqrt(dxz * dxz + dy * dy) / c.leg_length
+			if ratio > float(r["peak_ratio"]):
+				r["peak_ratio"] = ratio
+				r["peak_kind"] = "swing" if c.swinging[i] != 0 else "planted"
+				r["peak_foot"] = i
+				r["peak_time"] = t
+				r["peak_horizontal"] = dxz
+				r["peak_vertical"] = dy
+				r["peak_pelvis"] = c.pelvis_h
+				r["peak_foot_h"] = c.foot_h[i]
+				var partner := 1 - i
+				r["peak_partner_phase"] = c.swing_t[partner] / maxf(c.swing_T[partner], 0.001) if c.swinging[partner] != 0 else -1.0
 			if c.swinging[i] == 0:
 				r["stretch_p"] = maxf(r["stretch_p"], ratio)
 				var core_hip := pos + Vector2(-c.fwd.y, c.fwd.x) * c.hip_half_width * side
@@ -202,6 +216,10 @@ func _row(label: String, r: Dictionary) -> void:
 			label, steps, float(steps) / win, float(r["dist"]) / maxf(float(steps), 1.0),
 			100.0 * float(r["dswing"]) / ticks, 100.0 * float(r["air"]) / ticks,
 			r["stretch_p"], r["stretch_s"], r["reach_xz_p"], r["drift"], _even_cv(r["land_times"])])
+	if float(r["peak_ratio"]) > 1.05:
+		print("   peak: %s foot=%d t=%.2f pelvis=%.3f horiz=%.3f vert=%.3f foot_h=%.3f partner_phase=%.2f" % [
+				r["peak_kind"], r["peak_foot"], r["peak_time"], r["peak_pelvis"], r["peak_horizontal"],
+				r["peak_vertical"], r["peak_foot_h"], r["peak_partner_phase"]])
 
 
 # Face the direction of travel while running; otherwise keep the previous facing.
