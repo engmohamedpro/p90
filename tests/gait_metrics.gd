@@ -110,7 +110,10 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "last_land": -1.0, "dist": 0.0,
 		"peak_ratio": 0.0, "peak_kind": "", "peak_foot": -1, "peak_time": 0.0,
 		"peak_horizontal": 0.0, "peak_vertical": 0.0, "peak_pelvis": 0.0, "peak_foot_h": 0.0,
-		"peak_partner_phase": -1.0,
+		"peak_partner_phase": -1.0, "peak_body": Vector2.ZERO, "peak_foot_xz": Vector2.ZERO,
+		"peak_start_xz": Vector2.ZERO, "peak_land_xz": Vector2.ZERO, "peak_vel": Vector2.ZERO,
+		"peak_fwd": Vector2.RIGHT, "peak_phase": 0.0, "peak_duration": 0.0,
+		"peak_reach_limit": 0.0, "peak_bob_floor": 0.0,
 	}
 	var prev_swing := [0, 0]
 	var prev_xz := [c.foot_xz[0], c.foot_xz[1]]
@@ -165,6 +168,16 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 				r["peak_foot_h"] = c.foot_h[i]
 				var partner := 1 - i
 				r["peak_partner_phase"] = c.swing_t[partner] / maxf(c.swing_T[partner], 0.001) if c.swinging[partner] != 0 else -1.0
+				r["peak_body"] = pos
+				r["peak_foot_xz"] = c.foot_xz[i]
+				r["peak_start_xz"] = c.start_xz[i]
+				r["peak_land_xz"] = c.land_xz[i]
+				r["peak_vel"] = vel
+				r["peak_fwd"] = c.fwd
+				r["peak_phase"] = c.swing_t[i] / maxf(c.swing_T[i], 0.001) if c.swinging[i] != 0 else 0.0
+				r["peak_duration"] = c.swing_T[i]
+				r["peak_reach_limit"] = c.pelvis_reach_limit
+				r["peak_bob_floor"] = c.stand_height() - c.crouch_fast * smoothstep(0.3, 7.0, c.speed) - c.bob_max
 			if c.swinging[i] == 0:
 				r["stretch_p"] = maxf(r["stretch_p"], ratio)
 				var core_hip := pos + Vector2(-c.fwd.y, c.fwd.x) * c.hip_half_width * side
@@ -220,6 +233,12 @@ func _row(label: String, r: Dictionary) -> void:
 		print("   peak: %s foot=%d t=%.2f pelvis=%.3f horiz=%.3f vert=%.3f foot_h=%.3f partner_phase=%.2f" % [
 				r["peak_kind"], r["peak_foot"], r["peak_time"], r["peak_pelvis"], r["peak_horizontal"],
 				r["peak_vertical"], r["peak_foot_h"], r["peak_partner_phase"]])
+		print("   trajectory: body=(%.2f,%.2f) foot=(%.2f,%.2f) start=(%.2f,%.2f) land=(%.2f,%.2f)" % [
+				r["peak_body"].x, r["peak_body"].y, r["peak_foot_xz"].x, r["peak_foot_xz"].y,
+				r["peak_start_xz"].x, r["peak_start_xz"].y, r["peak_land_xz"].x, r["peak_land_xz"].y])
+		print("   motion: vel=(%.2f,%.2f) face=(%.2f,%.2f) phase=%.2f/%.2f reach_limit=%.3f bob_floor=%.3f" % [
+				r["peak_vel"].x, r["peak_vel"].y, r["peak_fwd"].x, r["peak_fwd"].y,
+				r["peak_phase"], r["peak_duration"], r["peak_reach_limit"], r["peak_bob_floor"]])
 
 
 # Face the direction of travel while running; otherwise keep the previous facing.
