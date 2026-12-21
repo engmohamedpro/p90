@@ -522,12 +522,15 @@ func _pelvis(dt: float) -> void:
         var reach := leg_length * 0.99 * (1.0 - crouch / maxf(0.1, leg_length))
         var left := _left(fwd)
         var best := 1.0e9
+        var max_support_reach := 0.0
         var supports := 0
         for i in 2:
                 if i == kick_foot or swinging[i] != 0:
                         continue
                 var hip := pos + left * hip_half_width * side(i)
                 var d := hip.distance_to(foot_xz[i])
+                var support_vertical := pelvis_h - (foot_h[i] + ankle_height)
+                max_support_reach = maxf(max_support_reach, sqrt(d * d + support_vertical * support_vertical))
                 if d >= reach:
                         # No pelvis height can solve a support foot whose horizontal
                         # distance already exceeds the leg length. Do not turn that
@@ -545,7 +548,10 @@ func _pelvis(dt: float) -> void:
                 # The small emergency margin below remains available to protect the planted
                 # ankle from a large transient mismatch while the ceiling catches up.
                 var nominal_bob_floor := stand_height() - crouch - bob_max
-                var support_emergency := best < pelvis_reach_limit and best + 0.015 < nominal_bob_floor
+                # Only override the presentation floor after the actual planted leg
+                # exceeds its configured stretch budget. A low support-derived ceiling
+                # alone is normal during walking and must not collapse the whole body.
+                var support_emergency := max_support_reach > leg_length * stretch_limit and best < pelvis_reach_limit and best + 0.015 < nominal_bob_floor
                 if support_emergency:
                         # Once the planted leg exceeds its reach budget, the visual bob floor
                         # must not force the pelvis to remain above the only feasible support height.
@@ -567,7 +573,8 @@ func _pelvis(dt: float) -> void:
         # The nominal bob limit is a presentation preference, not a stronger constraint
         # than a planted leg's physical reach. In an emergency, lower the floor to the
         # support-derived ceiling instead of stretching the leg to preserve pelvis height.
-        if supports > 0 and best < bob_floor:
+        var support_emergency := supports > 0 and max_support_reach > leg_length * stretch_limit and best + 0.015 < bob_floor
+        if support_emergency:
                 bob_floor = minf(bob_floor, best + 0.015)
         if debug_metrics_enabled and target < bob_floor:
                 var clamp_amount := bob_floor - target
@@ -588,7 +595,7 @@ func _pelvis(dt: float) -> void:
         var carry := pelvis_vy + w * err
         pelvis_h = target + (err + carry * dt) * decay
         pelvis_vy = (pelvis_vy - carry * w * dt) * decay
-        var pelvis_min := bob_floor if supports > 0 and best < stand_height() - crouch - bob_max else maxf(stand_height() * 0.7, bob_floor)
+        var pelvis_min := bob_floor if support_emergency else maxf(stand_height() * 0.7, bob_floor)
         pelvis_h = clampf(pelvis_h, pelvis_min, stand_height() + 0.05)
         if best < 1.0e8:
                 # Keep the IK reach safeguard for both support and swing feet, but cap only
