@@ -816,6 +816,8 @@
     "land_lead_per_speed": 0.34,
     "land_lead_min": 0.0,
     "land_lead_max": 0.48,
+    "land_accel_scale": 1.0,
+    "land_accel_max": 0.24,
     "side_limit": 0.28,
     "idle_limit": 0.22,
     "turn_limit": 0.8,
