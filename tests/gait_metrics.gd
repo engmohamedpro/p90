@@ -107,7 +107,7 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 	c.reset(pos, face)
 	var r := {
 		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
-		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "landing_events": [], "max_foot_speed": 0.0,
+		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "landing_events": [], "swing_start_events": [], "max_foot_speed": 0.0,
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "yaw_peak_time": 0.0, "yaw_peak_foot": -1, "yaw_peak_foot_yaw": 0.0, "yaw_peak_face": 0.0, "yaw_peak_partner_swing": false, "yaw_peak_partner_phase": -1.0, "last_land": -1.0, "dist": 0.0,
 		"peak_ratio": 0.0, "peak_kind": "", "peak_foot": -1, "peak_time": 0.0,
 		"peak_horizontal": 0.0, "peak_vertical": 0.0, "peak_pelvis": 0.0, "peak_foot_h": 0.0,
@@ -135,6 +135,14 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		for i in 2:
 			var sw: int = c.swinging[i]
 			# Drift: a foot that was planted last tick and is planted now must not have moved.
+			if prev_swing[i] == 0 and sw == 1 and counted:
+				var partner := 1 - i
+				var partner_phase := c.swing_t[partner] / maxf(c.swing_T[partner], 0.001) if c.swinging[partner] != 0 else -1.0
+				(r["swing_start_events"] as Array).append({
+						"time": t, "foot": i, "swing_T": c.swing_T[i],
+						"since_land": c.since_land[i], "partner_swing": c.swinging[partner] != 0,
+						"partner_phase": partner_phase
+				})
 			if prev_swing[i] == 0 and sw == 0 and counted:
 				r["drift"] += (c.foot_xz[i] - prev_xz[i]).length()
 			if prev_swing[i] == 1 and sw == 0 and counted:
@@ -271,6 +279,12 @@ func _row(label: String, r: Dictionary) -> void:
 		for event in events:
 			sequence.append("%d@%.3f/T%.3f" % [event["foot"], event["time"], event["swing_T"]])
 		print("   foot landings (foot@time/swing_T): ", sequence)
+		var starts: Array = []
+		for event in r["swing_start_events"]:
+			starts.append("%d@%.3f/T%.3f partner_phase=%.3f stance=%.3f" % [
+					event["foot"], event["time"], event["swing_T"],
+					event["partner_phase"], event["since_land"]])
+		print("   swing starts (foot@time/T partner_phase stance_age): ", starts)
 	if label.begins_with("reverse 180") and not debug_core.debug_yaw_attempts.is_empty():
 		print("   yaw recovery attempts (last %d; blocked/released):" % debug_core.debug_yaw_attempts.size())
 		for event in debug_core.debug_yaw_attempts:
