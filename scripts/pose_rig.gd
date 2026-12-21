@@ -18,6 +18,7 @@
 extends RefCounted
 
 const Loco := preload("res://scripts/procedural_locomotion.gd")
+const Anatomy := preload("res://scripts/body_anatomy.gd")
 
 const CH_LIFT := 0          # pelvis height above the standing height, m
 const CH_FWD := 1           # pelvis offset forward, m
@@ -49,6 +50,12 @@ var omega := PackedFloat32Array()
 var face := Vector2(1, 0)             # the sim's facing, rig space
 var stand_h := 0.9                    # standing pelvis height of this body, m
 var limit_joints := true              # human range of motion on arms, spine and head (legs: see the component)
+# Joint limits below are the FALLBACK: with use_anatomy on, they are overwritten from
+# data/body_profile.json (AAOS/VA norms + football data + documented allowances),
+# scaled by this body's flexibility. Tune the data, not these numbers.
+var use_anatomy := true
+var flexibility := 1.0                # per-body multiplier on every anatomical limit
+var _anatomy = null                   # BodyAnatomy when the profile is in use
 var elbow_min := 0.45                 # smallest elbow angle, rad (PI = straight)
 var arm_back := 1.0                   # how far behind the body an arm may go, rad
 var arm_cross := 0.10                 # how far a hand may cross the midline, m
@@ -146,8 +153,25 @@ func setup(p_loco, skeleton: Skeleton3D, root: Node3D) -> bool:
         vel.resize(CHANNELS)
         omega.resize(CHANNELS)
         _set_stiffness()
+        apply_anatomy_limits()
         ready_ok = true
         return true
+
+# Loads the anatomical profile for THIS body (its own flexibility) and overwrites
+# the spine/head/arm limits. Called by setup(); safe to call again if flexibility changes.
+func apply_anatomy_limits() -> void:
+        if not use_anatomy:
+                return
+        if _anatomy == null:
+                _anatomy = Anatomy.new()
+        _anatomy.configure(flexibility)
+        spine_pitch_lim = _anatomy.range_lo_hi("spine", "extension", "flexion")
+        spine_roll_lim = _anatomy.limit("spine", "lateral")
+        spine_yaw_lim = _anatomy.limit("spine", "rotation")
+        head_pitch_lim = _anatomy.range_lo_hi("neck", "extension", "flexion")
+        head_yaw_lim = _anatomy.limit("neck", "rotation")
+        elbow_min = _anatomy.min_elbow_angle()
+        arm_back = _anatomy.limit("shoulder", "extension")
 
 func _add(id: int) -> void:
         if id >= 0:
@@ -285,9 +309,13 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         var hp := cur[CH_HPITCH]
         var hy := cur[CH_HYAW]
         if limit_joints:
-                sp = clampf(sp, spine_pitch_lim.x, spine_pitch_lim.y)
-                sr = clampf(sr, -spine_roll_lim, spine_roll_lim)
-                sy = clampf(sy, -spine_yaw_lim, spine_yaw_lim)
+                # The anatomical limit is on the TOTAL bend of this trunk: the gait's
+                # lean and the action's bend share ONE spine, so clamp the sum. The
+                # lean terms are then removed again, so only the action part shrinks.
+                sp = clampf(c.lean_fwd + sp, spine_pitch_lim.x, spine_pitch_lim.y) - c.lean_fwd
+                sr = clampf(-c.lean_side + sr, -spine_roll_lim, spine_roll_lim) + c.lean_side
+                var chest: float = -c.pelvis_yaw * loco.chest_counter
+                sy = clampf(chest + sy, -spine_yaw_lim, spine_yaw_lim) - chest
                 hp = clampf(hp, head_pitch_lim.x, head_pitch_lim.y)
                 hy = clampf(hy, -head_yaw_lim, head_yaw_lim)
         _twist(_spine1, Vector3(0, 0, 1), -sp * 0.45)
@@ -421,6 +449,12 @@ func _arm(c, i: int, dt: float) -> void:
                 _held_h[i] = false
         if limit_joints:
                 goal = _limit_arm(i, s, goal, upm, sgn)
+        # A raised hand changes how the elbow hangs: reaching up, the elbow sits under
+        # the shoulder in the elevation plane; the gait's backward trail (right for a
+        # hanging arm) pushes it ~100 deg behind the body and reads as a chicken wing.
+        var raise_w := clampf((goal.y - s.y) / maxf(0.01, a + b), 0.0, 1.0)
+        if raise_w > 0.0:
+                pole.x *= 1.0 - 0.78 * raise_w
         _arm_to(i, s, goal, pole, a, b)
         # The hand is a separate joint: let it trail the forearm slightly instead
         # of leaving the palm locked to the forearm's rest orientation.

@@ -19,6 +19,7 @@
 extends Node
 
 const Core := preload("res://scripts/locomotion_core.gd")
+const Anatomy := preload("res://scripts/body_anatomy.gd")
 
 @export_group("Stride")
 ## Stance length = leg length * (stance_base + stance_per_speed * speed).
@@ -113,6 +114,9 @@ var _foot := PackedInt32Array([-1, -1])
 var _uarm := PackedInt32Array([-1, -1])
 var _farm := PackedInt32Array([-1, -1])
 var _hand := PackedInt32Array([-1, -1])
+var _toe := PackedInt32Array([-1, -1])
+var _toe_local: Array[Vector3] = [Vector3(1, 0, 0), Vector3(1, 0, 0)]
+var _ankle_neutral := PackedFloat32Array([PI * 0.5, PI * 0.5])
 var _len_a := 40.0                        # thigh and calf, skeleton units
 var _len_b := 40.0
 var _frame_thigh: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
@@ -153,6 +157,16 @@ func setup(skeleton: Skeleton3D, root: Node3D) -> bool:
                 _uarm[i] = _skel.find_bone(n["uarm_" + s])
                 _farm[i] = _skel.find_bone(n["farm_" + s])
                 _hand[i] = _skel.find_bone(n["hand_" + s])
+                _toe[i] = _skel.find_bone("Bip01 %s Toe0" % ("L" if i == 0 else "R"))
+                if _toe[i] >= 0:
+                        # The ankle's neutral calf-to-toe angle and the toe axis in the
+                        # foot bone's own space: with these the exact ankle ROM clamp
+                        # below can measure the real joint, not an approximation.
+                        var rf := _skel.get_bone_global_rest(_foot[i])
+                        var rt := _skel.get_bone_global_rest(_toe[i])
+                        var rk := _skel.get_bone_global_rest(_calf[i])
+                        _toe_local[i] = (rf.basis.inverse() * (rt.origin - rf.origin)).normalized()
+                        _ankle_neutral[i] = (rk.origin - rf.origin).normalized().angle_to((rt.origin - rf.origin).normalized())
         for id in [_pelvis, _waist, _spine1, _spine2, _neck, _thigh[0], _thigh[1], _calf[0], _calf[1], _foot[0], _foot[1], _uarm[0], _uarm[1], _farm[0], _farm[1], _hand[0], _hand[1]]:
                 if id < 0:
                         push_warning("ProceduralLocomotion: a bone from bone_names is missing in the skeleton; the component stays off.")
@@ -170,8 +184,26 @@ func setup(skeleton: Skeleton3D, root: Node3D) -> bool:
         core = Core.new()
         _measure()
         push_tuning(core)
+        apply_anatomy()
         ready_ok = true
         return true
+
+# Loads/refreshes the anatomical joint limits for THIS body (its own flexibility)
+# and writes them over the fallback exports. Data over code: tune
+# data/body_profile.json, not these numbers.
+func apply_anatomy() -> void:
+        if not use_anatomy:
+                return
+        if _anatomy == null:
+                _anatomy = Anatomy.new()
+        _anatomy.configure(flexibility)
+        hip_flex = _anatomy.limit("hip", "flexion")
+        hip_ext = -_anatomy.limit("hip", "extension")
+        hip_abd = _anatomy.limit("hip", "abduction")
+        hip_add = -_anatomy.limit("hip", "adduction")
+        knee_min = _anatomy.min_knee_angle()
+        ankle_dorsi = _anatomy.limit("ankle", "dorsiflexion")
+        ankle_plantar = -_anatomy.limit("ankle", "plantarflexion")
 
 # Call once with the skeleton in a flat-footed standing pose (e.g. the idle clip at time 0): it
 # records the boot orientation and the ankle height, which the rest pose does not give.
@@ -211,6 +243,7 @@ func refresh() -> void:
                 ankle_metres = _ankle_units * _skel.global_transform.basis.y.length()
         _measure()
         push_tuning(core)
+        apply_anatomy()
 func _measure() -> void:
         var unit := _skel.global_transform.basis.y.length()
         leg_metres = (_len_a + _len_b) * unit * leg_length_scale
@@ -355,12 +388,24 @@ func _leg_pose(c, i: int, back: float, w: float) -> void:
 @export_group("Joint limits")
 ## Turns the human range of motion on or off for the legs.
 @export var limit_joints := true
+## Joint limits come from data/body_profile.json (AAOS/VA norms + football data
+## + documented allowances) scaled by `flexibility`. The values below remain as
+## fallback for a body without the profile file.
+@export var use_anatomy := true
+## Per-body flexibility multiplier (0.94..1.06 seeded, roster may override).
+@export var flexibility := 1.0
 ## Smallest knee angle (radians; PI is a straight leg).
 @export var knee_min := 0.55
 @export var hip_flex := 2.0      # thigh raised forward, rad from hanging
 @export var hip_ext := -0.45     # thigh swung back
 @export var hip_abd := 0.85      # out to the side
 @export var hip_add := -0.35     # across the other leg
+# Ankle (boot pitch): negative = plantarflexion (toes down), positive = dorsiflexion.
+# Applied to every leg solve; the gait core's authored pitch curves were previously
+# the only bound, so a kick could dorsiflex the boot ~29 deg against a ~20-25 deg ankle.
+var ankle_dorsi := 0.436
+var ankle_plantar := -0.96
+var _anatomy = null               # BodyAnatomy when the profile is in use
 
 var fw_ankle := Vector3.ZERO
 var fw_yaw := 0.0
@@ -373,6 +418,8 @@ func foot_world(c, i: int, back: float) -> void:
         fw_ankle = Vector3(f.x, f.y + ankle_metres + 0.12 * sin(heel), -f.z)
 
 # Two-bone leg IK to a world-space ankle with the boot turned to `yaw` (sim convention) and pitched.
+# The ankle range of motion is applied INSIDE, between the calf and the boot (see the
+# exact joint clamp below), so the joint angle - not the world-space boot angle - stays human.
 func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -> void:
         var inv := _skel.global_transform.affine_inverse()
         var toes_world := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -380,7 +427,6 @@ func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -
         var up := (inv.basis * Vector3.UP).normalized()
         var fx := fwd
         var fy := (up - fx * up.dot(fx)).normalized()
-        var foot_basis := Basis(fx, fy, fx.cross(fy)) * Basis(Vector3(0, 0, 1), pitch) * _foot_rest[i]
 
         var hip := _skel.get_bone_global_pose(_thigh[i]).origin
         var to: Vector3 = inv * ankle_world - hip
@@ -401,6 +447,27 @@ func _leg_to(i: int, ankle_world: Vector3, yaw: float, pitch: float, w: float) -
         var knee := hip + dir * (a * cos(ang)) + perp * (a * sin(ang))
         var ankle := hip + dir * reach
         var hinge := dir.cross(perp).normalized()
+        # Ankle ROM is between the CALF and the boot, not the boot and the world. First keep
+        # the authored boot pitch inside its own channel range, then measure the ACTUAL
+        # calf-to-toe joint angle of the solved leg and correct the pitch until the joint
+        # (not the world-space boot) is inside the human ankle range. A shin leaning over a
+        # flat planted foot is real dorsiflexion (measured up to 70 deg before this clamp).
+        if limit_joints:
+                pitch = clampf(pitch, ankle_plantar, ankle_dorsi)
+        var foot_basis := Basis(fx, fy, fx.cross(fy)) * Basis(Vector3(0, 0, 1), pitch) * _foot_rest[i]
+        if limit_joints and _toe[i] >= 0:
+                var calf_up := (knee - ankle).normalized()
+                for _it in 2:
+                        var rel := calf_up.angle_to((foot_basis * _toe_local[i]).normalized()) - _ankle_neutral[i]
+                        var fix := 0.0
+                        if rel > -ankle_plantar:
+                                fix = rel + ankle_plantar
+                        elif rel < -ankle_dorsi:
+                                fix = rel + ankle_dorsi
+                        if absf(fix) < 0.001:
+                                break
+                        pitch += fix
+                        foot_basis = Basis(fx, fy, fx.cross(fy)) * Basis(Vector3(0, 0, 1), pitch) * _foot_rest[i]
         apply_leg(i, hip, knee, ankle, hinge, foot_basis, w)
 
 # Keeps the thigh inside the hip's range of motion. `dir` is hip -> ankle in skeleton space.

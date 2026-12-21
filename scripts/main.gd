@@ -518,6 +518,9 @@ func _apply_identity(view, p, key: String, entry: Dictionary, serial: int) -> vo
 	var build: float = clampf(1.0 + (bmi - 23.3) * 0.012 + rnd.randf_range(-0.015, 0.015), 0.95, 1.06)
 	view.scale = Vector3(tall * build, tall, tall * build)
 	view.gait_rate = rnd.randf_range(0.94, 1.06)
+	# Humans differ in flexibility; the roster can pin a value, otherwise it is seeded
+	# per slot+serial so replays stay identical. Presentation only.
+	view.flexibility = clampf(float(entry.get("flexibility", rnd.randf_range(0.94, 1.06))), 0.85, 1.15)
 	view.head_scale = rnd.randf_range(0.93, 0.98)
 	view.run_lean = rnd.randf_range(0.02, 0.10)
 	view.arm_carry = rnd.randf_range(-0.08, 0.12)

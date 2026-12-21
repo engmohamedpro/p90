@@ -102,6 +102,9 @@ var _posture := 0.0                 # crouched, arms-out dribbling stance
 # Personal movement signature: cadence, forward lean at pace, arm carriage.
 var _despair := 0.0
 var gait_rate := 1.0
+# Per-body flexibility: scales every anatomical joint limit (presentation only,
+# deterministic per slot+serial, or the roster's own "flexibility" value).
+var flexibility := 1.0
 var head_scale := 0.95             # real heads are ~12.5% of stature; the scanned heads run large
 var run_lean := 0.0
 var arm_carry := 0.0
@@ -403,7 +406,35 @@ func _cloth(dt: float) -> void:
 				(_blend_meshes[m] as MeshInstance3D).set_blend_shape_value(index, value)
 
 # Lean into accelerations, sprints (~15 deg athletic lean), turns (centrifugal bank), and cuts.
+# Final anatomical guard on the shoulders: several presentation layers each add a
+# small arm rotation and none of them sees the TOTAL (the audit's P2 finding). After
+# every writer has run, pull back any upper arm that ended up beyond the body's
+# anatomical extension range (from data/body_profile.json), rotating the whole arm
+# forward about the sagittal axis by exactly the excess.
+func _enforce_shoulder_rom() -> void:
+	if _rig == null or not _rig.limit_joints or _rig._anatomy == null:
+		return
+	var ext: float = _rig._anatomy.limit("shoulder", "extension")
+	var chest_basis := _skel.get_bone_global_pose(_chest).basis.orthonormalized() * _skel.get_bone_global_rest(_chest).basis.orthonormalized().inverse()
+	for i in 2:
+		# Iterate: the rotation axis is skeleton-space while the limit is measured in
+		# the chest's (possibly tilted) frame, so one pass removes most but not all
+		# of the excess; three converge to the limit.
+		for _it in 3:
+			var s: Vector3 = _skel.get_bone_global_pose(_arms[i][0]).origin
+			var e: Vector3 = _skel.get_bone_global_pose(_arms[i][1]).origin
+			if s.distance_to(e) < 0.001:
+				break
+			var l: Vector3 = chest_basis.inverse() * (e - s).normalized()
+			var sag: float = atan2(l.x, -l.y)
+			var over := -ext - sag
+			if over <= 0.001:
+				break
+			_twist(_arms[i][0], Vector3(0, 0, 1), over)
+
 func _apply_lean() -> void:
+	# The shoulder guard runs after every pose writer and before the root lean.
+	_enforce_shoulder_rom()
 	# The presentation root follows the simulation's facing. Lean the complete visual
 	# rig into acceleration and turns; keep the response bounded to avoid tipping.
 	var sprint_lean := smoothstep(3.0, 7.5, _speed) * 0.12
@@ -597,9 +628,29 @@ func _bend_knees(amount: float) -> void:
 	_skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + drop)
 	for i in 2:
 		_two_bone(_legs[i][0], _legs[i][1], _legs[i][2], feet[i].origin, 1.0)
-		# The sole keeps its angle to the grass.
+		# The sole keeps its angle to the grass, but the ANKLE keeps its human range:
+		# a pelvis dip over a level boot is real dorsiflexion and previously left the
+		# joint free (measured ~35 deg at walk). Same joint-space clamp the gait solver
+		# uses, measured against the re-solved calf.
+		var foot_target: Basis = feet[i].basis
+		if _loco != null and _loco.limit_joints and _loco._toe[i] >= 0:
+			var knee_pos: Vector3 = _skel.get_bone_global_pose(_legs[i][1]).origin
+			var calf_up: Vector3 = (knee_pos - feet[i].origin).normalized()
+			for _it in 2:
+				var toe_dir: Vector3 = (foot_target * _loco._toe_local[i]).normalized()
+				var rel: float = calf_up.angle_to(toe_dir) - _loco._ankle_neutral[i]
+				var fix := 0.0
+				if rel > -_loco.ankle_plantar:
+					fix = rel + _loco.ankle_plantar
+				elif rel < -_loco.ankle_dorsi:
+					fix = rel + _loco.ankle_dorsi
+				if absf(fix) < 0.001:
+					break
+				# Pitch about the boot's own lateral axis (yaw-independent, + = toes up).
+				var axis: Vector3 = toe_dir.cross(Vector3.UP).normalized()
+				foot_target = Basis(axis, fix) * foot_target
 		var calf := _skel.get_bone_global_pose(_legs[i][1]).basis
-		_skel.set_bone_pose_rotation(_legs[i][2], (calf.inverse() * feet[i].basis).orthonormalized().get_rotation_quaternion())
+		_skel.set_bone_pose_rotation(_legs[i][2], (calf.inverse() * foot_target).orthonormalized().get_rotation_quaternion())
 
 # An arm against an opponent: holding him off, feeling for him, leaning on him.
 func brace(dt: float, target: Vector3, wanted: float) -> void:
@@ -1067,6 +1118,8 @@ func set_procedural(tuning: Dictionary) -> void:
 		_loco.refresh()
 		return
 	var loco := ProceduralLocomotion.new()
+	# This body's own flexibility scales every anatomical joint limit.
+	loco.flexibility = flexibility
 	for key in tuning:
 		if key in loco:
 			loco.set(key, int(tuning[key]) if typeof(loco.get(key)) == TYPE_INT else tuning[key])
@@ -1082,6 +1135,7 @@ func set_procedural(tuning: Dictionary) -> void:
 		return
 	loco.calibrate_from_rest()
 	var rig := PoseRig.new()
+	rig.flexibility = flexibility
 	if not rig.setup(loco, _skel, self):
 		push_error("P90 pose contract failed: required bones or rest-pose measurements are invalid.")
 		get_tree().quit(1)

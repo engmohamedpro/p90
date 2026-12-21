@@ -1,0 +1,123 @@
+{
+        "meta": {
+                "units": "degrees unless a key ends in _rad, _m or _age",
+                "purpose": "Single anatomical source of truth for joint limits of the P90 bodies. The pose stack (procedural_locomotion.gd, pose_rig.gd) reads this instead of hard-coding numbers, so tuning lives in data, not code.",
+                "conventions": {
+                        "flexion": "segment bends forward (ventral)",
+                        "extension": "segment bends backward (dorsal)",
+                        "knee_min_note": "The rig stores the smallest knee/elbow angle where PI rad = straight, so a flexion limit F degrees maps to PI - deg2rad(F). body_anatomy.gd does that conversion.",
+                        "ankle_note": "dorsiflexion = toes up (negative rig pitch), plantarflexion = toes down (positive rig pitch)"
+                },
+                "sources": [
+                        {
+                                "name": "AAOS normative ROM reference values (Botman et al., via physio-pedia.com/Range_of_Motion_Normative_Values)",
+                                "used_for": ["hip.flexion", "hip.extension", "hip.abduction", "hip.adduction", "hip.internal_rotation", "hip.external_rotation", "knee.flexion", "ankle.dorsiflexion", "ankle.plantarflexion", "shoulder.flexion", "shoulder.extension", "shoulder.abduction", "elbow.flexion", "neck.flexion", "neck.extension", "neck.rotation", "neck.lateral"]
+                        },
+                        {
+                                "name": "VA thoracolumbar/cervical reference limits (same physio-pedia page)",
+                                "used_for": ["spine.flexion", "spine.extension", "spine.rotation", "spine.lateral"]
+                        },
+                        {
+                                "name": "Figueroa-Mayordomo et al. 2026, Front. Sports Act. Living (56 amateur male soccer players, 18-50y): hip IR ~21-26 deg, ER ~31-34 deg at 0 deg flexion",
+                                "used_for": ["footballer.hip_internal_rotation", "footballer.hip_external_rotation"]
+                        },
+                        {
+                                "name": "Cejudo et al. 2019 (PMC6357869): age-related flexibility differences in youth soccer players 8-19y; CDC norms show ROM decline with age in adults",
+                                "used_for": ["age.peak_age", "age.loss_per_year_after", "age.min_scale"]
+                        }
+                ]
+        },
+        "joints": {
+                "hip": {
+                        "flexion": 120,
+                        "extension": 20,
+                        "abduction": 40,
+                        "adduction": 20,
+                        "internal_rotation": 45,
+                        "external_rotation": 45,
+                        "comment": "Sagittal clamps are applied to the hip->ankle direction by the leg IK; rotation values are stored for future hip-twist work and for the anatomy audit."
+                },
+                "knee": {
+                        "flexion": 135,
+                        "extension": 0,
+                        "comment": "0 deg extension = straight leg. The IK keeps a small permanent bend (never locks straight)."
+                },
+                "ankle": {
+                        "dorsiflexion": 20,
+                        "plantarflexion": 50,
+                        "comment": "Applied to the boot pitch channel in the leg IK. Without this the swing/kick pitch is only bounded by the gait core's authored sine curves."
+                },
+                "shoulder": {
+                        "flexion": 180,
+                        "extension": 50,
+                        "abduction": 170,
+                        "comment": "Extension is the arm-behind-body clamp (arm_back) in the rig."
+                },
+                "elbow": {
+                        "flexion": 145,
+                        "extension": 0,
+                        "comment": "AAOS lists 140-150 deg; 145 is the mid-point."
+                },
+                "spine": {
+                        "flexion": 90,
+                        "extension": 30,
+                        "rotation": 30,
+                        "lateral": 30,
+                        "comment": "Thoracolumbar totals (VA reference limits); the rig splits them across Spine1/Spine2."
+                },
+                "neck": {
+                        "flexion": 45,
+                        "extension": 45,
+                        "rotation": 80,
+                        "lateral": 45,
+                        "comment": "Split across Neck + Head in the rig."
+                }
+        },
+        "allowance": {
+                "_doc": "Effective limit = normative value + allowance, all in degrees. Allowances cover documented athletic and positional effects, NOT free slack: each one has a reason. Assumptions are marked.",
+                "hip": {
+                        "flexion": 12,
+                        "extension": 8,
+                        "reason_extension": "Sprint late-stance hip extension of ~-15 to -25 deg is measured WITH anterior pelvic tilt; a pure femur-on-pelvis clamp of 20 deg would pull the visible foot off its simulation target at toe-off.",
+                        "abduction": 4,
+                        "adduction": 15,
+                        "reason_adduction": "Dynamic sidestep cutting loads the hip into high adduction with pelvic drop well beyond the 20 deg passive clinical value; the in-game sprint cut measured 35 deg of femur adduction."
+                },
+                "knee": {
+                        "flexion": 10,
+                        "reason": "Heel-to-buttock running/kick wind-up routinely reaches ~145 deg of flexion in footballers (assumption grounded on functional ROM, not a cited mean)."
+                },
+                "ankle": {
+                        "dorsiflexion": 5,
+                        "plantarflexion": 5,
+                        "reason_dorsiflexion": "DF measured with the knee flexed is ~5 deg larger than the straight-knee AAOS value."
+                },
+                "shoulder": {
+                        "extension": 30,
+                        "reason_extension": "Sprint and kick backswing: the trailing arm reaches ~65-85 deg of extension vs the trunk when the scapula retracts with it; the AAOS 40-60 deg value is pure glenohumeral, measured without the scapulothoracic contribution."
+                },
+                "elbow": {},
+                "spine": {
+                        "rotation": 5,
+                        "reason_rotation": "Footballers' trunk rotation measured in function slightly exceeds the VA 30 deg clinical reference (assumption)."
+                },
+                "neck": {}
+        },
+        "footballer": {
+                "_doc": "Football-specific overrides, measured on footballers, that replace the AAOS value entirely.",
+                "hip_internal_rotation": 24,
+                "hip_external_rotation": 33,
+                "source": "Figueroa-Mayordomo 2026: mean IR 21-26, ER 31-34 deg in amateur players; AAOS 45/45 overstates a footballer's hip rotation."
+        },
+        "player_variation": {
+                "scale_min": 0.94,
+                "scale_max": 1.06,
+                "_doc": "Per-player flexibility multiplier band for presentation only. Humans differ; seeded per body so replays are deterministic. A roster entry can override with its own 'flexibility' key."
+        },
+        "age": {
+                "peak_age": 21.0,
+                "loss_per_year_after": 0.003,
+                "min_scale": 0.85,
+                "_doc": "ASSUMPTION shape (direction and rough size from CDC age norms / Cejudo 2019): ROM peaks early 20s, loses ~0.3%/year after, floored at -15%. Applied only when a body has a real age; the current roster has none."
+        }
+}
