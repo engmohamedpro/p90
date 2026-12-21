@@ -136,6 +136,7 @@ var debug_blocked_reach_max := 0.0
 var debug_blocked_partner_phase_max := 0.0
 var debug_blocked_reach_requests := 0
 var debug_blocked_yaw_requests := 0
+var debug_yaw_recovery_releases := 0
 var debug_blocked_yaw_max := 0.0
 var debug_blocked_yaw_phase_max := 0.0
 var debug_blocked_yaw_speed_at_max := 0.0
@@ -164,6 +165,7 @@ func reset(p: Vector2, f: Vector2) -> void:
         debug_blocked_partner_phase_max = 0.0
         debug_blocked_reach_requests = 0
         debug_blocked_yaw_requests = 0
+        debug_yaw_recovery_releases = 0
         debug_blocked_yaw_max = 0.0
         debug_blocked_yaw_phase_max = 0.0
         debug_blocked_yaw_speed_at_max = 0.0
@@ -311,6 +313,8 @@ func _consider_steps(dt: float) -> void:
                         # Release a severely twisted planted boot within a bounded three-tick window before
                         # the anti-phase gate. Reach/displacement recovery stays strictly gated.
                         var yaw_recovery_due := forced and yaw_off > turn_limit * 2.0 and partner_phase + 3.0 * dt / maxf(swing_T[j], 0.001) >= gate
+                        if debug_metrics_enabled and yaw_recovery_due:
+                                debug_yaw_recovery_releases += 1
                         if partner_phase < gate and not yaw_recovery_due:
                                 if debug_metrics_enabled:
                                         debug_phase_blocks += 1
