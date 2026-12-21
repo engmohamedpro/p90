@@ -53,6 +53,7 @@ func _init() -> void:
 	for sp in [0.0, 1.0, 1.4, 3.0, 5.0, 7.5]:
 		_check_steady(float(sp))
 	_check_overlap_ab()
+	_check_overlap_ab_dynamic()
 	_check_start_stop()
 	_check_cut("cut 90 deg at 4 m/s", PI * 0.5)
 	_check_cut("reverse 180 at 4 m/s", PI)
@@ -445,6 +446,77 @@ func _print_gate_attempts(speed: float, variant: String, r: Dictionary) -> void:
 			float(e["partner_phase"]) - float(e["gate"]), e["recovery_urgency"],
 			e["reach_urgency"], e["yaw_urgency"], e["total_reach_urgency"],
 			e["hip_d_ratio"], e["reach_ratio"], e["yaw_off"], e["since_land"]])
+
+# Repeat the overlap-floor A/B on non-steady movement. This remains diagnostic only:
+# match.json and production locomotion code are never modified by this harness.
+func _check_overlap_ab_dynamic() -> void:
+	var original := float(_tuning.get("overlap_start", 0.55))
+	var fixed_face := func(_t: float, _v: Vector2, _f: Vector2) -> Vector2: return Vector2.RIGHT
+
+	var start_stop := func(t: float) -> Vector2:
+		return Vector2(5.0, 0.0) if (t >= 1.0 and t < 5.5) else Vector2.ZERO
+	_run_overlap_ab_case("start-stop 0-5-0", 10.0, start_stop, _face_travel, 0.0, original)
+
+	var cut_90 := func(t: float) -> Vector2:
+		return Vector2(4.0, 0.0) if t < 4.0 else Vector2.from_angle(PI * 0.5) * 4.0
+	_run_overlap_ab_case("cut 90 deg", 9.0, cut_90, _face_travel, 2.0, original)
+
+	var reverse_180 := func(t: float) -> Vector2:
+		return Vector2(4.0, 0.0) if t < 4.0 else Vector2.from_angle(PI) * 4.0
+	_run_overlap_ab_case("reverse 180 deg", 9.0, reverse_180, _face_travel, 2.0, original)
+
+	var strafe := func(_t: float) -> Vector2: return Vector2(0.0, 3.0)
+	_run_overlap_ab_case("strafe 3 m/s", 11.0, strafe, fixed_face, 3.0, original)
+
+	var backpedal := func(_t: float) -> Vector2: return Vector2(-3.0, 0.0)
+	_run_overlap_ab_case("backpedal 3 m/s", 11.0, backpedal, fixed_face, 3.0, original)
+
+	_tuning["overlap_start"] = original
+
+
+func _run_overlap_ab_case(label: String, duration: float, want_fn: Callable,
+		face_fn: Callable, window_start: float, original: float) -> void:
+	_tuning["overlap_start"] = original
+	var baseline := _run(duration, want_fn, face_fn, window_start)
+	_tuning["overlap_start"] = 0.70
+	var candidate := _run(duration, want_fn, face_fn, window_start)
+	var cv_a := _even_cv(baseline["land_times"])
+	var cv_b := _even_cv(candidate["land_times"])
+	var ticks := maxf(float(baseline["ticks"]), 1.0)
+	var dswing_a := 100.0 * float(baseline["dswing"]) / ticks
+	var dswing_b := 100.0 * float(candidate["dswing"]) / maxf(float(candidate["ticks"]), 1.0)
+	var ca: Core = baseline["core"]
+	var cb: Core = candidate["core"]
+	print("   dynamic A/B %-18s A(CV=%.3f dswing=%.1f%% yaw=%.2f reach=%.3f) B(CV=%.3f dswing=%.1f%% yaw=%.2f reach=%.3f)" % [
+		label, cv_a, dswing_a, baseline["max_planted_yaw"], baseline["peak_ratio"],
+		cv_b, dswing_b, candidate["max_planted_yaw"], candidate["peak_ratio"]])
+	print("      gate blocks A=%d/%d B=%d/%d" % [
+		_count_blocked(ca.debug_gate_attempts), ca.debug_gate_attempts.size(),
+		_count_blocked(cb.debug_gate_attempts), cb.debug_gate_attempts.size()])
+	_compare_dynamic_runs(label, baseline, candidate)
+
+
+func _count_blocked(events: Array) -> int:
+	var count := 0
+	for event in events:
+		if bool(event["blocked"]):
+			count += 1
+	return count
+
+
+func _compare_dynamic_runs(label: String, a: Dictionary, b: Dictionary) -> void:
+	var ta: Array = a["state_trace"]
+	var tb: Array = b["state_trace"]
+	var count := mini(ta.size(), tb.size())
+	for i in count:
+		if ta[i] != tb[i]:
+			print("      A/B STATE DIVERGENCE %s tick=%d time=%.3f" % [label, i, (i + 1) * DT])
+			return
+	if ta.size() != tb.size():
+		print("      A/B TRACE LENGTH MISMATCH %s A=%d B=%d" % [label, ta.size(), tb.size()])
+	else:
+		print("      A/B STATE IDENTICAL %s ticks=%d" % [label, count])
+
 
 # Stand 1 s, run to 5 m/s, hold, brake to a stop. The first strides after a standing start are
 # where a planted foot is most likely to be left behind.
