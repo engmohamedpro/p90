@@ -293,13 +293,24 @@ func _on_language_selected(index: int) -> void:
 
 
 func _show_logout_confirmation() -> void:
+        if not SupabaseAuth.is_logged_in():
+                # Guest: nothing to log out of. This button is their way back
+                # to the login form.
+                get_tree().change_scene_to_file.call_deferred(AUTH_SCENE)
+                return
         logout_confirm.popup_centered()
 
 
 func _refresh(locale: String) -> void:
         get_tree().set_meta("p90_locale", locale)
         language_button.text = str(locale).to_upper() + "  ▾"
-        logout_button.text = "تسجيل خروج" if locale == "ar" else "LOG OUT"
+        var signed_in := SupabaseAuth.is_logged_in()
+        if signed_in:
+                logout_button.text = "تسجيل خروج" if locale == "ar" else "LOG OUT"
+        else:
+                logout_button.text = "تسجيل دخول" if locale == "ar" else "LOG IN"
+        # Red "destructive" styling only makes sense for a real logout.
+        _style_utility_button(logout_button, signed_in)
         logout_confirm.configure(
                 "تسجيل الخروج" if locale == "ar" else "LOG OUT",
                 "متأكد إنك عايز تسجل خروج؟" if locale == "ar" else "Are you sure you want to log out?",

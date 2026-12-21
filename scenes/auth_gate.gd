@@ -42,6 +42,7 @@ var email_edit: LineEdit
 var username_edit: LineEdit
 var password_edit: LineEdit
 var submit_button: Button
+var guest_button: Button
 var switch_button: Button
 var status_label: Label
 var welcome_label: Label
@@ -62,7 +63,7 @@ func _ready() -> void:
         SupabaseAuth.auth_failed.connect(_on_auth_failed)
         # Silent session restore: log in once per device, not once per launch.
         if SupabaseAuth.restore_session():
-                submit_button.disabled = true
+                _set_form_busy(true)
                 _set_status("RESTORING SESSION...")
 
         # Squad database warm-up state, surfaced like a packaged game's boot loader.
@@ -165,6 +166,12 @@ func _build_ui() -> void:
         submit_button = _action("LOG IN", true)
         submit_button.pressed.connect(_on_submit)
         form_box.add_child(submit_button)
+        # Quick Match and the match engine are fully offline, so they never need
+        # an account. Guests skip straight to Home; signing in only adds the
+        # synced XP / coins profile.
+        guest_button = _action("PLAY AS GUEST", false)
+        guest_button.pressed.connect(_go_next)
+        form_box.add_child(guest_button)
         switch_button = Button.new()
         switch_button.flat = true
         switch_button.text = "NO ACCOUNT? CREATE ONE"
@@ -243,6 +250,13 @@ func _apply_mode() -> void:
                 else "NO ACCOUNT? CREATE ONE"
 
 
+func _set_form_busy(busy: bool) -> void:
+        ## Lock both entry buttons while a login / restore request is in flight,
+        ## so a guest tap can't race a session that is about to arrive.
+        submit_button.disabled = busy
+        guest_button.disabled = busy
+
+
 func _set_status(text: String) -> void:
         status_label.add_theme_color_override("font_color", COLOR_MUTED)
         status_label.text = text
@@ -253,7 +267,7 @@ func _set_status(text: String) -> void:
 func _on_submit() -> void:
         if SupabaseAuth.is_busy():
                 return
-        submit_button.disabled = true
+        _set_form_busy(true)
         _set_status("CREATING ACCOUNT..." if register_mode else "CONNECTING...")
         if register_mode:
                 SupabaseAuth.register(email_edit.text, password_edit.text, username_edit.text)
@@ -262,7 +276,7 @@ func _on_submit() -> void:
 
 
 func _on_auth_failed(code: String) -> void:
-        submit_button.disabled = false
+        _set_form_busy(false)
         status_label.add_theme_color_override("font_color", COLOR_DANGER)
         status_label.text = ERROR_TEXT.get(code, ERROR_TEXT["server_error"])
         _error_feedback()
@@ -270,7 +284,7 @@ func _on_auth_failed(code: String) -> void:
 
 func _on_registered(_user: Dictionary) -> void:
         # Signup succeeded but email confirmation is ON in the dashboard settings.
-        submit_button.disabled = false
+        _set_form_busy(false)
         register_mode = false
         _apply_mode()
         password_edit.text = ""
@@ -285,7 +299,7 @@ func _on_logged_in(_user: Dictionary) -> void:
 
 
 func _on_logged_out() -> void:
-        submit_button.disabled = false
+        _set_form_busy(false)
         password_edit.text = ""
         form_box.visible = true
         welcome_box.visible = false
