@@ -18,14 +18,29 @@ Android and iOS export success is **not claimed** here. Export templates, signin
 
 ## Smoke tests
 
-Run from the repository root with Godot 4.7:
+Run from the repository root with Godot 4.7 (all exit non-zero on failure):
 
 ```sh
+godot --headless --path . --script res://tools/check_all.gd        # every script/scene parses
 godot --headless --path . --script res://tests/grass_smoke.gd
 godot --headless --path . --script res://tests/locomotion_smoke.gd
+godot --headless --path . --script res://tests/gait_metrics.gd
+godot --headless --path . --script res://tests/anatomy_limits.gd
+godot --headless --path . --script res://tests/bone_diag.gd
+godot --headless --path . --script res://tests/player01_integration.gd
+godot --headless --path . --script res://tests/match_smoke.gd
+godot --headless --path . --script res://tests/ball_physics_smoke.gd
+godot --headless --path . --script res://tests/slow_motion_smoke.gd
+godot --headless --path . --script res://tests/body_debug_smoke.gd
 ```
 
-The grass test checks resource loading, mesh/LOD logic and stadium integration. The locomotion test checks that the procedural pelvis stays within its configured vertical excursion during walk, jog and sprint. Headless tests do not validate GPU shader compilation, visual quality, frame time or mobile thermal behaviour; those require real-device captures.
+The online Supabase harness runs as a scene (it needs the booted autoloads):
+`godot --headless --path . res://tests/e2e_stats.tscn` with `E2E_EMAIL`,
+`E2E_PASS` (and optionally `E2E_XP`, `E2E_COINS`) in the environment.
+
+The grass test checks resource loading, mesh/LOD logic and stadium integration. The locomotion test checks that the procedural pelvis stays within its configured vertical excursion during walk, jog and sprint. Gait metrics measures cadence, flight share and planted-foot drift against fixed-step scenarios. The anatomy audit poses the real skeleton and fails when any measured joint leaves the human range of motion. Slow-motion and body-debug tests drive the live match scene headless. Known open failures are listed in `documentation/phase0_discovery_2026-12-22.md`.
+
+In-match debug keys: `F3` frame profiler, `F4` camera debug, `F5` body inspector (skeleton, foot plants, gait readout), `F6` next body, `1-6` speed (5/6 = 0.5x/0.25x slow motion). Headless tests do not validate GPU shader compilation, visual quality, frame time or mobile thermal behaviour; those require real-device captures.
 
 ## Licensing
 
