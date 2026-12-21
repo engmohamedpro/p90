@@ -16,6 +16,7 @@ const CareerManager := preload("res://scripts/career_manager.gd")
 const UserControl := preload("res://scripts/sim/user_control.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const Quality := preload("res://scripts/quality.gd")
+const BodyDebug := preload("res://scripts/debug/body_debug.gd")
 
 const SLOT_LABELS := {"RCB": "CB", "LCB": "CB", "RCM": "CM", "LCM": "CM", "RDM": "DM", "LDM": "DM"}
 const HOME_ORDER := ["GK", "RB", "RCB", "LCB", "LB", "DM", "RCM", "LCM", "RW", "ST", "LW"]
@@ -34,6 +35,8 @@ var env: Environment                  # kept so a quality change can switch glow
 var _optics_rect: ColorRect           # full broadcast grade (reads the whole screen: high only)
 var _vignette: TextureRect            # cheap edge darkening for the middle tier
 var _labels_on := false
+var body_debug: Node3D = null          # F5 body inspector (scripts/debug/body_debug.gd)
+var _body_debug_i := -1                # -1 = follow the ball
 var _states: Array = []               # one reusable animation-input dictionary per body
 var _lod_planes: Array[Plane] = []    # camera frustum, taken once per frame
 var _lod_half := 0.5
@@ -798,6 +801,8 @@ func _process(delta: float) -> void:
 		prof.add("frame", delta * 1000.0)
 	if director != null and director.step(delta, sim, views, ball_view.global_position, camera_mode):
 		start_goal_replay()
+	if body_debug != null and hud != null:
+		hud.set_body_debug_text(body_debug.update_and_readout(sim, views, _body_debug_target()))
 
 # Interpolation towards the next executed simulation step. At whole speeds
 # that is the engine's own physics fraction (the last of N steps just ran, so
@@ -914,6 +919,41 @@ func _advance_goal_replay(delta: float) -> void:
 			hud.show_replay(false)
 			_remember()
 			render(0.0, 1.0)
+
+# F5: whole-body inspector - skeleton lines, foot plants, landing targets and a
+# per-body readout (speed, action, foot phase, planted drift, leg reach).
+func toggle_body_debug() -> void:
+	if body_debug == null:
+		body_debug = BodyDebug.new()
+		add_child(body_debug)
+	else:
+		body_debug.queue_free()
+		body_debug = null
+		if hud != null:
+			hud.set_body_debug_text("")
+
+# F6: walk through the 22 players and the referee; -1 follows the ball.
+func cycle_body_debug() -> void:
+	if body_debug == null:
+		toggle_body_debug()
+		_body_debug_i = -1
+		return
+	_body_debug_i = (_body_debug_target() + 1) % 23
+
+func _body_debug_target() -> int:
+	if _body_debug_i >= 0:
+		return _body_debug_i
+	if sim.ball.owner >= 0 and sim.ball.owner < 22:
+		return sim.ball.owner
+	var b := sim.ball.ground()
+	var best := 0
+	var best_d := INF
+	for i in 22:
+		var d: float = sim.players[i].pos.distance_squared_to(b)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 # F3: time the simulation and the presentation, and show renderer load.
 func set_profiling(on: bool) -> void:
