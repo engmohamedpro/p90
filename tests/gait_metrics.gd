@@ -107,6 +107,7 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 	var face: Vector2 = face_fn.call(0.0, vel, Vector2.RIGHT)
 	c.reset(pos, face)
 	var r := {
+		"state_trace": [],
 		"ticks": 0, "dswing": 0, "air": 0, "nan": false, "stretch_p": 0.0, "stretch_s": 0.0,
 		"drift": 0.0, "reach_xz_p": 0.0, "landings": 0, "land_times": [], "landing_events": [], "swing_start_events": [], "max_foot_speed": 0.0,
 		"max_pelvis_acc": 0.0, "max_planted_yaw": 0.0, "yaw_peak_time": 0.0, "yaw_peak_foot": -1, "yaw_peak_foot_yaw": 0.0, "yaw_peak_face": 0.0, "yaw_peak_partner_swing": false, "yaw_peak_partner_phase": -1.0, "last_land": -1.0, "dist": 0.0,
@@ -133,6 +134,13 @@ func _run(duration: float, want_fn: Callable, face_fn: Callable, window_start: f
 		# The core records blocked-reach events during step(), so set this before stepping.
 		c.debug_metrics_enabled = counted
 		c.step(DT, pos, vel, face)
+		if counted:
+			(r["state_trace"] as Array).append([
+				c.pos, c.vel, c.fwd, c.foot_xz[0], c.foot_xz[1],
+				c.foot_h[0], c.foot_h[1], c.foot_yaw[0], c.foot_yaw[1],
+				c.swinging[0], c.swinging[1], c.swing_t[0], c.swing_t[1],
+				c.swing_T[0], c.swing_T[1], c.since_land[0], c.since_land[1], c.pelvis_h
+			])
 		for i in 2:
 			var sw: int = c.swinging[i]
 			# Drift: a foot that was planted last tick and is planted now must not have moved.
@@ -379,11 +387,28 @@ func _check_overlap_ab() -> void:
 		var baseline := _run(13.0, want_fn, face_fn, 3.0)
 		_tuning["overlap_start"] = 0.70
 		var candidate := _run(13.0, want_fn, face_fn, 3.0)
+		_compare_overlap_runs(speed, baseline, candidate)
 		_print_overlap_variant(speed, "A floor=%.2f" % original, baseline)
 		_print_overlap_variant(speed, "B floor=0.70", candidate)
 		_print_gate_attempts(speed, "A", baseline)
 		_print_gate_attempts(speed, "B", candidate)
 	_tuning["overlap_start"] = original
+
+
+func _compare_overlap_runs(speed: float, a: Dictionary, b: Dictionary) -> void:
+	var ta: Array = a["state_trace"]
+	var tb: Array = b["state_trace"]
+	var count := mini(ta.size(), tb.size())
+	for i in count:
+		if ta[i] != tb[i]:
+			print("   A/B STATE DIVERGENCE %.1f m/s tick=%d time=%.3f" % [speed, i, (i + 1) * DT])
+			print("      A=", ta[i])
+			print("      B=", tb[i])
+			return
+	if ta.size() != tb.size():
+		print("   A/B TRACE LENGTH MISMATCH %.1f m/s A=%d B=%d" % [speed, ta.size(), tb.size()])
+	else:
+		print("   A/B STATE IDENTICAL %.1f m/s ticks=%d" % [speed, count])
 
 
 func _print_overlap_variant(speed: float, label: String, r: Dictionary) -> void:
