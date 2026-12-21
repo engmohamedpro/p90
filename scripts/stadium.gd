@@ -637,6 +637,10 @@ func ripple(at: Vector3, speed: float) -> void:
 	_nets[_hit_net].set_shader_parameter("hit_at", at)
 	_nets[_hit_net].set_shader_parameter("hit_time", 0.0)
 
+# Kept as a compatibility no-op for match setup code; static crowd has no instance budget.
+func set_crowd_budget(_budget: int) -> void:
+	pass
+
 func cheer(amount: float) -> void:
 	if ad_boards != null:
 		ad_boards.cheer(amount)
