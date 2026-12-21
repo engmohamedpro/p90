@@ -124,13 +124,12 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 	var near_back := NEAR_FRONT + NEAR_ROWS * LOWER_DEPTH
 
 	var tint := clampf(0.68 + 0.32 * float(_look.crowd_brightness), 0.68, 1.0)
-	var risers: StandardMaterial3D = crowd_look.duplicate()
-	risers.albedo_color = Color(tint, tint, tint)
-	risers.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	crowd_look.albedo_color = Color(tint, tint, tint)
+	crowd_look.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
 	var fill := float(_look.crowd_brightness) / 0.4
-	risers.emission_enabled = true
-	risers.emission_texture = risers.albedo_texture
-	risers.emission_energy_multiplier = 0.28 * fill
+	crowd_look.emission_enabled = true
+	crowd_look.emission_texture = crowd_look.albedo_texture
+	crowd_look.emission_energy_multiplier = 0.28 * fill
 	var lower_seats := _flat(SEAT_LOWER * 0.8)
 	var upper_seats := _flat(SEAT_UPPER * 0.8)
 	for seats in [lower_seats, upper_seats]:
@@ -182,16 +181,15 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 		for side in [-1.0, 1.0]:
 			_box(Vector3(side * (extent - 0.2), ROOF_Y * 0.5, float(z)), Vector3(1.2, ROOF_Y, 1.2), dark_concrete)
 
-func _terrace(tier: Dictionary, riser_material: Material, tread_material: Material, wall_material: Material) -> void:
+func _terrace(tier: Dictionary, crowd_material: Material, tread_material: Material, wall_material: Material) -> void:
 	var w2: float = float(tier.width) * 0.5
 	var rows: int = int(tier.rows)
 	var depth: float = tier.depth
 	var rise: float = tier.rise
 	var h0: float = tier.h0
 	var treads := SurfaceTool.new()
-	var risers := SurfaceTool.new()
 	var walls := SurfaceTool.new()
-	for st in [treads, risers, walls]:
+	for st in [treads, walls]:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in rows:
 		var y := h0 + float(r) * rise
@@ -200,27 +198,13 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 		_quad(treads, Vector3(-w2, y, zf), Vector3(w2, y, zf), Vector3(w2, y, zb), Vector3(-w2, y, zb), Vector3.UP)
 		if r == 0:
 			_quad(walls, Vector3(-w2, 0.0, zf), Vector3(w2, 0.0, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1))
-		else:
-			var texture_aspect := 2.0
-			var crowd_material := riser_material as StandardMaterial3D
-			if crowd_material != null and crowd_material.albedo_texture != null:
-				var crowd_texture := crowd_material.albedo_texture
-				texture_aspect = float(crowd_texture.get_width()) / maxf(float(crowd_texture.get_height()), 1.0)
-			var band_aspect := texture_aspect * float(rows)
-			var repeat_u := (float(tier.width) / maxf(rise * band_aspect, 0.001)) * 0.58
-			var v_bottom := float(r + 1) / float(rows)
-			var v_top := float(r) / float(rows)
-			_quad(risers, Vector3(-w2, y - rise, zf), Vector3(w2, y - rise, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1),
-				Vector2(0.0, v_bottom), Vector2(repeat_u, v_bottom), Vector2(repeat_u, v_top), Vector2(0.0, v_top))
 		_quad(walls, Vector3(-w2, 0.0, zf), Vector3(-w2, 0.0, zb), Vector3(-w2, y, zb), Vector3(-w2, y, zf), Vector3(-1, 0, 0))
 		_quad(walls, Vector3(w2, 0.0, zf), Vector3(w2, 0.0, zb), Vector3(w2, y, zb), Vector3(w2, y, zf), Vector3(1, 0, 0))
 	var mesh := ArrayMesh.new()
 	treads.commit(mesh)
-	risers.commit(mesh)
 	walls.commit(mesh)
 	mesh.surface_set_material(0, tread_material)
-	mesh.surface_set_material(1, riser_material)
-	mesh.surface_set_material(2, wall_material)
+	mesh.surface_set_material(1, wall_material)
 	var node := MeshInstance3D.new()
 	node.name = "CrowdStand_%02d" % _stand_index
 	_stand_index += 1
@@ -229,6 +213,29 @@ func _terrace(tier: Dictionary, riser_material: Material, tread_material: Materi
 	add_child(node)
 	node.position = tier.at
 	node.rotation.y = tier.turn
+
+	# One full-height crowd backdrop per tier. The 16:9 source repeats horizontally
+	# at its natural aspect ratio, avoiding the old one-slice-per-riser UV mapping.
+	var standard_crowd := crowd_material as StandardMaterial3D
+	if standard_crowd != null and standard_crowd.albedo_texture != null:
+		var texture := standard_crowd.albedo_texture
+		var image_aspect := float(texture.get_width()) / maxf(float(texture.get_height()), 1.0)
+		var backdrop_height := float(rows) * rise
+		var repeat_u := float(tier.width) / maxf(backdrop_height * image_aspect, 0.001)
+		var back_z := -float(rows) * depth - 0.025
+		var backdrop_tool := SurfaceTool.new()
+		backdrop_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_quad(backdrop_tool, Vector3(-w2, h0, back_z), Vector3(w2, h0, back_z),
+			Vector3(w2, h0 + backdrop_height, back_z), Vector3(-w2, h0 + backdrop_height, back_z),
+			Vector3(0, 0, 1), Vector2(0, 1), Vector2(repeat_u, 1), Vector2(repeat_u, 0), Vector2(0, 0))
+		var backdrop_node := MeshInstance3D.new()
+		backdrop_node.name = "StaticCrowdBackdrop_%02d" % _stand_index
+		backdrop_node.mesh = backdrop_tool.commit()
+		backdrop_node.material_override = crowd_material
+		backdrop_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(backdrop_node)
+		backdrop_node.position = tier.at
+		backdrop_node.rotation.y = tier.turn
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3,
 		uv_a: Vector2 = Vector2.ZERO, uv_b: Vector2 = Vector2.RIGHT, uv_c: Vector2 = Vector2.ONE, uv_d: Vector2 = Vector2.DOWN) -> void:
@@ -668,6 +675,7 @@ func _crowd_material() -> StandardMaterial3D:
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
 	return material
 
 func _flat(colour: Color) -> StandardMaterial3D:
