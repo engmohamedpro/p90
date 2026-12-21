@@ -376,9 +376,9 @@ func _advance_swing(i: int, dt: float) -> void:
 
 func _swing_pos(i: int, t: float) -> Vector3:
         var u := clampf(t / swing_T[i], 0.0, 1.0)
-        # Move the foot forward early, then decelerate into heel strike. Symmetric
-        # smoothstep held it back while the pelvis kept advancing, stretching the swing leg.
-        var e := u * (2.0 - u)
+        # Use a bounded ease-in/ease-out path instead of front-loading most of the
+        # stride early. The gait test measures full-swing hip-to-ankle reach each tick.
+        var e := smoothstep(0.0, 1.0, u)
         var xz := start_xz[i].lerp(land_xz[i], e)
         return Vector3(xz.x, lift[i] * sin(PI * u), xz.y)
 
