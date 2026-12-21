@@ -414,6 +414,9 @@ func _pelvis(dt: float) -> void:
         else:
                 pelvis_reach_limit = move_toward(pelvis_reach_limit, stand_height(), 3.0 * dt)
                 target += 0.03 * sp                        # flight: the body rises a little
+                # Flight has no planted support foot, but the knees/ankles still have finite reach.
+                if best < 1.0e8:
+                        target = minf(target, best)
         # Keep the gait's vertical pelvis excursion bounded. The support-foot reach trigger
         # is deliberately earlier (stretch_limit) so this does not turn into a long-leg stretch.
         var bob_floor := stand_height() - crouch - bob_max
