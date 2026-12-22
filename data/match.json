@@ -867,7 +867,9 @@
     "outside_side": 0.045,
     "swing_time_stop": 0.3,
     "land_lead_walk_max": 0.36,
-    "sole_below_root": 0.0329
+    "sole_below_root": 0.0329,
+    "heel_strike_rise": 0.029,
+    "foot_flat_time": 0.16
   },
   "locomotion": {
     "walk": {

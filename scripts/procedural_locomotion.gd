@@ -287,7 +287,7 @@ func push_tuning(c) -> void:
                         "land_lead_per_speed", "land_lead_min", "land_lead_max", "land_lead_walk_max", "sole_below_root",
                         "land_accel_scale", "land_accel_max",
                         "side_limit", "idle_limit", "turn_limit", "hip_yaw_pivot_out", "hip_yaw_pivot_in", "pivot_rate", "min_stance_time",
-                        "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast",
+                        "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast", "heel_strike_rise", "foot_flat_time",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
                         "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
                         "inside_yaw", "inside_fwd", "inside_side",

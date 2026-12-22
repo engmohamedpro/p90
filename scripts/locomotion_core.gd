@@ -56,6 +56,8 @@ var stretch_limit := 0.98         # request recovery steps before the support le
 var bob_max := 0.10                # maximum gait-driven pelvis drop below standing, beyond the sprint crouch
 var heel_rise_slow := 0.045        # late-stance ankle rise at a walk (heel-off rocker), metres
 var heel_rise_fast := 0.09         # ... at a sprint (forefoot contact): the trailing ankle lifts before toe-off
+var heel_strike_rise := 0.033     # loading response: effective ankle lift at heel strike (dorsiflexed foot rolling flat)
+var foot_flat_time := 0.16         # seconds from heel strike to the sole flat (the strike rise decays over this)
 var lean_per_speed := 0.020
 var lean_max := 0.26
 var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it
@@ -650,22 +652,31 @@ func _pelvis(dt: float) -> void:
         var best := 1.0e9
         var max_support_reach := 0.0
         var supports := 0
+        var ceilings := [-1.0, -1.0]
         for i in 2:
                 if i == kick_foot or swinging[i] != 0:
                         continue
                 var hip := pos + left * hip_half_width * side(i)
                 var d := hip.distance_to(foot_xz[i])
-                var support_vertical := pelvis_h - (foot_h[i] + ankle_height)
+                # Loading response (Phase 2 open item): at heel strike the ankle rides high on
+                # a dorsiflexed boot; the sole rolls flat over the first part of stance.
+                var rise := 0.0
+                if since_land[i] < foot_flat_time:
+                        rise = heel_strike_rise * (1.0 - since_land[i] / foot_flat_time)
+                var support_vertical := pelvis_h - (foot_h[i] + ankle_height + rise)
                 max_support_reach = maxf(max_support_reach, sqrt(d * d + support_vertical * support_vertical))
                 if d >= reach:
                         # No pelvis height can solve a support foot whose horizontal
                         # distance already exceeds the leg length. Do not turn that
                         # impossible geometry into a fake zero-height square-root result.
-                        best = minf(best, foot_h[i] + ankle_height)
+                        ceilings[i] = foot_h[i] + ankle_height + rise
                 else:
                         var support_dy := sqrt(reach * reach - d * d)
-                        best = minf(best, foot_h[i] + ankle_height + support_dy)
+                        ceilings[i] = foot_h[i] + ankle_height + rise + support_dy
                 supports += 1
+        for i in 2:
+                if ceilings[i] > 0.0:
+                        best = minf(best, ceilings[i])
         airborne = supports == 0
         var target := stand_height() - crouch
         var support_emergency := false
