@@ -847,6 +847,8 @@ func _capture_replay_frame(delta: float) -> void:
 			"celebrate_phase": p.celebrate_phase,
 			"dribbling": i < 22 and sim.ball.owner == p.id and not sim.ball.held,
 			"despair": p.despair,
+			"flinch": p.flinch,
+			"flinch_serial": p.flinch_serial,
 			"fatigue": _tiredness(p),
 			"look": sim.phase == "play",
 			"recv": p.act.has("recv"),
@@ -1178,6 +1180,8 @@ func render(delta: float, a: float) -> void:
 		st["celebrate_style"] = p.celebrate_style
 		st["celebrate_phase"] = p.celebrate_phase
 		st["despair"] = p.despair
+		st["flinch"] = p.flinch
+		st["flinch_serial"] = p.flinch_serial
 		st["fatigue"] = _tiredness(p)
 		st["dribbling"] = i < 22 and ball.owner == p.id and not ball.held
 		st["look"] = sim.phase == "play" and at.distance_to(ball.ground()) < 35.0

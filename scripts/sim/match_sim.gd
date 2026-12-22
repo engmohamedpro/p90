@@ -9,6 +9,7 @@ const Shape := preload("res://scripts/sim/shape.gd")
 const Decisions := preload("res://scripts/sim/decisions.gd")
 const Keeper := preload("res://scripts/sim/keeper.gd")
 const Contact := preload("res://scripts/sim/contact.gd")
+const TacticalAwareness := preload("res://scripts/sim/tactical_awareness.gd")
 const MovementModel := preload("res://scripts/sim/movement_model.gd")
 const Profiler := preload("res://scripts/sim/profiler.gd")
 const FootPhysics := preload("res://scripts/sim/foot_physics.gd")
@@ -44,6 +45,7 @@ var phase := "restart"     # play, restart, goal, halftime, fulltime
 var restart: Dictionary = {}
 var phase_t := 0.0
 var clock := 0.0           # match seconds
+var _pending_flinch: Array = []      # scheduled face-ball flinches: {id, at}
 var half := 1
 var score := [0, 0]
 var attack_team := 0       # team currently regarded as in possession
@@ -553,6 +555,19 @@ func release(p: SimPlayer, v: Vector3, kind: String, target_id: int = -1, check_
 		for q in team_players(p.team):
 			if q != p and local(q.pos, p.team).x > limit + 0.25:
 				offside_ids.append(q.id)
+	# Phase 5: the receiver does not adjust the instant the ball leaves the boot - a
+	# pass played to him is met after the expected-band reaction delay (adjust steps,
+	# open body, cushion), and a pass that arrives from outside his view is a surprise
+	# and uses the slower band. While frozen, the shape layer keeps his last target.
+	if target_id >= 0 and target_id != p.id and target_id < players.size():
+		var r: SimPlayer = players[target_id]
+		r.react_freeze = clock
+		r.react_blind = false
+		if not r.down() and not r.busy() and not r.is_gk:
+			var seen := TacticalAwareness.ball_seen(self, r)
+			var band: Array = tune.get("react_expected", [0.25, 0.15]) if seen else tune.get("react_surprise", [0.40, 0.25])
+			r.react_freeze = clock + TacticalAwareness.reaction_delay(self, r, band)
+			r.react_blind = not seen
 	shape.invalidate()
 	if phase == "restart":
 		stoppage_seconds += minf(phase_t, 45.0)
@@ -573,6 +588,21 @@ func deflect(p: SimPlayer, v: Vector3) -> void:
 	var spin_after := ball.spin * 0.25 + Vector3(gauss(9.0), gauss(9.0), gauss(9.0))
 	ball.apply_impulse(v - ball.vel, spin_after - ball.spin)
 	_after_touch(p)
+	_surprise(ball.ground(), p.id)
+
+# A deflection or a body block is a surprise (PLAYER_REALISM_PLAN Phase 5): within ~12 m
+# everyone who did not see it coming holds his run for the surprise reaction band; those
+# with their back to it are also excluded from loose-ball chaser selection until it lifts.
+# The toucher himself is exempt — he felt it.
+func _surprise(at: Vector2, toucher_id: int) -> void:
+	var band: Array = tune.get("react_surprise", [0.40, 0.25])
+	for q in players:
+		if q.id == toucher_id or q.down() or q.busy() or q.is_gk:
+			continue
+		if q.pos.distance_to(at) > 12.0:
+			continue
+		q.react_freeze = clock + TacticalAwareness.reaction_delay(self, q, band)
+		q.react_blind = not TacticalAwareness.ball_seen(self, q)
 
 # A shot or pass hitting a body (block, shin, thigh). The body is a solid column
 # of BODY_RADIUS: the ball is reflected off it in the frame of the moving player
@@ -580,6 +610,7 @@ func deflect(p: SimPlayer, v: Vector3) -> void:
 # roll. `vertical_kick` adds the random lift of a ball glancing off a limb.
 const BODY_RADIUS := 0.35
 func body_rebound(p: SimPlayer, restitution: float, vertical_kick: float = 0.0) -> void:
+	var incoming_speed: float = ball.vel.length()
 	var away: Vector2 = ball.ground() - p.pos
 	if away.length_squared() < 0.0001:
 		away = Vector2(ball.vel.x, ball.vel.z) * -1.0
@@ -600,6 +631,13 @@ func body_rebound(p: SimPlayer, restitution: float, vertical_kick: float = 0.0) 
 	if hit <= 0.0:
 		ball.struck(ball.vel.length())  # grazed it: still a touch
 	_after_touch(p)
+	_surprise(ball.ground(), p.id)
+	# A ball striking head/face height (PLAYER_REALISM_PLAN Phase 5): after the face-band
+	# delay the struck man flinches — head turned away, arms up. The rebound above is
+	# immediate physics; the wince is a human reaction, so it is scheduled, not instant.
+	if ball.pos.y > 1.35 and incoming_speed > 8.0 and not p.down() and not p.is_gk:
+		var band: Array = tune.get("react_face", [0.25, 0.15])
+		_pending_flinch.append({"id": p.id, "at": clock + TacticalAwareness.reaction_delay(self, p, band)})
 
 func _after_touch(p: SimPlayer) -> void:
 	ball.last_id = p.id
@@ -1093,6 +1131,14 @@ func _step_inner(dt: float) -> void:
 	for p in players:
 		if p.despair > 0.0:
 			p.despair = maxf(0.0, p.despair - dt)
+		if p.flinch > 0.0:
+			p.flinch = maxf(0.0, p.flinch - dt)
+	while not _pending_flinch.is_empty() and clock >= float(_pending_flinch[0]["at"]):
+		var entry: Dictionary = _pending_flinch.pop_front()
+		var hit_p: SimPlayer = players[int(entry["id"])]
+		if not hit_p.down() and not hit_p.busy():
+			hit_p.flinch = 0.45
+			hit_p.flinch_serial += 1
 	if phase == "fulltime":
 		_move(dt)
 		return

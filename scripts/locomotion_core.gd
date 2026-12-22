@@ -16,6 +16,9 @@ var leg_length := 0.795            # hip to ankle, straight, metres (thigh + cal
 var ankle_height := 0.085          # ankle above the sole
 var hip_half_width := 0.088
 var stance_half_width := 0.10      # rest position of each foot, sideways from the centre line
+var keeper_set := 0.0               # Phase 5: 1 = set-stance keeper at rest; feet rest wide (75% leg apart)
+var keeper_stance_frac := 0.375     # each foot rests this fraction of leg length from the centre line
+var _set_blend := 0.0               # filtered keeper-set blend, fades out with speed
 var stance_base := 0.56            # stance length S = leg_length * (stance_base + stance_per_speed * speed)
 var stance_per_speed := 0.19
 var stance_min := 0.40             # S limits, in leg lengths
@@ -246,6 +249,9 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
                 reset(p_pos, p_face)
         var prev_fwd := fwd
         var prev_vel := vel
+        # Keeper set stance: live while slow, gone by jogging pace; filtered so the
+        # widened rest positions ease in and out instead of snapping a planted boot.
+        _set_blend = lerpf(_set_blend, keeper_set * clampf(1.0 - speed / 1.2, 0.0, 1.0), 1.0 - exp(-dt / 0.25))
         pos = p_pos
         vel = p_vel
         if p_face.length_squared() > 0.0001:
@@ -276,7 +282,7 @@ func step(dt: float, p_pos: Vector2, p_vel: Vector2, p_face: Vector2) -> void:
         foot_vel[0] = (_foot3(0) - old0) / dt
         foot_vel[1] = (_foot3(1) - old1) / dt
         _debug_measure_blocked_reach()
-        _upper_body()
+        _upper_body(dt)
 
 func _foot3(i: int) -> Vector3:
         return Vector3(foot_xz[i].x, foot_h[i], foot_xz[i].y)
@@ -346,7 +352,11 @@ func swing_duration(sp: float) -> float:
         return clampf(swing_time_slow - swing_time_per_speed * sp, swing_time_fast, swing_time_slow)
 
 func _rest(i: int, at: Vector2, f: Vector2) -> Vector2:
-        return at + _left(f) * stance_half_width * side(i)
+        # A keeper in his set stance stands with his feet about three quarters of leg
+        # length apart (PLAYER_REALISM_PLAN Phase 5); the blend fades out with speed so a
+        # charging keeper still runs a normal gait.
+        var half := lerpf(stance_half_width, leg_length * keeper_stance_frac, _set_blend)
+        return at + _left(f) * half * side(i)
 
 func _consider_steps(dt: float) -> void:
         var dir := vel / speed if speed > 0.3 else Vector2.ZERO
@@ -727,7 +737,7 @@ func _pelvis(dt: float) -> void:
                         side_load += side(i)
         sway = lerpf(sway, 0.012 * side_load * (1.0 - sp * 0.6), 1.0 - exp(-dt / 0.1))
 
-func _upper_body() -> void:
+func _upper_body(dt: float) -> void:
         # Keep pelvis/trunk response speed-dependent, but do not use the same ramp
         # for arm swing: a human visibly swings the arms while walking, not only sprinting.
         var sp := smoothstep(0.2, 7.0, speed)
@@ -746,7 +756,15 @@ func _upper_body() -> void:
         # Pelvic rotation must remain visible at walking speed; the high-speed ramp
         # almost disabled it below jogging pace. The shoulders counter-rotate in PoseRig.
         var torso_drive := walk_drive * lerpf(0.55, 1.0, run_blend)
-        pelvis_yaw = -twist_amount * torso_drive * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
+        # Phase 4 finding, closed: the stride twist is driven by foot lag, which has no gait
+        # meaning while a kick is live (it pointed the wrong way mid-strike in the audit).
+        # While kick_foot is set the gait twist is filtered to zero so the pose channels
+        # own the pelvis; the filter keeps the fade pop-free at both 30 Hz and 60 Hz.
+        if kick_foot >= 0:
+                pelvis_yaw = lerpf(pelvis_yaw, 0.0, 1.0 - exp(-dt / 0.06))
+                torso_drive = 0.0
+        else:
+                pelvis_yaw = -twist_amount * torso_drive * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
         arm_swing[0] = -arm_swing_amount * arm_drive * n0
         arm_swing[1] = -arm_swing_amount * arm_drive * n1
         # Keep a little natural asymmetry without suppressing the forward arm drive.

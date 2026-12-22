@@ -678,6 +678,11 @@ func _pick_chasers(sim) -> void:
 		for p in sim.team_players(team):
 			if p.action != "" or p.touch_cd > 0.0 or sim.offside_ids.has(p.id):
 				continue
+			# Phase 5: a man who never saw the loose event cannot chase it yet — while his
+			# surprise freeze is live he is skipped, so the first mover is someone who
+			# watched it happen.
+			if p.react_blind and sim.clock < p.react_freeze:
+				continue
 			var hit := intercept(sim, p)
 			var t: float = hit[0] - (TacticalAwareness.mental(p, "anticipation") - 0.5) * 0.18
 			if p.is_gk and not sim.keeper.may_come_for(sim, p, hit[1]):
@@ -697,6 +702,10 @@ func _free_ball_targets(sim) -> void:
 		var id: int = chaser[team]
 		if id >= 0:
 			var p = sim.players[id]
+			# Phase 5: a reaction delay means the retarget to the ball waits — he keeps his
+			# last target while his freeze is live (he has not reacted yet).
+			if sim.clock < p.react_freeze:
+				continue
 			var ball_g: Vector2 = ball.ground()
 			var close_slow: bool = ball.vel.length() < 4.0 and p.pos.distance_to(ball_g) < 5.0
 			p.target = ball_g if close_slow else chase_point[team]
@@ -705,7 +714,7 @@ func _free_ball_targets(sim) -> void:
 			p.hurry = 4.6
 	if ball.target_id >= 0 and sim.players[ball.target_id].action == "":
 		var r = sim.players[ball.target_id]
-		if not (r.is_gk):
+		if not (r.is_gk) and sim.clock >= r.react_freeze:
 			var hit := intercept(sim, r)
 			r.target = hit[1]
 			r.sprint = r.pos.distance_to(r.target) > 6.0 and ball.vel.length() > 8.0

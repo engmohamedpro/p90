@@ -504,12 +504,14 @@ func _gk_dive(action: String, s: Dictionary, t: float, c: float, length: float) 
 	var bend := 0.25 * fly
 	_hang(0, h, off, -0.10 * fly, roll, 0.10 * k, -0.10 * k * flat, bend)
 	_hang(1, h, off, -0.10 * fly, roll, 0.10 * k, 0.10 * k * flat, bend + 0.15 * fly)
-	# The near-side leg loads and pushes off before flight; it then yields on landing.
+	# Phase 5 (PLAYER_REALISM_PLAN): the drive is the FAR leg - he steps toward the
+	# ball with the near foot, then pushes off the far one; the near foot yields into
+	# the flight. The old version pushed off the near-side leg.
 	var near_leg := 0 if sg > 0.0 else 1
 	var far_leg := 1 - near_leg
 	var push_off := 1.0 - _ramp(t, 0.0, c * 0.62)
-	rig.foot(near_leg, -0.12 * k, 0.10 * k * push_off, sg * 0.16 * k, push_off, -0.12 * sg * push_off)
-	rig.foot(far_leg, 0.10 * k, 0.04 * k * fly, -sg * 0.12 * k, fly, 0.08 * fly)
+	rig.foot(far_leg, -0.12 * k, 0.10 * k * push_off, -sg * 0.16 * k, push_off, 0.12 * sg * push_off)
+	rig.foot(near_leg, 0.10 * k, 0.04 * k * fly, sg * 0.12 * k, fly, -0.08 * fly)
 	rig.tgt[Rig.CH_LEG + 3] = flat
 	rig.tgt[Rig.CH_LEG + 5 + 3] = flat
 

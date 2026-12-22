@@ -106,6 +106,7 @@ var _brace_arm := 0
 var _posture := 0.0                 # crouched, arms-out dribbling stance
 # Personal movement signature: cadence, forward lean at pace, arm carriage.
 var _despair := 0.0
+var _flinch := 0.0                   # Phase 5: seconds of face-ball flinch left (head away, hands up)
 var gait_rate := 1.0
 # Per-body flexibility: scales every anatomical joint limit (presentation only,
 # deterministic per slot+serial, or the roster's own "flexibility" value).
@@ -364,6 +365,9 @@ func advance(dt: float, s: Dictionary) -> void:
 	_receive_pose(dt, s)
 	_cloth(dt)
 	_watch(dt, s.look and (action == "" or action in ["pass", "shot", "cross", "control", "chest"]), s.ball)
+	_flinch = float(s.get("flinch", 0.0))
+	_flinch_pose(s.ball)
+	_keeper_ready(s)
 
 	_apply_lean()
 
@@ -492,6 +496,42 @@ func _athletic_biomechanics(s: Dictionary) -> void:
 			_twist(_arms[i][0], Vector3(1, 0, 0), 0.08 * float(s.alert) * (1.0 if i == 0 else -1.0))
 	elif _speed < 0.38:
 		_idle_life()
+
+# Phase 5: a ball struck at head/face height - after the reaction delay the man
+# turns his face away from it and puts his hands up between himself and where it
+# came from. Runs after _watch so the flinch overrides the ball gaze for its window.
+func _flinch_pose(ball: Vector3) -> void:
+	if _flinch <= 0.0:
+		return
+	var w := minf(smoothstep(0.0, 0.07, 0.45 - _flinch), smoothstep(0.0, 0.22, _flinch))
+	if w <= 0.01:
+		return
+	var inverse := _skel.global_transform.affine_inverse()
+	var eye := _skel.get_bone_global_pose(_head).origin
+	var ball_sk := inverse * ball
+	var to: Vector3 = (ball_sk - eye).normalized()
+	var lateral := Vector3.UP.cross(to).normalized()
+	# Face away from the ball, chin tucked.
+	var yaw := -clampf(atan2(-to.z, to.x), -1.05, 1.05)
+	_twist(_neck, Vector3.UP, yaw * 0.45 * w)
+	_twist(_head, Vector3.UP, yaw * 0.65 * w)
+	# Hands rise in front of the face, elbows wide.
+	for i in 2:
+		var hand_at := eye + to * 0.16 + lateral * (0.14 if i == 0 else -0.14) - Vector3.UP * 0.10
+		_two_bone(_arms[i][0], _arms[i][1], _arms[i][2], hand_at, w * 0.85)
+
+# Phase 5: the keeper's set position - elbows out, forearms forward, hands open at
+# hip height (the feet are widened by his gait core, which the sim drives).
+func _keeper_ready(s: Dictionary) -> void:
+	if not _is_keeper or _flinch > 0.0:
+		return
+	var alert := float(s.alert)
+	if alert < 0.35 or _speed > 3.8 or bool(s.holding) or s.action != "":
+		return
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		_twist(_arms[i][0], Vector3(1, 0, 0), side * 0.55 * alert)
+		_twist(_arms[i][1], Vector3(0, 1, 0), -side * 0.60 * alert)
 
 func _idle_life() -> void:
 	var sway := sin(_clock * 1.4 + _breath)

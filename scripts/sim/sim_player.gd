@@ -66,6 +66,16 @@ var celebrate_style := 0
 var celebrate_phase := 0.0
 var despair := 0.0               # hands on head after a miss
 
+# Phase 5 reaction model. While sim.clock < react_freeze the shape layer keeps the
+# player's last target (he has not reacted yet); react_blind marks an event he never
+# saw coming, which also excludes him from loose-ball chaser selection until it lifts.
+var react_freeze := 0.0
+var react_blind := false
+# A ball striking head/face height: the flinch timer drives the view pose (turn away,
+# arms up); the serial tells it a new hit landed.
+var flinch := 0.0
+var flinch_serial := 0
+
 # Dribbling: a pass waiting for the body to come round, and the current ball touch.
 var pending: Dictionary = {}
 var touch_prep := 0.0       # time until the boot reaches the ball
@@ -91,8 +101,8 @@ var ik_weight := 0.0
 var ik_point := Vector3.ZERO
 
 func busy() -> bool:
-	return action != "" or dismissed
+        return action != "" or dismissed
 
 # On the ground, or on the way back up.
 func down() -> bool:
-	return action.begins_with("fall") or action.begins_with("getup")
+        return action.begins_with("fall") or action.begins_with("getup")

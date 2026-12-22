@@ -8,6 +8,29 @@ const FIELD_HALF_WIDTH := 34.0
 static func mental(p, key: String, fallback: float = 0.65) -> float:
 	return clampf(float(p.mental.get(key, fallback)), 0.0, 1.0)
 
+# ---- reaction delays and vision (PLAYER_REALISM_PLAN Phase 5) --------------------------
+# Every event class has a human reaction band [slow, fast] seconds (data/match.json
+# tuning.react_*). Skill (reactions 70% + anticipation 30%) places a player inside his
+# band; fatigue slows everyone by up to +35% at the tuning fatigue cap; a small gaussian
+# jitter keeps a squad from reacting as one metronome.
+static func reaction_delay(sim, p, band, jitter := true) -> float:
+	var skill: float = clampf(mental(p, "reactions", 0.65) * 0.7 + mental(p, "anticipation", 0.65) * 0.3, 0.0, 1.0)
+	var d: float = lerpf(float(band[0]), float(band[1]), skill)
+	var fatigue: float = clampf(float(p.fatigue) / maxf(0.001, float(sim.tune.get("fatigue_max", 0.16))), 0.0, 1.0)
+	d *= 1.0 + 0.35 * fatigue
+	if jitter:
+		d += sim.gauss(0.012)
+	return maxf(0.04, d)
+
+# Foveal view: a player only reacts instantly to what he could have seen. The ball
+# inside roughly a ±100-degree arc of his facing is seen; anything else arrives as a
+# shout or a ball entering his view and is handled with the slower surprise band.
+static func ball_seen(sim, p) -> bool:
+	var to_ball: Vector2 = sim.ball.ground() - p.pos
+	if to_ball.length() <= 4.0:      # heard, felt, peripheral
+		return true
+	return absf(to_ball.normalized().angle_to(p.face)) < 1.75
+
 static func nearest_opponent(sim, team: int, point: Vector2) -> float:
 	var best := 1000.0
 	for opponent in sim.team_players(1 - team):

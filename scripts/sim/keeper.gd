@@ -13,10 +13,11 @@ func cancel_shot(_sim) -> void:
 func on_shot(sim, shooter) -> void:
 	var team: int = 1 - shooter.team
 	var k = sim.team_player(team, 0)
-	var reactions: float = TacticalAwareness.mental(k, "reactions", 0.72)
-	var anticipation: float = TacticalAwareness.mental(k, "anticipation", 0.72)
-	var reaction_time: float = float(sim.tune.gk_reaction) * lerpf(1.24, 0.72, reactions * 0.7 + anticipation * 0.3)
-	pending[team] = {"t": 0.0, "react": maxf(0.055, reaction_time + sim.gauss(0.035))}
+	# Phase 5: a keeper's shot reaction is a human band (tuning.react_keeper,
+	# [slow, fast] = [0.35, 0.20] s by default) placed by skill and slowed by fatigue;
+	# the old single 0.11 s constant was superhuman.
+	var reaction_time: float = TacticalAwareness.reaction_delay(sim, k, sim.tune.get("react_keeper", [0.35, 0.20]))
+	pending[team] = {"t": 0.0, "react": maxf(0.05, reaction_time)}
 	k.target = k.pos
 
 func may_come_for(sim, p, point: Vector2) -> bool:

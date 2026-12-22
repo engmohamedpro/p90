@@ -57,6 +57,9 @@ func _size(c, stature: float) -> void:
 func refresh_body(sim, p, cfg: Dictionary) -> void:
 	if enabled and p.id >= 0 and p.id < 22:
 		_size(cores[p.id], float(cfg.get("anthropometry", {}).get("reference_height_m", 1.82)) * float(p.r.get("height", 1.0)))
+	# Phase 5: the keeper's cores carry the set stance (feet ~75% of leg length apart
+	# whenever he is on his feet and slow); the blend itself lives in the core.
+	cores[p.id].keeper_set = 1.0 if p.is_gk else 0.0
 
 # Copies every tuning value that the core has (speeds, leg lengths, step logic, kick power...).
 static func apply_tuning(core, tuning: Dictionary) -> void:

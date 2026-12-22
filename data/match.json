@@ -763,7 +763,6 @@
     "tackle_rate": 0.27,
     "foul_chance": 0.11,
     "slide_rate": 0.35,
-    "gk_reaction": 0.11,
     "gk_dive_speed": 5.6,
     "gk_save": 1.3,
     "shot_error": 1.7,
@@ -791,7 +790,27 @@
     "chase_fatigue_cutoff": 0.65,
     "shot_look_bonus": 0.08,
     "one_touch_rate": 0.7,
-    "one_touch_min_want": 0.18
+    "one_touch_min_want": 0.18,
+    "react_expected": [
+      0.25,
+      0.15
+    ],
+    "react_surprise": [
+      0.4,
+      0.25
+    ],
+    "react_keeper": [
+      0.35,
+      0.2
+    ],
+    "react_face": [
+      0.25,
+      0.15
+    ],
+    "react_push": [
+      0.2,
+      0.1
+    ]
   },
   "procedural_locomotion": {
     "enabled": true,
