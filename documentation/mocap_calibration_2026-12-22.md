@@ -19,8 +19,10 @@ Deliverables:
 | `data/mocap_ref/calibration_report.json` | machine-readable game-vs-CMU comparison rows |
 | `tests/mocap_reference.gd` | headless guard test for the data (structure, biomechanical plausibility, pinned fix) |
 
-Raw BVH files are **not** committed (CMU license forbids redistributing the
-raw data; derived metrics are fine). `tools/mocap/source/` is gitignored.
+Raw BVH files are **not** committed. CMU permits inclusion in commercial
+products but prohibits reselling the dataset directly, including in converted
+form. The source files remain local under the gitignored
+`tools/mocap/source/`; see `licenses/CMU_MOCAP.md` for the exact terms.
 
 ## Source clips
 

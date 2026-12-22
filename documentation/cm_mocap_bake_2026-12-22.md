@@ -1,10 +1,11 @@
 # CMU Mocap Bake: Real Captured Animations on the P90 Character
 
 Date: 2026-12-22
-Pass: option 2 from the CMU integration plan — real CMU motion-capture clips
-retargeted onto the P90_Character skeleton and baked as glTF animations,
-replacing nothing yet (the procedural locomotion stays until the runtime
-switch is a deliberate change).
+Pass: real CMU motion-capture clips retargeted onto the P90_Character
+skeleton and baked as glTF animations. The runtime switch is now active:
+CMU clips own forward locomotion and supported strike actions; the procedural
+rig remains the fallback for idle, lateral/backward movement, carries,
+celebrations, falls and keeper-specific motion.
 
 ## What exists now
 
@@ -78,9 +79,11 @@ Re-measured per frame on the retargeted skeleton vs the aligned source:
   present, lengths pinned to the bake report (frames-1)/30, >= 20 tracks
   each, full 53-bone rig, and the pose actually advances during playback.
   Run: `godot --headless --path . --script res://tests/mocap_playback.gd`
-- Existing suite still green after this pass: `tools/check_all.gd` (101
-  files, 0 errors), `tests/mocap_reference.gd`, `tests/match_smoke.gd`
-  (23 P90 skeletons on the pitch).
+- `tests/cm_match_smoke.gd` — runtime ownership, speed-band selection,
+  all four clip availability, kick playback, procedural hand-back and
+  resume. Run: `godot --headless --path . --script res://tests/cm_match_smoke.gd`.
+- The bake/retarget and runtime tests are separate: a successful numerical
+  bake does not prove the imported GLB exposes every named animation.
 
 ## Runtime usage
 
@@ -116,4 +119,5 @@ Animations are derived data from the CMU Graphics Lab Motion Capture
 Database (BVH conversion by B. Hahne, 2010; mirror
 github.com/una-dinosauria/cmu-mocap). Terms and attribution:
 `licenses/CMU_MOCAP.md`. Raw BVH sources stay gitignored under
-`tools/mocap/source/` (license forbids redistributing the raw data).
+`tools/mocap/source/` (CMU terms prohibit reselling the dataset directly, including in converted
+form; see `licenses/CMU_MOCAP.md`).

@@ -57,18 +57,16 @@ func _set_loop(anim_name: String, loop: bool) -> void:
 				Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 
 
-## All four baked clips reachable (guards a broken import before the match
-## commits 23 players to this model).
+## Validate every clip used by the runtime before the match instantiates
+## its 23 players. Checking only walk/kick lets a partial GLB import pass,
+## then fails later when the speed selector requests jog or run.
 func has_clips() -> bool:
 	if animation_player == null:
 		return false
-	var walk := false
-	var kick := false
-	for lib_name in animation_player.get_animation_library_list():
-		var lib := animation_player.get_animation_library(lib_name)
-		walk = walk or lib.has_animation("cm_walk")
-		kick = kick or lib.has_animation("cm_kick")
-	return walk and kick
+	for anim_name in ["cm_walk", "cm_jog", "cm_run", "cm_kick"]:
+		if _clip(anim_name) == null:
+			return false
+	return true
 
 
 func _clip(anim_name: String) -> Animation:

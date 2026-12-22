@@ -16,8 +16,9 @@ Outputs:
   models/P90_Character_Runtime/P90_Character_CMU.glb   (cm_walk/cm_jog/cm_run/cm_kick)
   data/mocap_ref/retarget_report.json                  (verification numbers)
 
-Raw BVH sources live gitignored in tools/mocap/source/ (CMU license forbids
-redistribution of the raw data; the baked animations are derived data).
+Raw BVH sources live gitignored in tools/mocap/source/. CMU's terms
+allow inclusion in commercial products but prohibit reselling the dataset
+directly, including in converted form; see licenses/CMU_MOCAP.md.
 Run from anywhere:  python3 tools/mocap/cmu_retarget.py
 """
 from __future__ import annotations

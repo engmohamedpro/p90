@@ -58,6 +58,7 @@ func _run() -> void:
 		_finish()
 		return
 	var cm = view._cm
+	check(cm.has_clips(), "all four CMU clips (walk/jog/run/kick) are present")
 	var skel: Skeleton3D = view.skeleton_node()
 	check(skel != null and skel.get_bone_count() == 53,
 		"CMU model carries the 53-bone P90 skeleton (got %d)" % (skel.get_bone_count() if skel else -1))
