@@ -28,6 +28,11 @@ extends Node
 ## walk/jog boundary and jog/run boundary, m/s
 @export var walk_max_speed: float = 1.9
 @export var jog_max_speed: float = 3.4
+## Ground speeds represented by the baked in-place clips, measured by the
+## retarget report. The selected clip is time-scaled to match simulation speed.
+@export var walk_reference_speed_mps: float = 1.1134
+@export var jog_reference_speed_mps: float = 3.0086
+@export var run_reference_speed_mps: float = 4.3855
 ## seconds into cm_kick where the captured boot speed peaks
 @export var kick_peak_time: float = 0.5
 
@@ -89,6 +94,17 @@ func set_speed(speed_mps: float, phase := -1.0) -> void:
 		target = "cm_walk"
 	elif speed_mps <= jog_max_speed:
 		target = "cm_jog"
+
+	# The clips are in-place. Their authored cadence must follow the simulation
+	# root speed or the feet visibly skate even though the pose itself is valid.
+	var reference_speed := run_reference_speed_mps
+	if target == "cm_walk":
+		reference_speed = walk_reference_speed_mps
+	elif target == "cm_jog":
+		reference_speed = jog_reference_speed_mps
+	if reference_speed > 0.01:
+		animation_player.speed_scale = speed_mps / reference_speed
+
 	if target == _current:
 		return
 	var from_procedural := _suspended

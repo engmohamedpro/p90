@@ -67,6 +67,8 @@ func _run() -> void:
 	# Plain forward run: the jog band owns the body and the capture moves.
 	_frames(view, 30, 2.6)
 	check(cm.current_clip() == "cm_jog", "jog band at 2.6 m/s (got '%s')" % cm.current_clip())
+	check(absf(cm.animation_player.speed_scale - (2.6 / 3.0086)) < 0.01,
+		"jog cadence scales to 2.6 m/s root speed (got %.3f)" % cm.animation_player.speed_scale)
 	var t0: Transform3D = skel.get_bone_global_pose(pelvis)
 	_frames(view, 20, 2.6)
 	var t1: Transform3D = skel.get_bone_global_pose(pelvis)
@@ -76,6 +78,8 @@ func _run() -> void:
 	# Sprint band.
 	_frames(view, 10, 4.6)
 	check(cm.current_clip() == "cm_run", "run band at 4.6 m/s (got '%s')" % cm.current_clip())
+	check(absf(cm.animation_player.speed_scale - (4.6 / 4.3855)) < 0.01,
+		"run cadence scales to 4.6 m/s root speed (got %.3f)" % cm.animation_player.speed_scale)
 
 	# Strike: the kick clip, time-scaled to the simulation's shot window.
 	var s := _state(4.0)
