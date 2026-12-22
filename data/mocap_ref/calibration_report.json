@@ -1,0 +1,239 @@
+{
+ "generated": "2026-12-22",
+ "rows": [
+  {
+   "metric": "walk.cycle_time_s",
+   "game": 1.2,
+   "game_source": "anim_meta.walk.length",
+   "cmu": 1.2375,
+   "cmu_source": "CMU walk median (n=7)",
+   "band": [
+    0.9875,
+    1.4875
+   ],
+   "verdict": "in_band",
+   "note": "cycle length of the locomotion state vs measured human gait cycle at matched speed"
+  },
+  {
+   "metric": "walk.swing_time_s",
+   "game": 0.5,
+   "game_source": "match.procedural_locomotion.swing_time_slow",
+   "cmu": 0.55,
+   "cmu_source": "CMU walk median",
+   "band": [
+    0.43,
+    0.67
+   ],
+   "verdict": "in_band",
+   "note": ""
+  },
+  {
+   "metric": "walk.speed_ms",
+   "game": 1.01,
+   "game_source": "match.locomotion.walk.speed",
+   "cmu": 1.273,
+   "cmu_source": "CMU walk clip median (scaled, stature 1.75 m)",
+   "band": [
+    0.073,
+    2.473
+   ],
+   "verdict": "in_band",
+   "note": "informational: game speed choice vs CMU clip speeds"
+  },
+  {
+   "metric": "walk.step_length_ll",
+   "game": 0.7519,
+   "game_source": "match stance_base+stance_per_speed*speed (clamped 1.25)",
+   "cmu": 0.822,
+   "cmu_source": "CMU walk median",
+   "band": [
+    0.548,
+    1.139
+   ],
+   "verdict": "in_band",
+   "note": ""
+  },
+  {
+   "metric": "jog.cycle_time_s",
+   "game": 0.7666666666666667,
+   "game_source": "anim_meta.jog.length",
+   "cmu": 0.8084,
+   "cmu_source": "CMU jog median (n=6)",
+   "band": [
+    0.5584,
+    1.0584
+   ],
+   "verdict": "in_band",
+   "note": "cycle length of the locomotion state vs measured human gait cycle at matched speed"
+  },
+  {
+   "metric": "jog.swing_time_s",
+   "game": 0.36,
+   "game_source": "match.procedural_locomotion.swing_time_fast",
+   "cmu": 0.6062,
+   "cmu_source": "CMU jog median",
+   "band": [
+    0.4862,
+    0.7262
+   ],
+   "verdict": "out_of_band",
+   "note": ""
+  },
+  {
+   "metric": "jog.speed_ms",
+   "game": 3.07,
+   "game_source": "match.locomotion.jog.speed",
+   "cmu": 2.791,
+   "cmu_source": "CMU jog clip median (scaled, stature 1.75 m)",
+   "band": [
+    1.591,
+    3.991
+   ],
+   "verdict": "in_band",
+   "note": "informational: game speed choice vs CMU clip speeds"
+  },
+  {
+   "metric": "jog.step_length_ll",
+   "game": 1.1433,
+   "game_source": "match stance_base+stance_per_speed*speed (clamped 1.25)",
+   "cmu": 1.243,
+   "cmu_source": "CMU jog median",
+   "band": [
+    0.951,
+    1.688
+   ],
+   "verdict": "in_band",
+   "note": ""
+  },
+  {
+   "metric": "run.cycle_time_s",
+   "game": 0.6,
+   "game_source": "anim_meta.sprint.length",
+   "cmu": 0.7333,
+   "cmu_source": "CMU run median (n=5)",
+   "band": [
+    0.4833,
+    0.9833
+   ],
+   "verdict": "in_band",
+   "note": "cycle length of the locomotion state vs measured human gait cycle at matched speed"
+  },
+  {
+   "metric": "run.swing_time_s",
+   "game": 0.36,
+   "game_source": "match.procedural_locomotion.swing_time_fast",
+   "cmu": 0.575,
+   "cmu_source": "CMU run median",
+   "band": [
+    0.455,
+    0.695
+   ],
+   "verdict": "out_of_band",
+   "note": ""
+  },
+  {
+   "metric": "run.speed_ms",
+   "game": 5.84,
+   "game_source": "match.locomotion.sprint.speed",
+   "cmu": 4.262,
+   "cmu_source": "CMU run clip median (scaled, stature 1.75 m)",
+   "band": [
+    3.062,
+    5.462
+   ],
+   "verdict": "out_of_band",
+   "note": "informational: game speed choice vs CMU clip speeds"
+  },
+  {
+   "metric": "run.step_length_ll",
+   "game": 1.25,
+   "game_source": "match stance_base+stance_per_speed*speed (clamped 1.25)",
+   "cmu": 1.535,
+   "cmu_source": "CMU run median",
+   "band": [
+    1.223,
+    1.869
+   ],
+   "verdict": "in_band",
+   "note": ""
+  },
+  {
+   "metric": "run.foot_clearance_sole_ll",
+   "game": 0.27672955974842767,
+   "game_source": "match.lift_fast / leg_length",
+   "cmu": 0.393,
+   "cmu_source": "CMU run toe bone clearance - 0.03 LL sole offset",
+   "band": [
+    0.128,
+    0.491
+   ],
+   "verdict": "in_band",
+   "note": "game lift = max sole height of the swinging foot"
+  },
+  {
+   "metric": "run.bob_ll",
+   "game": 0.17610062893081763,
+   "game_source": "match.bob_max / leg_length",
+   "cmu": 0.0906,
+   "cmu_source": "CMU run median",
+   "band": [
+    0.0329,
+    0.1398
+   ],
+   "verdict": "out_of_band",
+   "note": ""
+  },
+  {
+   "metric": "run.arm_pitch_pp_rad",
+   "game": 0.8,
+   "game_source": "match.arm_swing_amount",
+   "cmu": 0.3752457891787809,
+   "cmu_source": "CMU run arm pitch peak-to-peak / 2",
+   "band": [
+    0.1476,
+    0.5811
+   ],
+   "verdict": "out_of_band",
+   "note": "game value is rad amplitude of the arm swing (half of peak-to-peak)"
+  },
+  {
+   "metric": "run.elbow_flexion_rad",
+   "game": 1.6,
+   "game_source": "match.elbow_run",
+   "cmu": 1.911135530933791,
+   "cmu_source": "CMU run elbow flexion median",
+   "band": [
+    1.0472,
+    2.0944
+   ],
+   "verdict": "in_band",
+   "note": ""
+  },
+  {
+   "metric": "run.pelvis_yaw_pp_rad",
+   "game": 0.24,
+   "game_source": "match.twist_amount",
+   "cmu": 0.10733774899765128,
+   "cmu_source": "CMU run pelvis yaw pp / 2",
+   "band": [
+    0.0125,
+    0.2589
+   ],
+   "verdict": "in_band",
+   "note": "game value is rad amplitude (half of peak-to-peak)"
+  },
+  {
+   "metric": "walk.foot_clearance_sole_ll",
+   "game": 0.08805031446540881,
+   "game_source": "match.lift_slow / leg_length",
+   "cmu": 0.11599999999999999,
+   "cmu_source": "CMU walk toe bone clearance - 0.03 LL sole offset",
+   "band": [
+    0.065,
+    0.173
+   ],
+   "verdict": "in_band",
+   "note": "game lift = max sole height of the swinging foot; raised 0.04 -> 0.07 m in this pass to match CMU"
+  }
+ ]
+}

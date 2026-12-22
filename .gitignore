@@ -3,3 +3,9 @@
 /android/
 __pycache__/
 .idea/
+
+# raw CMU mocap clips (license forbids redistributing the raw data; only
+# derived metrics in data/mocap_ref/ are committed)
+/tools/mocap/source/
+/tools/mocap/cmu_index.txt
+/tools/mocap/READMEFIRST.txt
