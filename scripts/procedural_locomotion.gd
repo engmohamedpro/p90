@@ -56,9 +56,11 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var side_limit := 0.28
 @export var idle_limit := 0.22
 @export var turn_limit := 0.80
-## Foot-yaw error the hip absorbs (footballer IR+ER) before a planted boot pivots
-## on the ground. Keep in sync with data/body_profile.json footballer values.
-@export var hip_yaw_pivot := 1.0
+## Foot-yaw error the hip absorbs (footballer ER/IR composites) before a planted boot pivots
+## on the ground. Keep in sync with data/body_profile.json footballer values; the anatomy
+## profile overwrites these for the view's own core (see push_tuning).
+@export var hip_yaw_pivot_out := 0.7156
+@export var hip_yaw_pivot_in := 0.5585
 ## How fast a planted boot pivots on the grass during a turn, rad/s.
 @export var pivot_rate := 10.0
 @export var min_stance_time := 0.06
@@ -216,6 +218,8 @@ func apply_anatomy() -> void:
         hip_add = -_anatomy.limit("hip", "adduction")
         hip_ir = _anatomy.limit("hip", "internal_rotation")
         hip_er = _anatomy.limit("hip", "external_rotation")
+        kick_ir = _anatomy.limit("hip", "kick_internal_rotation")
+        kick_er = _anatomy.limit("hip", "kick_external_rotation")
         ankle_twist = _anatomy.limit("ankle", "twist")
         knee_min = _anatomy.min_knee_angle()
         ankle_dorsi = _anatomy.limit("ankle", "dorsiflexion")
@@ -282,7 +286,7 @@ func push_tuning(c) -> void:
                         "overlap_start", "overlap_per_speed", "recovery_overlap_floor", "yaw_recovery_overlap_floor", "lag_factor",
                         "land_lead_per_speed", "land_lead_min", "land_lead_max", "land_lead_walk_max", "sole_below_root",
                         "land_accel_scale", "land_accel_max",
-                        "side_limit", "idle_limit", "turn_limit", "hip_yaw_pivot", "pivot_rate", "min_stance_time",
+                        "side_limit", "idle_limit", "turn_limit", "hip_yaw_pivot_out", "hip_yaw_pivot_in", "pivot_rate", "min_stance_time",
                         "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast",
                         "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
                         "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
@@ -293,6 +297,13 @@ func push_tuning(c) -> void:
         for key in extra_tuning:
                 if key in c:
                         c.set(key, extra_tuning[key])
+        # The view's own core is anatomy-driven: the planted-boot pivot budgets are the
+        # footballer composites (hip ER/IR + ankle twist) from the profile, not whatever
+        # the tuning file carries. The SIMULATION's cores (foot_physics.gd) read
+        # match.json only — data kept in sync and checked by tests/anatomy_limits.gd.
+        if use_anatomy and _anatomy != null and hip_er > 0.0:
+                c.hip_yaw_pivot_out = hip_er + ankle_twist
+                c.hip_yaw_pivot_in = hip_ir + ankle_twist
 
 func reset() -> void:
         if core != null:
@@ -333,8 +344,9 @@ func upper_weight() -> float:
         return _w_up
 
 # ---- pelvis ------------------------------------------------------------------------------------------
-func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
-        _twist(_pelvis, Vector3.UP, c.pelvis_yaw * w)
+# Position-only: the rig composes the pelvis ROTATION itself (pose_rig.solve) because of
+# the Godot 4.7 bone-global cache; this writes the pelvis position under the solved legs.
+func _pelvis_position(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
         var inv := _skel.global_transform.affine_inverse()
         var mid := (_skel.get_bone_global_pose(_thigh[0]).origin + _skel.get_bone_global_pose(_thigh[1]).origin) * 0.5
         var g := _root.global_position
@@ -345,6 +357,11 @@ func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
         var parent := _skel.get_bone_parent(_pelvis)
         var parent_basis := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
         _skel.set_bone_pose_position(_pelvis, _skel.get_bone_pose_position(_pelvis) + parent_basis.inverse() * ((target - mid) * w))
+
+# Legacy whole-pelvis pose (the update() path): the yaw twist + the position.
+func _pelvis_pose(c, w: float, extra: Vector3 = Vector3.ZERO) -> void:
+        _twist(_pelvis, Vector3.UP, c.pelvis_yaw * w)
+        _pelvis_position(c, w, extra)
 
 # ---- trunk and arms ---------------------------------------------------------------------------------
 func _upper_pose(c, w: float, dt: float) -> void:
@@ -424,6 +441,10 @@ func _leg_pose(c, i: int, back: float, w: float) -> void:
 ## data/body_profile.json; these drive the knee-flexion plane's facing.
 @export var hip_ir := 0.419     # internal rotation limit, rad
 @export var hip_er := 0.576      # external rotation limit, rad
+## Functional hip rotation budget while the hip is flexed for a strike (inside/outside-of-boot
+## surfaces; assumption band from kicking kinematics, data/body_profile.json footballer).
+@export var kick_ir := 0.785
+@export var kick_er := 1.047
 ## Transverse play of the boot against the shin (ankle/subtalar complex), rad.
 ## The visible boot yaw may only lead the solved shin by this much.
 @export var ankle_twist := 0.14
@@ -443,6 +464,14 @@ func foot_world(c, i: int, back: float) -> void:
         fw_yaw = c.s_yaw
         fw_pitch = c.s_pitch
         fw_kick = i == c.kick_foot
+        if fw_kick and c.kick_t - back < c.kick_contact_t:
+                # The drawn boot OPENS from the yaw it entered the kick with to the authored
+                # strike yaw over the wind-up, instead of snapping in one tick. The
+                # simulation's foot_yaw (and with it every strike sphere and the ball
+                # flight) stays exact; this is presentation-only. At contact the ramp is
+                # complete, so the boot meets the ball exactly the way the sim aims.
+                var u := smoothstep(0.0, 1.0, clampf((c.kick_t - back) / maxf(0.001, c.kick_contact_t), 0.0, 1.0))
+                fw_yaw = lerp_angle(c.kick_entry_yaw, fw_yaw, u)
         var heel := maxf(0.0, -fw_pitch)
         fw_ankle = Vector3(f.x, f.y + ankle_metres + _sole_metres + 0.12 * sin(heel), -f.z)
 

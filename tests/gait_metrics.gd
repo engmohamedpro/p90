@@ -57,6 +57,7 @@ func _init() -> void:
 	_check_start_stop()
 	_check_cut("cut 90 deg at 4 m/s", PI * 0.5)
 	_check_cut("reverse 180 at 4 m/s", PI)
+	_check_celebration_pivot()
 	_check_fixed_face("strafe 1.4 m/s", Vector2(0.0, 1.4), 0.0)
 	_check_fixed_face("strafe 3.0 m/s", Vector2(0.0, 3.0), 0.0)
 	_check_fixed_face("backpedal 2.0 m/s", Vector2(-2.0, 0.0), 0.0)
@@ -554,6 +555,50 @@ func _check_cut(label: String, angle: float) -> void:
 			r["max_planted_yaw"], c.turn_limit, r["max_foot_speed"], r["max_pelvis_acc"]])
 	if float(r["max_planted_yaw"]) > c.turn_limit * 1.6:
 		_warn("%s: a planted foot stayed %.2f rad off the body heading (twisted ankle)" % [label, r["max_planted_yaw"]])
+
+
+# A celebrating player standing on planted boots while his heading spins 180 deg
+# (turning to the crowd after a goal): the planted boots must PIVOT on the grass once
+# the hip composite is used up — external (toes out) up to the footballer ER+ankle-twist
+# composite, internal (toes across) the smaller IR one — instead of sitting and winding
+# the hips. The old symmetric 1.0 rad (57 deg) budget let both hips sit 16 deg past even
+# the flexed kick budget; the Phase 4 audit's cheer_pivot phase checks the drawn body
+# against the same numbers.
+func _check_celebration_pivot() -> void:
+	var c := _make_core()
+	c.reset(Vector2.ZERO, Vector2.RIGHT)
+	var worst_out := 0.0
+	var worst_in := 0.0
+	var pivots := 0
+	var t := 0.0
+	while t < 3.0:
+		# Standing still; the heading sweeps 180 deg over 1.2 s, like a player
+		# turning to face the crowd with his arms up.
+		var face := Vector2.from_angle(clampf(t - 0.5, 0.0, 1.2) / 1.2 * PI)
+		var before := Vector2(c.foot_yaw[0], c.foot_yaw[1])
+		c.step(0.03, Vector2.ZERO, Vector2(0.0, 0.0), face)
+		for i in 2:
+			if c.swinging[i] != 0 or i == c.kick_foot:
+				continue
+			var off := wrapf(c.foot_yaw[i] - face.angle(), -PI, PI)
+			# External on the foot's own side: the left boot turned left of the
+			# heading, the right boot right of it.
+			var ext := off * (1.0 if i == 0 else -1.0)
+			if ext >= 0.0:
+				worst_out = maxf(worst_out, ext)
+			else:
+				worst_in = maxf(worst_in, -ext)
+			# A planted boot pivoting in place is the expected celebration turn.
+			if absf(wrapf(c.foot_yaw[i] - before[i], -PI, PI)) > 0.001:
+				pivots += 1
+		t += 0.03
+	print("celebration pivot: worst planted yaw out %.2f rad (budget %.2f), in %.2f rad (budget %.2f), %d pivot ticks" % [
+			worst_out, c.hip_yaw_pivot_out, worst_in, c.hip_yaw_pivot_in, pivots])
+	# One tick of the pivot rate may trail the sweep: 0.05 rad of trailing is the
+	# measured worst (the sweep is 2.6 rad/s; the pivot chases at pivot_rate).
+	if worst_out > c.hip_yaw_pivot_out + 0.05 or worst_in > c.hip_yaw_pivot_in + 0.05:
+		_fail("celebration pivot: a planted boot sat %.2f/%.2f rad off the heading (budgets %.2f/%.2f) — the hips wound instead of the boots pivoting" % [
+				worst_out, worst_in, c.hip_yaw_pivot_out, c.hip_yaw_pivot_in])
 
 
 # Constant wanted velocity with the body held facing +x: strafing and backpedalling.

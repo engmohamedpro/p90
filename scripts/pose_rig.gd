@@ -103,6 +103,17 @@ var _fw := Vector3.ZERO               # world forward / left of the character
 var _lw := Vector3.ZERO
 var _g := Vector3.ZERO
 var ready_ok := false
+# Pelvis rotation, composed in LOCAL space (see solve): one axis per channel, the
+# skeleton-space twist axis conjugated through the pelvis parent's constant global.
+var _pelvis_yaw_axis := Vector3.UP
+var _pelvis_pitch_axis := Vector3(0, 0, 1)
+var _pelvis_roll_axis := Vector3(1, 0, 0)
+var _last_pelvis_yaw := 0.0            # the total pelvis yaw written by the last solve
+# Pelvis opened toward an authored strike yaw (inside/outside of the boot), rad.
+# View-only compensation; see _solve_kick_open.
+var _kick_open := 0.0
+const KICK_OPEN_MAX := 0.5            # the pelvis may open at most ~29 deg for a strike
+const KICK_OPEN_RESPONSE := 0.09      # s; the open eases in/out like a real pelvic swing
 
 func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
         loco = p_loco
@@ -154,6 +165,15 @@ func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
                 var axis_f := _skel.get_bone_rest(_hand[i]).origin.normalized()
                 _frame_u[i] = Loco._frame(axis_u, bu.inverse() * hinge).inverse()
                 _frame_f[i] = Loco._frame(axis_f, bf.inverse() * hinge).inverse()
+        # The pelvis rotation channels compose in LOCAL space (see solve): each axis is
+        # the skeleton-space twist axis conjugated through the pelvis parent's constant
+        # global (the parent bone is never posed, so its rest global is its live global).
+        var pp := _skel.get_bone_parent(_pelvis)
+        var pg: Basis = _skel.get_bone_global_rest(pp).basis.orthonormalized() if pp >= 0 else Basis.IDENTITY
+        var pgi := pg.inverse()
+        _pelvis_yaw_axis = (pgi * Vector3(0, 1, 0)).normalized()
+        _pelvis_pitch_axis = (pgi * Vector3(0, 0, 1)).normalized()
+        _pelvis_roll_axis = (pgi * Vector3(1, 0, 0)).normalized()
         tgt.resize(CHANNELS)
         cur.resize(CHANNELS)
         vel.resize(CHANNELS)
@@ -292,14 +312,29 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         _spring(dt)
         _to_rest()
         # 1. pelvis
-        # Apply the gait core's pelvis counter-rotation to the actual pelvis.
-        # Action yaw belongs to PoseRig; locomotion yaw is applied once by loco._pelvis_pose().
-        _twist(_pelvis, Vector3.UP, cur[CH_YAW])
-        _twist(_pelvis, Vector3(0, 0, 1), -cur[CH_PITCH])
+        # ONE explicit local-space rotation compose. Godot 4.7 caches bone globals:
+        # set_bone_pose_rotation does not refresh get_bone_global_pose until the skeleton
+        # updates, so the old sequential _twist calls on the pelvis each composed on a
+        # STALE global and overwrote each other — only the last write before the flush
+        # landed (measured: a 0.6 rad yaw twist vanished when a later roll twist ran in
+        # the same frame). The channels now compose on the bone's LOCAL pose, read fresh
+        # (get_bone_pose_rotation is not cached), and land as one write in the same
+        # order the _twist sequence intended: yaw, pitch, roll.
+        # The yaw carries the pelvis-open: the view-only compensation that opens the
+        # pelvis toward an authored strike yaw (see _solve_kick_open).
+        _kick_open = _solve_kick_open(c, dt, back, cur[CH_YAW])
+        var pq: Quaternion = _skel.get_bone_pose_rotation(_pelvis)          # rest, after _to_rest
+        pq = Quaternion(_pelvis_yaw_axis, cur[CH_YAW] + c.pelvis_yaw + _kick_open) * pq
+        pq = Quaternion(_pelvis_pitch_axis, -cur[CH_PITCH]) * pq
         _o_phase(c, dt)
-        _twist(_pelvis, Vector3(1, 0, 0), -cur[CH_ROLL] - _o_pelvis_roll)
+        pq = Quaternion(_pelvis_roll_axis, -cur[CH_ROLL] - _o_pelvis_roll) * pq
+        _skel.set_bone_pose_rotation(_pelvis, pq)
+        # What the renderer will draw: the pelvis's total anatomical yaw this frame. The
+        # headless audit reads this (the bone-global cache cannot read the pelvis back
+        # inside the same frame — see the Phase 4 report).
+        _last_pelvis_yaw = cur[CH_YAW] + c.pelvis_yaw + _kick_open
         var extra := _fw * cur[CH_FWD] + Vector3.UP * cur[CH_LIFT] + _lw * cur[CH_SIDE]
-        loco._pelvis_pose(c, 1.0, extra)
+        loco._pelvis_position(c, 1.0, extra)
         # 2. trunk (the core's lean, then the action's bend on top; the body's own pitch is not doubled)
         # The spine starts from rest (upright, level with the pelvis), so the core's lean is applied as is.
         _twist(_spine1, Vector3(0, 0, 1), -c.lean_fwd * 0.5)
@@ -346,6 +381,45 @@ func _to_rest() -> void:
         for k in _bones.size():
                 _skel.set_bone_pose_rotation(_bones[k], _rest_q[k])
         _skel.set_bone_pose_position(_pelvis, _skel.get_bone_rest(_pelvis).origin)
+
+# The pelvis's total anatomical yaw written this frame (the sum the renderer draws).
+func pelvis_yaw_now() -> float:
+        return _last_pelvis_yaw
+
+# The authored strike yaws (inside/outside of the boot, locomotion_core.gd inside_yaw /
+# outside_yaw) sit wider than even a flexed kicking hip: the strike geometry — and with it
+# the ball flight — is solved against them, so the boot must keep its yaw. The pelvis
+# OPENS toward the striking boot until the boot-vs-pelvis composite sits inside the
+# functional kick budget (kick_er / kick_ir + the ankle's transverse play). This is a real
+# passer's pelvic swing, it is VIEW-ONLY (the simulation's foot, its strike sphere and the
+# ball impulse are untouched), and it covers every core-driven strike: passes, shots,
+# crosses and dribbling touches, through the follow-through swing. A capped residual over
+# budget is accepted rather than detaching the boot from the ball.
+func _solve_kick_open(c, dt: float, back: float, body_yaw: float) -> float:
+        if not limit_joints or c == null or loco == null or loco.kick_er <= 0.0 or dt <= 0.0:
+                return _kick_open
+        var target := 0.0
+        for i in 2:
+                loco.foot_world(c, i, back)
+                # The kick foot's open aims at the FINAL strike yaw (the core's raw
+                # authored yaw, not the view-side wind-up ramp), so the pelvis opens
+                # during the wind-up the way a real passer opens his hips — and is
+                # already there when the ramped boot reaches the strike yaw at contact.
+                var yaw_use: float = c.s_yaw if loco.fw_kick else loco.fw_yaw
+                # Left-positive yaw from the pelvis without the open (body heading + the
+                # pose's pelvis yaw + the gait core's pelvis counter-twist) to this boot's
+                # drawn yaw — the same quantity the leg solver and the audit measure.
+                var d := wrapf(yaw_use - (face.angle() + body_yaw + c.pelvis_yaw), -PI, PI)
+                var s := 1.0 if i == 0 else -1.0
+                var ext := d * s                       # + = external on this foot's own side
+                var budget: float = (loco.kick_er + loco.ankle_twist) if ext >= 0.0 \
+                                else (loco.kick_ir + loco.ankle_twist)
+                if absf(ext) <= budget:
+                        continue
+                var o: float = signf(d) * clampf(absf(d) - budget, 0.0, KICK_OPEN_MAX)
+                if absf(o) > absf(target):
+                        target = o
+        return lerpf(_kick_open, target, 1.0 - exp(-dt / KICK_OPEN_RESPONSE))
 
 func _leg(c, i: int, back: float) -> void:
         loco.foot_world(c, i, back)

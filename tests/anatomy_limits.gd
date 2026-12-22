@@ -8,13 +8,21 @@ extends SceneTree
 ## What it proves:
 ##   - the profile loads, is sane (verify()), and the rig actually uses it
 ##     (loco/pose limits equal the data, end to end)
-##   - through idle / walk / jog / sprint / turn / reverse / strafe / backpedal and
-##     the pass / shot / header / cheer actions, no measured joint exceeds the
-##     effective human range of motion:
+##   - through idle / walk / jog / sprint / turn / reverse / strafe / backpedal,
+##     the pass / shot kicks (the REAL simulation kick: an external LocomotionCore,
+##     tuned exactly like foot_physics tunes the match cores, driving the inside-of-boot
+##     and laces strikes), header, cheer and a celebrating 180 deg pivot, no measured
+##     joint exceeds the effective human range of motion:
 ##       knee flexion, hip flexion/extension/abduction/adduction, hip internal/
 ##       external rotation, ankle dorsiflexion/plantarflexion/transverse twist,
 ##       elbow flexion, shoulder flexion/extension, spine flexion/extension/
 ##       roll/rotation, neck flexion/extension/rotation
+##   - kick phases are bounded by the FUNCTIONAL kick budget (footballer kick ER/IR
+##     + ankle twist, data/body_profile.json), not the neutral stance composite: a
+##     flexed kicking hip rotates further. The pelvis-open compensation
+##     (pose_rig.gd _solve_kick_open) must keep the boot-vs-pelvis composite inside it.
+##   - the ball flight is untouched by the view-side work: at contact the boot's
+##     velocity vector and strike sphere are printed for the phase report.
 ##   - measurements are goniometric: segment-to-segment angles from bone origins
 ##     (hip=thigh origin, knee=calf origin, ankle=foot origin, toe=Toe0 origin,
 ##     shoulder=UpperArm origin, elbow=Forearm origin, wrist=Hand origin),
@@ -27,6 +35,8 @@ extends SceneTree
 
 const PlayerView := preload("res://scripts/player_view.gd")
 const Anatomy := preload("res://scripts/body_anatomy.gd")
+const FootPhysics := preload("res://scripts/sim/foot_physics.gd")
+const Core := preload("res://scripts/locomotion_core.gd")
 
 const DT := 1.0 / 60.0
 const REFERENCE_HEIGHT := 1.82
@@ -53,7 +63,14 @@ var _world := Vector3.ZERO
 var _worst := {}
 var _worst_at := {}
 var _local := {}                       # per-phase worst, reset by each _phase
-var _enforce_new := true               # hip rotation / ankle twist: report-only during kick actions
+var _tuning := {}                      # match.json procedural_locomotion (the sim's numbers)
+# Boot-yaw composite bounds for the CURRENT phase (external and internal, rad).
+# Locomotion/cheer phases carry the footballer composites; kick phases the functional
+# kick budget (see the header). Measured AFTER the pelvis-open compensation.
+var _phase_er := 0.0
+var _phase_ir := 0.0
+var _kick_phase := false                 # the current phase drives a real core kick
+var _flight := ""                      # the kick's ball-flight numbers at contact, for the report
 
 func _init() -> void:
 	pass
@@ -112,6 +129,25 @@ func _run() -> void:
 		_fail("loco hip_ir %.3f does not match the profile %.3f (wiring broken?)" % [loco.hip_ir, _anatomy.limit("hip", "internal_rotation")])
 	if absf(loco.ankle_twist - _anatomy.limit("ankle", "twist")) > 0.001:
 		_fail("loco ankle_twist %.3f does not match the profile %.3f (wiring broken?)" % [loco.ankle_twist, _anatomy.limit("ankle", "twist")])
+	if absf(loco.kick_er - _anatomy.limit("hip", "kick_external_rotation")) > 0.001:
+		_fail("loco kick_er %.3f does not match the profile %.3f (wiring broken?)" % [loco.kick_er, _anatomy.limit("hip", "kick_external_rotation")])
+	if absf(loco.kick_ir - _anatomy.limit("hip", "kick_internal_rotation")) > 0.001:
+		_fail("loco kick_ir %.3f does not match the profile %.3f (wiring broken?)" % [loco.kick_ir, _anatomy.limit("hip", "kick_internal_rotation")])
+	# Planted-boot pivot budgets: the view's own core is anatomy-driven (the footballer
+	# composites), and the simulation's cores read match.json — that data must carry
+	# exactly the same composites or the sim's boots pivot at a different honesty
+	# than the drawn body.
+	var pivot_out: float = _anatomy.limit("hip", "external_rotation") + _anatomy.limit("ankle", "twist")
+	var pivot_in: float = _anatomy.limit("hip", "internal_rotation") + _anatomy.limit("ankle", "twist")
+	_tuning = cfg.get("procedural_locomotion", {})
+	if absf(float(_tuning.get("hip_yaw_pivot_out", -1.0)) - pivot_out) > 0.001:
+		_fail("match.json hip_yaw_pivot_out %.3f does not match the profile composite %.3f (data out of sync?)" % [float(_tuning.get("hip_yaw_pivot_out", -1.0)), pivot_out])
+	if absf(float(_tuning.get("hip_yaw_pivot_in", -1.0)) - pivot_in) > 0.001:
+		_fail("match.json hip_yaw_pivot_in %.3f does not match the profile composite %.3f (data out of sync?)" % [float(_tuning.get("hip_yaw_pivot_in", -1.0)), pivot_in])
+	if absf(loco.core.hip_yaw_pivot_out - pivot_out) > 0.001:
+		_fail("core hip_yaw_pivot_out %.3f does not match the profile composite %.3f (the view core must be anatomy-driven)" % [loco.core.hip_yaw_pivot_out, pivot_out])
+	if absf(loco.core.hip_yaw_pivot_in - pivot_in) > 0.001:
+		_fail("core hip_yaw_pivot_in %.3f does not match the profile composite %.3f (the view core must be anatomy-driven)" % [loco.core.hip_yaw_pivot_in, pivot_in])
 
 	print("  profile limits (deg): knee<=%.0f hip=[-%.0f,%.0f] abd<=%.0f rot=[-%.0f,%.0f] ankle=[-%.0f,%.0f] twist<=%.0f elbow<=%.0f sh=[-%.0f,%.0f] spine=[-%.0f,%.0f] roll<=%.0f yaw<=%.0f neck=[-%.0f,%.0f] yaw<=%.0f" % [
 		rad_to_deg(_anatomy.limit("knee", "flexion")),
@@ -135,10 +171,18 @@ func _run() -> void:
 	_phase("reverse", 1.8, Vector2(4.0, 0), Vector2(1, 0), "", 0, false, false, true)
 	_phase("strafe", 1.6, Vector2(0, -3.0), Vector2(1, 0), "", 0, false)
 	_phase("backpedal", 1.6, Vector2(-2.0, 0), Vector2(1, 0), "", 0, false)
-	_phase("pass", 0.9, Vector2(1.0, 0), Vector2(1, 0), "pass", 1, false)
-	_phase("shot", 1.2, Vector2(1.0, 0), Vector2(1, 0), "shot", 2, false)
+	# The REAL kicks: an external core tuned exactly like foot_physics tunes the
+	# match's cores, driving the same strikes the simulation performs (foot, surface,
+	# boot speed, wind, rise and contact time from anim_meta + foot_physics' table).
+	_phase("pass", 0.9, Vector2(1.0, 0), Vector2(1, 0), "pass", 1, false, false, false,
+			{"surface": 1, "hint": 11.0, "wind": 0.36, "rise": 0.0, "contact": float(meta.get("pass", {}).get("contact", 0.393))})
+	_phase("shot", 1.2, Vector2(1.0, 0), Vector2(1, 0), "shot", 2, false, false, false,
+			{"surface": 0, "hint": 20.0, "wind": 0.62, "rise": 0.12, "contact": float(meta.get("shot", {}).get("contact", 0.533))})
 	_phase("header", 1.0, Vector2(0.5, 0), Vector2(1, 0), "header", 3, false)
 	_phase("cheer", 1.5, Vector2.ZERO, Vector2(1, 0), "", 6, true)
+	# A celebrating player standing on planted boots while his heading spins 180 deg
+	# (turning to the crowd): the boots must pivot on the grass, not wind the hips.
+	_phase("cheer_pivot", 2.2, Vector2.ZERO, Vector2(1, 0), "", 6, true, false, false, {}, true)
 
 	view.queue_free()
 	_print_result()
@@ -193,7 +237,12 @@ func _grab_bones() -> void:
 		if id < 0:
 			_fail("a joint bone is missing (the audit cannot measure)")
 
-func _state(vel: Vector2, face: Vector2, action: String, serial: int, t: float, celebrate: bool) -> Dictionary:
+func _state(vel: Vector2, face: Vector2, action: String, serial: int, t: float, celebrate: bool, loco = null) -> Dictionary:
+	var ball := _world + Vector3(5.0, 0.11, 1.0)
+	if loco != null:
+		# The kick phase plays the core's ball (the one the strike is solved
+		# against), already absolute in the world.
+		ball = Vector3(loco.ball_pos.x, loco.ball_pos.y, -loco.ball_pos.z)
 	return {
 		"velocity": vel,
 		"face": face,
@@ -217,19 +266,47 @@ func _state(vel: Vector2, face: Vector2, action: String, serial: int, t: float, 
 		"look": true,
 		"recv": false,
 		"expect": false,
-		"ball": _world + Vector3(5.0, 0.11, 1.0),
+		"ball": ball,
+		"loco": loco,
 	}
 
+# A core exactly like the simulation's: the same tuning path foot_physics uses
+# (match.json procedural_locomotion) and the same leg measurements the drawn body has.
+func _make_kick_core(kick: Dictionary, dir: Vector2) -> Core:
+	var c := Core.new()
+	FootPhysics.apply_tuning(c, _tuning)
+	var own = _view._loco.core
+	c.leg_length = own.leg_length
+	c.ankle_height = own.ankle_height
+	c.hip_half_width = own.hip_half_width
+	c.stance_half_width = own.stance_half_width
+	c.reset(Vector2(_world.x, -_world.z), Vector2(1, 0))
+	# The ball a metre ahead: the strike direction stays the body's heading, the
+	# way the sim aims a forward pass/shot.
+	c.set_ball(Vector3(_world.x + 1.0, 0.11, -_world.z + 0.0), Vector3.ZERO)
+	c.begin_kick(1, dir, float(kick.get("hint", 11.0)), float(kick.get("contact", 0.393)),
+			float(kick.get("wind", 0.36)), 0.2, float(kick.get("rise", 0.0)), int(kick.get("surface", 0)))
+	return c
+
 func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
-		action: String, serial: int, celebrate: bool, turning := false, reverse := false) -> void:
+		action: String, serial: int, celebrate: bool, turning := false, reverse := false,
+		kick := {}, spin := false) -> void:
 	var t := 0.0
 	_local = {}
-	# The hip-rotation / ankle-twist channels are new and enforced on the locomotion
-	# poses; the kick actions keep their authored surface yaw this pass and the cheer
-	# pose twists the pelvis over planted feet beyond the hip budget (pre-existing,
-	# now a recorded finding), so their new channels are measured and reported but
-	# do not fail (see the Phase 3 report).
-	_enforce_new = action == "" and not celebrate
+	_flight = ""
+	# The boot-yaw composite bounds for this phase: the footballer composites
+	# (hip ER/IR + ankle twist) on locomotion and cheer poses, the functional kick
+	# budget on kick poses — a flexed kicking hip rotates further than a standing one.
+	var is_kick := not kick.is_empty()
+	_kick_phase = is_kick
+	_phase_er = _anatomy.limit("hip", "external_rotation") + _anatomy.limit("ankle", "twist")
+	_phase_ir = _anatomy.limit("hip", "internal_rotation") + _anatomy.limit("ankle", "twist")
+	if is_kick:
+		_phase_er = _anatomy.limit("hip", "kick_external_rotation") + _anatomy.limit("ankle", "twist")
+		_phase_ir = _anatomy.limit("hip", "kick_internal_rotation") + _anatomy.limit("ankle", "twist")
+	var core = null
+	if is_kick:
+		core = _make_kick_core(kick, Vector2(1, 0))
 	while t < seconds:
 		var f := face
 		var v := vel
@@ -240,10 +317,24 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
 			# body (the gait_metrics reverse-180 scenario, pose side).
 			f = Vector2.from_angle(clampf((t - 0.6) / 0.6, 0.0, 1.0) * PI)
 			v = f * vel.length()
+		if spin:
+			# Standing celebration whose heading sweeps 180 deg: planted boots
+			# must pivot on the grass once the hip composite is used up.
+			f = Vector2.from_angle(clampf((t - 0.4) / 1.0, 0.0, 1.0) * PI)
+		if core != null:
+			# The simulation steps its own cores (the view renders them read-only).
+			core.step(DT, Vector2(_world.x, -_world.z), v, f)
+			if _flight == "" and core.kick_done:
+				# Ball flight at contact: the boot velocity FootContact receives
+				# and the strike sphere's touch on the ball. Printed for the
+				# phase report; the view-side pelvis work cannot move them.
+				var vel3: Vector3 = core.kick_velocity()
+				_flight = "boot %.1f m/s dir (%.2f, %.2f, %.2f)" % [
+						vel3.length(), vel3.x, vel3.y, vel3.z]
 		_world += Vector3(v.x, 0.0, -v.y) * DT
 		_view.position = _world
 		_view.rotation.y = atan2(f.x, -f.y)
-		_view.advance(DT, _state(v, f, action, serial, t, celebrate))
+		_view.advance(DT, _state(v, f, action, serial, t, celebrate, core))
 		t += DT
 		if fmod(t, 2.0 * DT) < DT:
 			_measure(name)
@@ -255,7 +346,9 @@ func _phase(name: String, seconds: float, vel: Vector2, face: Vector2,
 	for k in ["knee", "hipF", "hipE", "hipAbd", "hipER", "hipIR", "hipTot", "ankleD", "ankleP", "ankleTw", "elbow", "shF", "shE", "spineF", "spineE", "spineRoll", "spineYaw", "neckF", "neckYaw"]:
 		if _local.has(k):
 			parts.append("%s=%.0f" % [k, rad_to_deg(_local[k])])
-	print("  %-9s %s" % [name, " ".join(parts)])
+	if _flight != "":
+		parts.append("[%s]" % _flight)
+	print("  %-11s %s" % [name, " ".join(parts)])
 
 func _p(bone: int) -> Vector3:
 	return _skel.get_bone_global_pose(bone).origin
@@ -276,13 +369,6 @@ func _record(key: String, value: float, where: String) -> void:
 func _violation(key: String, value: float, bound: float, where: String, tol: float = TOL) -> void:
 	if value > bound + tol:
 		_fail("%s: %s %.1f deg exceeds the limit %.1f deg" % [where, key, rad_to_deg(value), rad_to_deg(bound)])
-
-# The new Phase 3 channels: enforced on locomotion poses, report-only during the kick
-# actions (their authored surface yaw stays this pass — see the Phase 3 report).
-func _violation2(key: String, value: float, bound: float, where: String, tol: float = TOL) -> void:
-	if value > bound + tol:
-		if _enforce_new:
-			_fail("%s: %s %.1f deg exceeds the limit %.1f deg" % [where, key, rad_to_deg(value), rad_to_deg(bound)])
 
 # Left-positive horizontal yaw from direction `p` to direction `f` (skeleton space).
 func _yaw_from_to(p: Vector3, f: Vector3) -> float:
@@ -328,14 +414,26 @@ func _measure(where: String) -> void:
 		# ANATOMICAL forward (the pose-delta frame, the same one the leg solver
 		# uses; the Bip01 pelvis bone's own X axis is authored tilted and cannot
 		# be used). The enforced bound is the COMPOSITE the solver constructs:
-		# hip internal/external rotation (footballer values) + the ankle's small
-		# transverse play. The split between the two joints is derived from the
-		# leg plane's knee-deviation direction and is reported as a diagnostic
-		# only: during swing reaches the plane direction couples with the leg's
-		# abduction tilt and is not a clean joint measure.
+		# on locomotion/cheer poses the footballer hip internal/external rotation
+		# + the ankle's small transverse play; on kick phases the FUNCTIONAL kick
+		# budget (a flexed kicking hip rotates further, data/body_profile.json).
+		# The split between the two joints is derived from the leg plane's
+		# knee-deviation direction and is reported as a diagnostic only: during
+		# swing reaches the plane direction couples with the leg's abduction tilt
+		# and is not a clean joint measure.
 		var pelvis_fwd := _skel.get_bone_global_pose(_pelvis).basis.orthonormalized() \
 				* _skel.get_bone_global_rest(_pelvis).basis.orthonormalized().inverse() * Vector3(1, 0, 0)
 		pelvis_fwd.y = 0.0
+		if _kick_phase and _view._rig != null:
+			# The kick phases cannot read the pelvis's frame back from the bone
+			# inside the same frame (Godot 4.7's bone-global cache returns the
+			# pelvis stale in headless runs — measured in the Phase 4 work:
+			# the legs' globals read fresh, the pelvis's own does not). The
+			# pelvis forward is therefore the rig's AUTHORED yaw — exactly the
+			# rotation the renderer draws — and the boot side stays goniometric
+			# (measured from the toe and ankle origins, which read fresh).
+			pelvis_fwd = Vector3(cos(_view._rig.pelvis_yaw_now()), 0.0,
+					-sin(_view._rig.pelvis_yaw_now()))
 		var boot3 := toe - ankle
 		var boot_h_sq := boot3.x * boot3.x + boot3.z * boot3.z
 		if pelvis_fwd.length_squared() > 0.000001 and boot3.length_squared() > 0.000001 \
@@ -346,13 +444,14 @@ func _measure(where: String) -> void:
 			var e := _yaw_from_to(pelvis_fwd, boot)
 			var side_l := 1.0 if i == 0 else -1.0
 			var extc := e * side_l
-			var bound: float = (_anatomy.limit("hip", "external_rotation") if extc >= 0.0 \
-					else _anatomy.limit("hip", "internal_rotation")) + _anatomy.limit("ankle", "twist")
+			var bound: float = _phase_er if extc >= 0.0 else _phase_ir
 			_record("hipTot", absf(extc), where)
 			# The boot-yaw composite carries one extra tolerance share: it is
-			# measured after the footfall spring, which trails the solved boot
-			# by a few degrees during fast swings (measured 5-6, one tick 17).
-			_violation2("hip_rotation_total", absf(extc), bound, where, TOL + deg_to_rad(3.0))
+			# measured after the footfall spring and the pelvis-open filter,
+			# which trail the solved boot by a few degrees during fast swings
+			# (measured 5-6, one tick 17; the pelvis-open filter lags a kick
+			# start by ~5 deg at its 0.09 s response).
+			_violation("hip_rotation_total", absf(extc), bound, where, TOL + deg_to_rad(3.0))
 			if extc >= 0.0:
 				_record("hipER", extc, where)
 			else:

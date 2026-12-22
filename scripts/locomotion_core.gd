@@ -42,9 +42,11 @@ var land_accel_max := 0.24         # maximum acceleration-based touchdown correc
 var side_limit := 0.28             # sideways error that forces a step while moving
 var idle_limit := 0.22             # distance from rest that forces a step when nearly still
 var turn_limit := 0.80             # foot yaw against body yaw (rad) that forces a step
-var hip_yaw_pivot := 1.0           # foot-yaw error the hip absorbs before a planted boot pivots on the ground
-                                   # (footballer hip IR 24 + ER 33 deg, data/body_profile.json). The step
-                                   # logic keeps requesting the step: this budget stays above turn_limit.
+var hip_yaw_pivot_out := 0.7156   # EXTERNAL composite a planted boot may be dragged before it pivots
+                                   # on the grass: footballer hip ER 33 + ankle twist 8 deg
+                                   # (data/body_profile.json; keep match.json in sync).
+var hip_yaw_pivot_in := 0.5585    # INTERNAL composite (footballer hip IR 24 + ankle twist 8 deg) —
+                                   # a human's toes cross the midline less far than they open out.
 var pivot_rate := 10.0            # rad/s a planted boot pivots on the grass (forefoot/heel pivot in a turn)
 var min_stance_time := 0.06
 var stretch_limit := 0.98         # request recovery steps before the support leg forces a deep pelvis drop
@@ -97,6 +99,7 @@ var start_xz := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
 var land_xz := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
 var start_yaw := PackedFloat32Array([0.0, 0.0])
 var land_yaw := PackedFloat32Array([0.0, 0.0])
+var kick_entry_yaw := 0.0              # the foot's yaw before the current kick (the view ramps from it)
 var lift := PackedFloat32Array([0.1, 0.1])
 var since_land := PackedFloat32Array([1.0, 1.0])
 
@@ -308,23 +311,30 @@ func _update_planted_heights(dt: float) -> void:
 # 1.6 rad (Phase 2 gait_metrics, reverse-180 "twisted ankle") — far beyond what a hip can
 # absorb (footballer IR 24 + ER 33 deg, data/body_profile.json). A human does not twist the
 # ankle there: he PIVOTS the boot on the grass — forefoot pivot when the foot trails the
-# body, heel pivot when it leads. Beyond hip_yaw_pivot the planted yaw chases the heading at
-# a bounded pivot rate. The budget can never undercut the step request: pivot_at stays above
-# turn_limit, so the foot still lifts the moment the anti-phase gate opens — the pivot only
-# protects the joint during the blocked window. Kicks never pivot: the plant beside the
-# ball is fixed by begin_kick and the strike geometry is solved against it.
+# body, heel pivot when it leads. Beyond the hip composite the planted yaw chases the heading
+# at a bounded pivot rate. The budget is ANATOMICAL and per direction: external (toes
+# opening out) uses the ER composite, internal (toes crossing the midline) the smaller IR
+# one — a hip cannot wind inward as far as it can open. Unlike the Phase 3 version this
+# budget sits BELOW the step request threshold (turn_limit): a standing body whose heading
+# spins (a celebrating player turning to the crowd) pivots his boots on the grass instead of
+# winding both hips past their budget, and a running turn still steps — displacement, lag and
+# reach requests release the feet independently of the yaw request. Kicks never pivot: the
+# plant beside the ball is fixed by begin_kick and the strike geometry is solved against it.
 func _update_planted_yaw(dt: float) -> void:
         if kick_foot >= 0:
                 return
-        var pivot_at := maxf(hip_yaw_pivot, turn_limit + 0.05)
         var body_yaw := fwd.angle()
         for i in 2:
                 if swinging[i] != 0:
                         continue
                 var off := wrapf(foot_yaw[i] - body_yaw, -PI, PI)
-                if absf(off) <= pivot_at:
+                # External on the foot's own side: the left boot turned left of the heading,
+                # the right boot right of it. +off is left-positive yaw, so off * side(i) > 0
+                # is external rotation for this foot.
+                var budget := hip_yaw_pivot_out if off * side(i) > 0.0 else hip_yaw_pivot_in
+                if absf(off) <= budget:
                         continue
-                var excess := absf(off) - pivot_at
+                var excess := absf(off) - budget
                 foot_yaw[i] = wrapf(foot_yaw[i] - signf(off) * minf(excess, pivot_rate * dt), -PI, PI)
 
 func _stance(sp: float) -> float:
@@ -792,6 +802,10 @@ func begin_kick(foot: int, dir: Vector2, boot_speed: float, t_contact: float, wi
         if foot < 0 or foot > 1:
                 return
         _set_surface(foot, surface)
+        # The yaw this foot carried into the kick: the view ramps the drawn boot from it
+        # to the strike yaw over the wind-up (a real passer opens the leg, he does not
+        # snap it). The simulation's own foot_yaw stays exact from the first tick.
+        kick_entry_yaw = foot_yaw[foot]
         kick_foot = foot
         kick_t = 0.0
         kick_contact_t = maxf(0.03, t_contact)

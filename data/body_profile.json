@@ -24,6 +24,10 @@
                         {
                                 "name": "Cejudo et al. 2019 (PMC6357869): age-related flexibility differences in youth soccer players 8-19y; CDC norms show ROM decline with age in adults",
                                 "used_for": ["age.peak_age", "age.loss_per_year_after", "age.min_scale"]
+                        },
+                        {
+                                "name": "Assumption band from kicking/passing kinematics literature (hip flexed >=45 deg): functional hip rotation during a kick measures ~50-70 deg ER; seated (90 deg flexion) clinical IR ~45 deg. Mid-band ER 60 / IR 45 used as the functional kick budget. Not a single-study mean.",
+                                "used_for": ["footballer.kick_external_rotation", "footballer.kick_internal_rotation"]
                         }
                 ]
         },
@@ -35,7 +39,7 @@
                         "adduction": 20,
                         "internal_rotation": 45,
                         "external_rotation": 45,
-                        "comment": "Sagittal clamps are applied to the hip->ankle direction by the leg IK. internal/external_rotation (footballer values below replace these) drive the knee-flexion plane's facing in the leg solver and the planted-foot pivot budget (locomotion_core.gd hip_yaw_pivot): a planted boot pivots on the grass once its yaw error exceeds what the hip can absorb."
+                        "comment": "Sagittal clamps are applied to the hip->ankle direction by the leg IK. internal/external_rotation (footballer values below replace these) drive the knee-flexion plane's facing in the leg solver and the planted-foot pivot budgets (locomotion_core.gd hip_yaw_pivot_out / hip_yaw_pivot_in = footballer ER+ankle twist and IR+ankle twist): a planted boot pivots on the grass once its yaw error exceeds what the hip can absorb, external more than internal."
                 },
                 "knee": {
                         "flexion": 135,
@@ -108,7 +112,9 @@
                 "_doc": "Football-specific overrides, measured on footballers, that replace the AAOS value entirely.",
                 "hip_internal_rotation": 24,
                 "hip_external_rotation": 33,
-                "source": "Figueroa-Mayordomo 2026: mean IR 21-26, ER 31-34 deg in amateur players; AAOS 45/45 overstates a footballer's hip rotation."
+                "kick_external_rotation": 60,
+                "kick_internal_rotation": 45,
+                "source": "Figueroa-Mayordomo 2026: mean IR 21-26, ER 31-34 deg in amateur players; AAOS 45/45 overstates a footballer's hip rotation. kick_*: functional rotation budget while the hip is flexed for a strike (inside/outside-of-boot surfaces); assumption band, see meta.sources."
         },
         "player_variation": {
                 "scale_min": 0.94,

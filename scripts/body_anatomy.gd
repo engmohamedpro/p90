@@ -47,6 +47,11 @@ const _DEFAULT_ALLOWANCE := {
 const _DEFAULT_FOOTBALLER := {
 	"hip_internal_rotation": 24.0,
 	"hip_external_rotation": 33.0,
+	# Functional rotation budget while the hip is flexed for a strike (inside/
+	# outside-of-boot surfaces). Assumption band from kicking kinematics literature,
+	# see data/body_profile.json meta.sources; not a single-study mean.
+	"kick_external_rotation": 60.0,
+	"kick_internal_rotation": 45.0,
 }
 
 var joints: Dictionary = {}          # joint -> dof -> EFFECTIVE radians (positive magnitudes)
@@ -75,7 +80,8 @@ func _configure_from(path: String, p_flexibility: float, age_years: float) -> vo
 			_merge_degrees(joints, root.get("joints", {}))
 			_merge_degrees(allow, root.get("allowance", {}))
 			var fb: Dictionary = root.get("footballer", {})
-			for key in ["hip_internal_rotation", "hip_external_rotation"]:
+			for key in ["hip_internal_rotation", "hip_external_rotation",
+					"kick_external_rotation", "kick_internal_rotation"]:
 				if fb.get(key) != null:
 					footballer[key] = float(fb[key])
 			var a: Dictionary = root.get("age", {})
@@ -92,6 +98,10 @@ func _configure_from(path: String, p_flexibility: float, age_years: float) -> vo
 		joints["hip"]["internal_rotation"] = float(footballer["hip_internal_rotation"])
 	if footballer.get("hip_external_rotation") != null:
 		joints["hip"]["external_rotation"] = float(footballer["hip_external_rotation"])
+	# The kick budgets ride through the same flexibility scaling as the norms below
+	# (they enter joints.hip as raw degrees; the loop converts them with the scale).
+	joints["hip"]["kick_external_rotation"] = float(footballer.get("kick_external_rotation", 60.0))
+	joints["hip"]["kick_internal_rotation"] = float(footballer.get("kick_internal_rotation", 45.0))
 	flexibility = clampf(p_flexibility, 0.8, 1.2)
 	age_scale = _age_scale_for(age_years, age_cfg)
 	var scale: float = flexibility * age_scale
