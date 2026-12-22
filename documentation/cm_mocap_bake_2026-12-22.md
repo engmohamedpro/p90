@@ -100,7 +100,10 @@ Speed bands (walk <= 1.9, jog <= 3.4, else run) align with
 data/match.json locomotion states. Each in-place clip is time-scaled every
 frame against its measured source speed (walk 1.1134, jog 3.0086, run
 4.3855 m/s), so root velocity and foot cadence stay synchronized while
-the player remains inside a band. Crossfade 0.18 s.
+the player remains inside a band. The kick is piecewise time-warped around
+the captured foot-speed peak (0.5 s into the source clip) so it lands on
+each action's authored contact fraction from `anim_meta.json`; wind-up and
+follow-through use separate rates. Crossfade 0.18 s.
 
 ## Known limitations / next steps
 

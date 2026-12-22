@@ -90,8 +90,14 @@ func _run() -> void:
 		view.advance(1.0 / 30.0, s)
 	check(cm.current_clip() == "cm_kick", "kick clip on a shot action (got '%s')" % cm.current_clip())
 	var scale: float = cm.animation_player.speed_scale
-	check(absf(scale - CLIP_LEN / KICK_LEN) < 0.01,
-		"kick time-scaled to the action length (scale %.3f, want %.3f)" % [scale, CLIP_LEN / KICK_LEN])
+	var expected_windup_scale := 0.5 / (KICK_LEN * 0.533)
+	check(absf(scale - expected_windup_scale) < 0.01,
+		"kick wind-up rate aligns the captured foot-speed peak with shot contact (got %.3f, want %.3f)" % [scale, expected_windup_scale])
+	for i in 20:
+		view.advance(1.0 / 30.0, s)
+	var expected_followthrough_scale := (CLIP_LEN - 0.5) / (KICK_LEN * (1.0 - 0.533))
+	check(absf(cm.animation_player.speed_scale - expected_followthrough_scale) < 0.02,
+		"kick follow-through rate changes after contact (got %.3f, want %.3f)" % [cm.animation_player.speed_scale, expected_followthrough_scale])
 
 	# After the action: locomotion resumes on its own.
 	_frames(view, 50, 3.2)

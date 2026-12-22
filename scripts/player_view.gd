@@ -1283,7 +1283,8 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
                 if kick:
                         if int(s.serial) != _cm_kick_serial:
                                 _cm_kick_serial = int(s.serial)
-                                _cm.play_kick(float(_meta.get(action, {}).get("length", 1.2)))
+                                var kick_meta: Dictionary = _meta.get(action, {})
+                                _cm.play_kick(float(kick_meta.get("length", 1.2)), float(kick_meta.get("contact", 0.533)))
                 else:
                         _cm.set_speed(speed, _phase)
                 _cm_kick_prev = _cm.is_kicking()

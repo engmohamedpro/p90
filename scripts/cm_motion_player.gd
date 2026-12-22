@@ -39,6 +39,10 @@ extends Node
 var _current := ""
 var _kicking := false
 var _suspended := true
+var _kick_elapsed := 0.0
+var _kick_action_length := 0.0
+var _kick_contact_time := 0.0
+var _active_kick_peak_time := 0.0
 
 
 func _ready() -> void:
@@ -121,19 +125,22 @@ func set_speed(speed_mps: float, phase := -1.0) -> void:
 	_suspended = false
 
 
-## One-shot kick, time-scaled so the clip spans the simulation's action
-## window: the captured boot peak (kick_peak_time in) then lands within
-## ~60-80 ms of every authored strike contact. Locomotion resumes from the
-## next set_speed() once tick() sees the clip end.
-func play_kick(action_length := 1.2) -> void:
+## Time-warp the captured kick around its measured boot-speed peak so
+## that peak lands exactly on the simulation action's contact fraction.
+## The clip is piecewise-linear in time: wind-up -> contact, then follow-through.
+func play_kick(action_length := 1.2, contact_fraction := 0.533) -> void:
 	if animation_player == null or action_length <= 0.0:
 		return
 	var clip := _clip("cm_kick")
 	if clip == null:
 		return
+	_kick_action_length = action_length
+	_kick_contact_time = action_length * clampf(contact_fraction, 0.05, 0.95)
+	_active_kick_peak_time = clampf(kick_peak_time, 0.01, clip.length - 0.01)
+	_kick_elapsed = 0.0
 	_kicking = true
 	_current = "cm_kick"
-	animation_player.speed_scale = clip.length / action_length
+	animation_player.speed_scale = _active_kick_peak_time / _kick_contact_time
 	animation_player.play("cm_kick", crossfade_time)
 
 
@@ -141,10 +148,24 @@ func play_kick(action_length := 1.2) -> void:
 func tick(delta: float) -> void:
 	if animation_player == null:
 		return
-	if _kicking and not animation_player.is_playing():
-		_kicking = false
-		animation_player.speed_scale = 1.0
-		_current = ""
+	if _kicking:
+		if not animation_player.is_playing():
+			_kicking = false
+			animation_player.speed_scale = 1.0
+			_current = ""
+		else:
+			var remaining := _kick_action_length - _kick_contact_time
+			if _kick_elapsed < _kick_contact_time:
+				animation_player.speed_scale = _active_kick_peak_time / _kick_contact_time
+			else:
+				animation_player.speed_scale = (animation_player.current_animation_length - _active_kick_peak_time) / maxf(remaining, 0.001)
+			animation_player.advance(delta)
+			_kick_elapsed += delta
+			if _kick_elapsed >= _kick_action_length:
+				_kicking = false
+				animation_player.speed_scale = 1.0
+				_current = ""
+			return
 	animation_player.advance(delta)
 
 
@@ -158,6 +179,9 @@ func suspend() -> void:
 	animation_player.speed_scale = 1.0
 	_current = ""
 	_kicking = false
+	_kick_elapsed = 0.0
+	_kick_action_length = 0.0
+	_kick_contact_time = 0.0
 	_suspended = true
 
 
