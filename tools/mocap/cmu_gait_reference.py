@@ -809,7 +809,61 @@ def build_calibration(gait_lib: dict, match: dict, anim: dict) -> dict:
     return {"generated": "2026-12-22", "rows": rows}
 
 
+def emit_gait_blend(gait_lib: dict, sprint_ms: float) -> dict:
+    """Compact runtime file for the in-game CMU curve blend (scripts/gait_reference.gd).
+
+    Only what the runtime consumes: four human-baseline channels anchored at the
+    measured walk/jog/run speeds, plus the game's sprint speed (for the arm-swing
+    design ramp above the last measured anchor). Regenerate after re-running the
+    extractor or whenever locomotion.sprint.speed changes in match.json:
+        python3 cmu_gait_reference.py --blend-only
+    """
+    classes = []
+    for cls in ("walk", "jog", "run"):
+        d = gait_lib[cls]
+        classes.append({
+            "label": cls,
+            "speed_ms": d["speed_ms_approx"]["median"],
+            "pelvis_yaw_pp_deg": d["pelvis_yaw_pp_deg"]["median"],
+            "arm_pitch_pp_deg": d["arm_pitch_pp_deg"]["median"],
+            "elbow_flexion_deg": d["elbow_flexion_med_deg"],
+            "trunk_lean_deg": d["trunk_lean_deg"]["median"],
+        })
+    out = {
+        "meta": {
+            "source": "derived from gait_library.json (CMU Graphics Lab Motion Capture Database)",
+            "generated_by": "tools/mocap/cmu_gait_reference.py --blend-only",
+            "sprint_speed_ms": round(sprint_ms, 3),
+            "channels": {
+                "pelvis_yaw_pp_deg": "pelvis yaw peak-to-peak over the gait cycle, deg",
+                "arm_pitch_pp_deg": "forearm sagittal pitch peak-to-peak (opposite-arm drive), deg",
+                "elbow_flexion_deg": "median elbow flexion, deg",
+                "trunk_lean_deg": "median trunk (hips->head) pitch, forward positive, deg",
+            },
+        },
+        "classes": classes,
+    }
+    with open(os.path.join(OUT_DIR, "gait_blend.json"), "w") as f:
+        json.dump(out, f, indent=1)
+    return out
+
+
 def main():
+    if "--blend-only" in sys.argv:
+        # Regenerate gait_blend.json from the committed gait_library.json (no BVH
+        # sources needed): the game-side contract is data-derived end to end.
+        with open(os.path.join(OUT_DIR, "gait_library.json")) as f:
+            committed = json.load(f)
+        gait_lib = {c: committed[c] for c in ("walk", "jog", "run")}
+        match, _ = load_game_data()
+        out = emit_gait_blend(gait_lib, match["locomotion"]["sprint"]["speed"])
+        print("wrote gait_blend.json from the committed gait_library.json:")
+        for c in out["classes"]:
+            print(f"  {c['label']:5s} speed {c['speed_ms']:.2f} m/s  pelvis_pp {c['pelvis_yaw_pp_deg']:5.1f} deg  "
+                  f"arm_pp {c['arm_pitch_pp_deg']:5.1f} deg  elbow {c['elbow_flexion_deg']:5.1f} deg  "
+                  f"lean {c['trunk_lean_deg']:5.1f} deg")
+        print(f"  sprint_speed_ms {out['meta']['sprint_speed_ms']}")
+        return
     os.makedirs(OUT_DIR, exist_ok=True)
     gait_clips = []
     for label in WALK_CLIPS + RUN_CLIPS:
@@ -882,6 +936,7 @@ def main():
     cal = build_calibration(lib, match, anim)
     with open(os.path.join(OUT_DIR, "calibration_report.json"), "w") as f:
         json.dump(cal, f, indent=1)
+    emit_gait_blend(lib, match["locomotion"]["sprint"]["speed"])
     print("\n=== calibration (game vs CMU) ===")
     for r in cal["rows"]:
         mark = "OK " if r["verdict"] == "in_band" else "!! "

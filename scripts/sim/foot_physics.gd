@@ -90,6 +90,14 @@ func _style(c, p, style: Dictionary, id: int) -> void:
 				swing if key.begins_with("swing") else (arm if key == "arm_swing_amount" else (
 				twist if key == "twist_amount" else (bob if key == "bob_max" else lean))))
 		c.set(key, clampf(tuned * factor, tuned * 0.75, tuned * 1.25))
+	# CMU curve blend: with gait_ref on, the flat amplitudes above are replaced by
+	# measured human baselines, so the same style factors ride on top of the HUMAN
+	# values instead (a signature is a deviation from a real human, not from a
+	# hand-tuned constant). Same +/-25% safety bound as the legacy fields.
+	c.arm_style = clampf(arm, 0.75, 1.25)
+	c.twist_style = clampf(twist, 0.75, 1.25)
+	c.lean_style = clampf(lean, 0.75, 1.25)
+
 
 # Leg proportions from stature, the same ones the picture measures from the skeleton.
 func _size(c, stature: float) -> void:

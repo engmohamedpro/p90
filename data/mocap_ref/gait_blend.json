@@ -1,0 +1,39 @@
+{
+ "meta": {
+  "source": "derived from gait_library.json (CMU Graphics Lab Motion Capture Database)",
+  "generated_by": "tools/mocap/cmu_gait_reference.py --blend-only",
+  "sprint_speed_ms": 5.84,
+  "channels": {
+   "pelvis_yaw_pp_deg": "pelvis yaw peak-to-peak over the gait cycle, deg",
+   "arm_pitch_pp_deg": "forearm sagittal pitch peak-to-peak (opposite-arm drive), deg",
+   "elbow_flexion_deg": "median elbow flexion, deg",
+   "trunk_lean_deg": "median trunk (hips->head) pitch, forward positive, deg"
+  }
+ },
+ "classes": [
+  {
+   "label": "walk",
+   "speed_ms": 1.273,
+   "pelvis_yaw_pp_deg": 23.1,
+   "arm_pitch_pp_deg": 30.6,
+   "elbow_flexion_deg": 24.5,
+   "trunk_lean_deg": -4.5
+  },
+  {
+   "label": "jog",
+   "speed_ms": 2.791,
+   "pelvis_yaw_pp_deg": 17.7,
+   "arm_pitch_pp_deg": 50.3,
+   "elbow_flexion_deg": 64.2,
+   "trunk_lean_deg": 0.75
+  },
+  {
+   "label": "run",
+   "speed_ms": 4.262,
+   "pelvis_yaw_pp_deg": 12.3,
+   "arm_pitch_pp_deg": 43.0,
+   "elbow_flexion_deg": 109.5,
+   "trunk_lean_deg": 4.8
+  }
+ ]
+}

@@ -855,6 +855,7 @@
     "arm_swing_amount": 0.8,
     "elbow_walk": 0.45,
     "elbow_run": 1.6,
+    "gait_ref_enabled": true,
     "legs_max_detail": 2,
     "upper_max_detail": 0,
     "clip_blend_time": 0.12,

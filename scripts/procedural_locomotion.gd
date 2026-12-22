@@ -31,7 +31,7 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var swing_time_stop := 0.30
 @export var swing_time_fast := 0.36
 @export var swing_time_per_speed := 0.025
-@export var lift_slow := 0.04
+@export var lift_slow := 0.07
 @export var lift_fast := 0.22
 @export var crouch_fast := 0.07
 ## Deprecated: swings now alternate at every speed; kept so old data loads.
@@ -91,6 +91,10 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var arm_swing_amount := 0.90
 @export var elbow_walk := 0.30
 @export var elbow_run := 1.10
+## CMU gait curve blend: when on (and data/mocap_ref/gait_blend.json loads), the
+## upper-body amplitudes above become speed-anchored measured human baselines;
+## the exported scalars are then the no-data fallback (scripts/gait_reference.gd).
+@export var gait_ref_enabled := true
 ## Shoulders turn against the pelvis by this many times the pelvis twist.
 @export var chest_counter := 1.1
 @export_group("Rig")
@@ -288,7 +292,7 @@ func push_tuning(c) -> void:
                         "land_accel_scale", "land_accel_max",
                         "side_limit", "idle_limit", "turn_limit", "hip_yaw_pivot_out", "hip_yaw_pivot_in", "pivot_rate", "min_stance_time",
                         "stretch_limit", "bob_max", "heel_rise_slow", "heel_rise_fast", "heel_strike_rise", "foot_flat_time",
-                        "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run",
+                        "lean_per_speed", "lean_max", "twist_amount", "arm_swing_amount", "elbow_walk", "elbow_run", "gait_ref_enabled",
                         "foot_mass", "kick_power", "max_foot_speed", "touch_reach",
                         "inside_yaw", "inside_fwd", "inside_side",
                         "outside_yaw", "outside_fwd", "outside_side",

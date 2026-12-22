@@ -11,6 +11,8 @@
 # half the stance length, or is too far sideways, or has turned too far from the body.
 extends RefCounted
 
+const GaitReference := preload("res://scripts/gait_reference.gd")
+
 # ---- tuning (ProceduralLocomotion exposes all of these) -------------------------------------
 var leg_length := 0.795            # hip to ankle, straight, metres (thigh + calf)
 var ankle_height := 0.085          # ankle above the sole
@@ -27,7 +29,8 @@ var swing_time_slow := 0.50        # seconds per swing at a walk
 var swing_time_stop := 0.30        # controlled recovery step when braking to a stand
 var swing_time_fast := 0.36        # ... and at a sprint (a real leg is off the ground about this long)
 var swing_time_per_speed := 0.025
-var lift_slow := 0.04              # foot clearance, metres
+var lift_slow := 0.07              # walk swing sole clearance, metres (CMU-measured ~0.088 leg
+                                   # lengths, band [0.065, 0.173]; match.json carries the same value)
 var lift_fast := 0.22
 var crouch_fast := 0.07            # pelvis lowered at sprint, metres
 var fly_speed := 5.2               # DEPRECATED: kept only so old data files load; the gait below no longer uses it
@@ -60,10 +63,23 @@ var heel_strike_rise := 0.033     # loading response: effective ankle lift at he
 var foot_flat_time := 0.16         # seconds from heel strike to the sole flat (the strike rise decays over this)
 var lean_per_speed := 0.020
 var lean_max := 0.26
-var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it
-var arm_swing_amount := 0.90       # rad at full stride
+var twist_amount := 0.20           # pelvis twist at full stride (rad); shoulders counter it.
+                                   # No-data fallback: with gait_ref on, the CMU anchors replace it
+                                   # (humans twist LESS at speed: walk 0.20 -> run 0.11 rad amplitude).
+var arm_swing_amount := 0.90       # rad at full stride (no-data fallback; see gait_ref)
 var elbow_walk := 0.30
 var elbow_run := 1.10
+# ---- CMU gait curve blend (data/mocap_ref/gait_blend.json) -------------------------------------
+# When enabled and the data file loads, the upper-body amplitudes above become
+# speed-anchored measured human baselines (walk/jog/run) via scripts/gait_reference.gd.
+# The flat constants stay as the no-data fallback; arm/twist/lean_style are the
+# per-player movement-signature multipliers applied on top of the HUMAN baseline
+# (set by foot_physics.gd _style), not on top of the constant.
+var gait_ref_enabled := true
+var arm_style := 1.0
+var twist_style := 1.0
+var lean_style := 1.0
+var gait_ref = null               # GaitReference.shared(), attached on first upper-body solve
 var foot_mass := 4.0               # effective striking mass (kg), used by FootContact
 var kick_power := 1.0              # scales the foot speed a kick can reach
 var max_foot_speed := 24.0         # m/s a boot can be swung at
@@ -756,17 +772,43 @@ func _upper_body(dt: float) -> void:
         var run_blend := smoothstep(1.8, 6.0, speed)
         # Keep the upper body alive at ordinary walking speed; arm swing follows the legs.
         var arm_drive := walk_drive * lerpf(0.60, 1.0, run_blend)
+        var torso_drive := walk_drive * lerpf(0.55, 1.0, run_blend)
+        # ---- CMU curve blend: swap the flat amplitudes for measured human baselines at
+        # this speed (pelvis twist falls with speed, arm swing follows the measured band,
+        # the trunk lean baseline is the captured hips->head pitch). Above the fastest
+        # measured anchor each channel has its own policy (see gait_reference.gd). The
+        # legacy constants remain the fallback when the data is absent or fails checks.
+        # With the data live, the hand-tuned speed scaling inside the drives is switched
+        # off (arm 0.60->1.0, torso 0.55->1.0): the anchors already carry the speed
+        # profile, scaling both would double-count it. Only the stand-still gate
+        # (walk_drive) remains.
+        var twist_amp := twist_amount
+        var arm_amp := arm_swing_amount
+        var elbow_target := lerpf(elbow_walk, elbow_run, run_blend)
+        var lean_base := lean_per_speed * speed
+        if gait_ref_enabled and gait_ref == null:
+                gait_ref = GaitReference.shared()
+        if gait_ref != null and gait_ref.ok:
+                twist_amp = gait_ref.pelvis_yaw_amp(speed, twist_amount) * twist_style
+                arm_amp = gait_ref.arm_swing_amp(speed, arm_swing_amount) * arm_style
+                var elbow_cm: float = gait_ref.elbow(speed, elbow_run) * arm_style
+                if elbow_cm == elbow_cm:      # not NAN (defensive: ok was checked)
+                        elbow_target = elbow_cm
+                var lean_cm: float = gait_ref.trunk_lean(speed, lean_per_speed * speed) * lean_style
+                if lean_cm == lean_cm:
+                        lean_base = lean_cm
+                arm_drive = walk_drive
+                torso_drive = walk_drive
         var f0 := (foot_xz[0] - pos).dot(fwd)
         var f1 := (foot_xz[1] - pos).dot(fwd)
         var span := maxf(0.2, stance_len * 0.6)
         var n0 := clampf(f0 / span, -1.0, 1.0)
         var n1 := clampf(f1 / span, -1.0, 1.0)
         # Opposite-arm gait: a forward leg drives its same-side arm backwards.
-        # The walk baseline gives a clear 0.3-0.4 rad swing at normal walking pace;
-        # running scales toward the configured full amplitude.
-        # Pelvic rotation must remain visible at walking speed; the high-speed ramp
-        # almost disabled it below jogging pace. The shoulders counter-rotate in PoseRig.
-        var torso_drive := walk_drive * lerpf(0.55, 1.0, run_blend)
+        # With the CMU blend on, the amplitude is the measured human arm pitch at this
+        # speed and the legacy drive scaling would double-count the speed profile.
+        # Pelvic rotation must remain visible at walking speed; the shoulders
+        # counter-rotate in PoseRig (chest_counter).
         # Phase 4 finding, closed: the stride twist is driven by foot lag, which has no gait
         # meaning while a kick is live (it pointed the wrong way mid-strike in the audit).
         # While kick_foot is set the gait twist is filtered to zero so the pose channels
@@ -775,17 +817,17 @@ func _upper_body(dt: float) -> void:
                 pelvis_yaw = lerpf(pelvis_yaw, 0.0, 1.0 - exp(-dt / 0.06))
                 torso_drive = 0.0
         else:
-                pelvis_yaw = -twist_amount * torso_drive * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
-        arm_swing[0] = -arm_swing_amount * arm_drive * n0
-        arm_swing[1] = -arm_swing_amount * arm_drive * n1
+                pelvis_yaw = -twist_amp * torso_drive * clampf((f0 - f1) / (span * 1.6), -1.0, 1.0)
+        arm_swing[0] = -arm_amp * arm_drive * n0
+        arm_swing[1] = -arm_amp * arm_drive * n1
         # Keep a little natural asymmetry without suppressing the forward arm drive.
         for k in 2:
                 if arm_swing[k] > 0.0:
                         arm_swing[k] *= 0.82
-        elbow = lerpf(elbow_walk, elbow_run, run_blend)
+        elbow = elbow_target
         var a_fwd := accel.dot(fwd)
         var a_side := accel.dot(_left(fwd))
-        lean_fwd = clampf(lean_per_speed * speed + 0.019 * a_fwd, -0.12, lean_max)
+        lean_fwd = clampf(lean_base + 0.019 * a_fwd, -0.12, lean_max)
         lean_side = clampf(0.015 * a_side + yaw_rate * smoothstep(1.8, 6.0, speed) * 0.055, -0.24, 0.24)   # + leans to the left, into the turn
         if kick_foot >= 0 and not kick_done:
                 # Lean toward the ball and bring the shoulders round with the swing.
