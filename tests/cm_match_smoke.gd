@@ -78,8 +78,14 @@ func _run() -> void:
 	# Sprint band.
 	_frames(view, 10, 4.6)
 	check(cm.current_clip() == "cm_run", "run band at 4.6 m/s (got '%s')" % cm.current_clip())
+	# PlayerView intentionally smooths root speed. First verify the CMU
+	# cadence follows that live filtered value, then verify it converges to the
+	# requested 4.6 m/s after the speed filter settles.
+	check(absf(cm.animation_player.speed_scale - (view._speed / 4.3855)) < 0.01,
+		"run cadence follows filtered root speed (scale %.3f, speed %.3f m/s)" % [cm.animation_player.speed_scale, view._speed])
+	_frames(view, 60, 4.6)
 	check(absf(cm.animation_player.speed_scale - (4.6 / 4.3855)) < 0.01,
-		"run cadence scales to 4.6 m/s root speed (got %.3f)" % cm.animation_player.speed_scale)
+		"run cadence converges to 4.6 m/s after speed smoothing (got %.3f)" % cm.animation_player.speed_scale)
 
 	# Strike: the kick clip, time-scaled to the simulation's shot window.
 	var s := _state(4.0)
