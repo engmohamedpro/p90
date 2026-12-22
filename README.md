@@ -34,6 +34,10 @@ godot --headless --path . --script res://tests/slow_motion_smoke.gd
 godot --headless --path . --script res://tests/body_debug_smoke.gd
 godot --headless --path . --script res://tests/body_proportions.gd
 godot --headless --path . --script res://tests/body_variation.gd
+godot --headless --path . --script res://tests/reaction_delays.gd
+godot --headless --path . --script res://tests/keeper_save_rate.gd
+godot --headless --path . --script res://tests/movement_styles.gd
+godot --headless --path . --script res://tests/match_perf.gd
 ```
 
 The online Supabase harness runs as a scene (it needs the booted autoloads):
