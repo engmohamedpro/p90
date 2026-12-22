@@ -28,6 +28,7 @@ var cores: Array = []
 var stats := {"strikes": 0, "touches": 0, "bumps": 0, "capped": 0}
 var _prev := PackedVector3Array()
 var _tuning: Dictionary = {}
+var _style_enabled := true
 
 func setup(sim, cfg: Dictionary) -> void:
 	_tuning = cfg.get("procedural_locomotion", {})
@@ -39,12 +40,56 @@ func setup(sim, cfg: Dictionary) -> void:
 	strike_friction = float(_tuning.get("strike_friction", strike_friction))
 	cores.clear()
 	var reference := float(cfg.get("anthropometry", {}).get("reference_height_m", 1.82))
+	var style: Dictionary = cfg.get("movement_style", {})
+	_style_enabled = bool(style.get("enabled", true)) and enabled
 	for i in 23:
 		var c := Core.new()
 		apply_tuning(c, _tuning)
 		cores.append(c)
 		_size(c, reference * (float(sim.players[i].r.get("height", 1.0)) if i < 22 else 0.99))
+		if i < 22:
+			_style(c, sim.players[i], style, i)
 	_prev.resize(22 * 4)
+
+# ---- per-player movement style (PLAYER_REALISM_PLAN Phase 6) --------------------------
+# Bodies already differ (height, mass); this gives each player a movement signature
+# built from his build and attributes plus a stable per-player jitter - every knob
+# lives in data/match.json movement_style. A tall heavy man lopes: longer stride,
+# slower cadence, more bob; a compact agile one takes light quick steps. Deterministic
+# per player id, so replays of the same match are identical, and the view renders the
+# same core the simulation steps, so what you see is what touched the ball.
+func _style(c, p, style: Dictionary, id: int) -> void:
+	if not _style_enabled or id >= 22:
+		return
+	var height := float(p.r.get("height", 1.0))
+	var mass := float(p.r.get("mass", 78.0)) / 78.0
+	var agility := clampf(float(p.r.get("accel", 4.5)) / 7.0, 0.0, 1.0)
+	var build := clampf((height - 1.0) * 6.0 + (mass - 1.0) * 0.6, -1.0, 1.0)
+	var j := clampf(float(style.get("jitter_gain", 0.5)), 0.0, 1.0)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = hash("gait-style|%d" % id)
+	var j_stride := (rnd.randf() * 2.0 - 1.0) * j
+	var j_swing := (rnd.randf() * 2.0 - 1.0) * j
+	var j_arm := (rnd.randf() * 2.0 - 1.0) * j
+	var j_twist := (rnd.randf() * 2.0 - 1.0) * j
+	var j_bob := (rnd.randf() * 2.0 - 1.0) * j
+	var j_lean := (rnd.randf() * 2.0 - 1.0) * j
+	var stride := 1.0 + (build + j_stride) * float(style.get("stride_gain", 0.06))
+	var swing := 1.0 + (build - agility + 0.5 + j_swing) * float(style.get("cadence_gain", 0.05))
+	var arm := 1.0 + (j_arm - build * 0.3) * float(style.get("arm_gain", 0.16))
+	var twist := 1.0 + j_twist * float(style.get("twist_gain", 0.12))
+	var bob := 1.0 + (j_bob + build) * float(style.get("bob_gain", 0.10))
+	var lean := 1.0 + (agility - 0.5 + j_lean) * float(style.get("lean_gain", 0.10))
+	# Safety: every multiplier stays within 25% of the tuned value the data gave,
+	# whatever match.json carries (absolute ceilings here would flatten the style on
+	# retuned data - the Phase 6 build tried that and every stride collapsed to one).
+	for key in ["stance_base", "land_lead_per_speed", "land_lead_max", "swing_time_slow", "swing_time_fast",
+			"swing_time_stop", "arm_swing_amount", "twist_amount", "bob_max", "lean_per_speed"]:
+		var tuned: float = float(c.get(key))
+		var factor: float = stride if key in ["stance_base", "land_lead_per_speed", "land_lead_max"] else (
+				swing if key.begins_with("swing") else (arm if key == "arm_swing_amount" else (
+				twist if key == "twist_amount" else (bob if key == "bob_max" else lean))))
+		c.set(key, clampf(tuned * factor, tuned * 0.75, tuned * 1.25))
 
 # Leg proportions from stature, the same ones the picture measures from the skeleton.
 func _size(c, stature: float) -> void:
@@ -57,6 +102,7 @@ func _size(c, stature: float) -> void:
 func refresh_body(sim, p, cfg: Dictionary) -> void:
 	if enabled and p.id >= 0 and p.id < 22:
 		_size(cores[p.id], float(cfg.get("anthropometry", {}).get("reference_height_m", 1.82)) * float(p.r.get("height", 1.0)))
+		_style(cores[p.id], p, cfg.get("movement_style", {}), p.id)
 	# Phase 5: the keeper's cores carry the set stance (feet ~75% of leg length apart
 	# whenever he is on his feet and slow); the blend itself lives in the core.
 	cores[p.id].keeper_set = 1.0 if p.is_gk else 0.0

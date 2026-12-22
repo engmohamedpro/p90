@@ -1157,5 +1157,15 @@
     "form_rating_weight": 0.28,
     "between_match_recovery_hours": 36,
     "attribute_variation": 0.055
+  },
+  "movement_style": {
+    "enabled": true,
+    "stride_gain": 0.06,
+    "cadence_gain": 0.05,
+    "arm_gain": 0.16,
+    "twist_gain": 0.12,
+    "bob_gain": 0.1,
+    "lean_gain": 0.1,
+    "jitter_gain": 0.5
   }
 }
