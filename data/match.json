@@ -812,6 +812,16 @@
       0.1
     ]
   },
+  "cm_mocap": {
+    "enabled": true,
+    "walk_max_speed": 1.9,
+    "jog_max_speed": 3.4,
+    "crossfade_time": 0.18,
+    "min_speed": 0.35,
+    "max_side": 0.6,
+    "kick_peak_time": 0.5,
+    "kick_actions": ["pass", "shot", "cross", "punt", "fake_shot"]
+  },
   "procedural_locomotion": {
     "enabled": true,
     "passive_contacts": true,

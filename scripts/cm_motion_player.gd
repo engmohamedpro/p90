@@ -5,11 +5,20 @@ extends Node
 ## The clips live inside models/P90_Character_Runtime/P90_Character_CMU.glb
 ## (baked by tools/mocap/cmu_retarget.py from real CMU mocap): cm_walk /
 ## cm_jog / cm_run are in-place loops, cm_kick is a one-shot. This component
-## picks the locomotion clip from the player's current speed and crossfades
-## between them; movement itself stays in the game's locomotion code.
+## picks the locomotion clip from the player's current speed, crossfades
+## between clips, and time-scales the kick so it spans the simulation's
+## action window.
 ##
-## Usage: attach under the character root, then call set_speed() every frame
-## with the player's planar speed, and play_kick() when they strike the ball.
+## The AnimationPlayer runs in MANUAL callback mode and is stepped from
+## tick(), so the clip is applied at one deterministic point in the frame —
+## the caller ticks it exactly where the base pose belongs, and the light
+## polish layers (head tracking, soft joints, ...) write after it.
+##
+## Usage (see PlayerView._cm_decide for the match integration):
+##   cm.set_speed(speed, phase)   # every frame the clips own the body
+##   cm.play_kick(action_length)   # on a strike action
+##   cm.tick(delta)                # apply the frame's pose
+##   cm.suspend()                  # the procedural rig takes the body back
 ##
 ## Speed bands align with data/match.json locomotion states (walk 1.01,
 ## jog 3.07, sprint 5.84 m/s).
@@ -19,10 +28,12 @@ extends Node
 ## walk/jog boundary and jog/run boundary, m/s
 @export var walk_max_speed: float = 1.9
 @export var jog_max_speed: float = 3.4
+## seconds into cm_kick where the captured boot speed peaks
+@export var kick_peak_time: float = 0.5
 
 var _current := ""
-var _last_locomotion := "cm_walk"
-var _last_speed := 0.0
+var _kicking := false
+var _suspended := true
 
 
 func _ready() -> void:
@@ -31,9 +42,11 @@ func _ready() -> void:
 	if animation_player == null:
 		push_error("CMMotionPlayer: no AnimationPlayer found")
 		return
+	# Manual stepping: tick() is the only place the clip is applied, so the
+	# frame's bone-write order is deterministic instead of tree-order luck.
+	animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for anim_name in ["cm_walk", "cm_jog", "cm_run", "cm_kick"]:
 		_set_loop(anim_name, anim_name != "cm_kick")
-	animation_player.animation_finished.connect(_on_animation_finished)
 
 
 func _set_loop(anim_name: String, loop: bool) -> void:
@@ -44,10 +57,34 @@ func _set_loop(anim_name: String, loop: bool) -> void:
 				Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 
 
-## Pick and play the locomotion clip for the current speed (m/s, planar).
-func set_speed(speed_mps: float) -> void:
-	_last_speed = speed_mps
-	if _current == "cm_kick":
+## All four baked clips reachable (guards a broken import before the match
+## commits 23 players to this model).
+func has_clips() -> bool:
+	if animation_player == null:
+		return false
+	var walk := false
+	var kick := false
+	for lib_name in animation_player.get_animation_library_list():
+		var lib := animation_player.get_animation_library(lib_name)
+		walk = walk or lib.has_animation("cm_walk")
+		kick = kick or lib.has_animation("cm_kick")
+	return walk and kick
+
+
+func _clip(anim_name: String) -> Animation:
+	for lib_name in animation_player.get_animation_library_list():
+		var lib := animation_player.get_animation_library(lib_name)
+		if lib.has_animation(anim_name):
+			return lib.get_animation(anim_name)
+	return null
+
+
+## Pick and play the locomotion clip for the current planar speed (m/s).
+## `phase` [0..1) is the gait cycle phase: on the first play after a
+## suspend the clip starts there, so the footfall pattern continues from
+## the procedural gait instead of restarting mid-stride.
+func set_speed(speed_mps: float, phase := -1.0) -> void:
+	if animation_player == null or _kicking:
 		return
 	var target := "cm_run"
 	if speed_mps <= walk_max_speed:
@@ -56,20 +93,63 @@ func set_speed(speed_mps: float) -> void:
 		target = "cm_jog"
 	if target == _current:
 		return
-	_last_locomotion = target
+	var from_procedural := _suspended
 	_current = target
-	animation_player.play(target, crossfade_time)
+	if from_procedural and phase >= 0.0:
+		# Hand-over from the rig: land on the matching footfall. The visual
+		# dissolve is the caller's capture/blend; no clip-to-clip fade needed.
+		animation_player.play(target)
+		var clip := _clip(target)
+		if clip != null:
+			animation_player.seek(clampf(phase, 0.0, 0.999) * clip.length)
+	else:
+		animation_player.play(target, crossfade_time)
+	_suspended = false
 
 
-## One-shot kick; locomotion resumes automatically when the clip ends.
-func play_kick() -> void:
-	if animation_player == null:
+## One-shot kick, time-scaled so the clip spans the simulation's action
+## window: the captured boot peak (kick_peak_time in) then lands within
+## ~60-80 ms of every authored strike contact. Locomotion resumes from the
+## next set_speed() once tick() sees the clip end.
+func play_kick(action_length := 1.2) -> void:
+	if animation_player == null or action_length <= 0.0:
 		return
+	var clip := _clip("cm_kick")
+	if clip == null:
+		return
+	_kicking = true
 	_current = "cm_kick"
+	animation_player.speed_scale = clip.length / action_length
 	animation_player.play("cm_kick", crossfade_time)
 
 
-func _on_animation_finished(_anim_name: StringName) -> void:
-	if _current == "cm_kick":
+## Step and apply the frame's pose. Manual mode makes this the only apply.
+func tick(delta: float) -> void:
+	if animation_player == null:
+		return
+	if _kicking and not animation_player.is_playing():
+		_kicking = false
+		animation_player.speed_scale = 1.0
 		_current = ""
-		set_speed(_last_speed)
+	animation_player.advance(delta)
+
+
+## Hand the body back to the procedural rig. The caller captures the pose
+## for the crossfade (RagdollBody.capture + blend) before or right after.
+func suspend() -> void:
+	if animation_player == null:
+		return
+	if animation_player.is_playing() or _current != "":
+		animation_player.stop()
+	animation_player.speed_scale = 1.0
+	_current = ""
+	_kicking = false
+	_suspended = true
+
+
+func is_kicking() -> bool:
+	return _kicking
+
+
+func current_clip() -> String:
+	return _current

@@ -98,9 +98,10 @@ data/match.json locomotion states. Crossfade 0.18 s.
 
 ## Known limitations / next steps
 
-- The baked clips are **in-place loops**; hooking them to the existing
-  match locomotion (state machine + speed-based blending, replacing the
-  procedural rig animation) is the next pass — CMMotionPlayer is the seam.
+- ~~The baked clips are **in-place loops**; hooking them to the existing
+  match locomotion~~ — done the same day, see
+  `cm_runtime_switch_2026-12-22.md`: the clips now drive the match through
+  CMMotionPlayer + the `cm_mocap` section in data/match.json.
 - Jog torso lean differs ~5 deg from the source (the 4-vs-3-bone spine);
   acceptable at gameplay camera distance. If it reads wrong in play, tune
   the Spine bind delta rather than the data.
