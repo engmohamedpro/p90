@@ -1317,8 +1317,8 @@ func _cm_upright(action: String) -> void:
         var k := smoothstep(0.5, 2.8, _speed) * smoothstep(0.55, 0.9, _local.x / maxf(0.01, _speed))
         if k < 0.01:
                 return
-        _twist(_waist, Vector3(0, 0, 1), 0.10 * k)
-        _twist(_spine, Vector3(0, 0, 1), 0.20 * k)
+        _twist(_waist, Vector3(0, 0, 1), 0.13 * k)
+        _twist(_spine, Vector3(0, 0, 1), 0.24 * k)
         if _neck >= 0:
                 _twist(_neck, Vector3(0, 0, 1), 0.10 * k)
 
