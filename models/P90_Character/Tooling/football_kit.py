@@ -84,7 +84,7 @@ def shorts(m, J):
         wt = float(smooth((1.00 - y) / 0.12))
         if leg == 0:                                   # the hip tube's front and back hang from the pelvis, not the swinging thighs
             wt *= 1.0 - 0.6 * min(1.0, abs(z - 0.035) / 0.12)
-        wsp = 0.25 * float(smooth((y - 1.07) / 0.05))
+        wsp = 0.6 * float(smooth((y - 0.98) / 0.14))
         if leg == 0:                                   # hip tube: blend the two thighs by side
             side = 0.5 + 0.5 * np.clip(x / 0.04, -1, 1)
             wl, wr = wt * side, wt * (1 - side)
