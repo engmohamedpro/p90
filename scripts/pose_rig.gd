@@ -377,6 +377,31 @@ func solve(dt: float, velocity: Vector2, face_dir: Vector2, ext_core, back: floa
         for i in 2:
                 _leg(c, i, back)
 
+# The captured clips own the legs and trunk, but their retargeted arms hang limp across the belly. This puts
+# the gait's arms back on top of the clip pose: the arm bones go to rest and _arm swings them against the
+# clip's own legs (swing[i] is the arm swing of arm i, from the opposite foot's reach).
+func solve_arms_only(dt: float, face_dir: Vector2, c, swing: Array, elbow: float) -> void:
+        if not ready_ok or c == null:
+                return
+        face = face_dir
+        _g = _root.global_position
+        _fw = Vector3(face.x, 0.0, -face.y)
+        _lw = Vector3(-face.y, 0.0, -face.x)
+        var saved := [float(c.arm_swing[0]), float(c.arm_swing[1])]
+        var saved_elbow: float = c.elbow
+        c.elbow = elbow
+        for i in 2:
+                c.arm_swing[i] = float(swing[i])
+                for b in [_clav[i], _uarm[i], _farm[i], _hand[i]]:
+                        _skel.set_bone_pose_rotation(b, _skel.get_bone_rest(b).basis.get_rotation_quaternion())
+                var bb := CH_ARM + i * 4
+                cur[bb + 3] = 0.0
+                tgt[bb + 3] = 0.0
+                _arm(c, i, dt)
+        c.arm_swing[0] = saved[0]
+        c.arm_swing[1] = saved[1]
+        c.elbow = saved_elbow
+
 func _to_rest() -> void:
         for k in _bones.size():
                 _skel.set_bone_pose_rotation(_bones[k], _rest_q[k])

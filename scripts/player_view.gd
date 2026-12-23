@@ -1310,6 +1310,7 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 # capture owns the body — they are tuned for the rig's own poses and would
 # fight the clip.
 func _cm_layers(dt: float, s: Dictionary, action: String) -> void:
+        _cm_arms(dt, s, action)
         _soft_joints(dt)
         if _head >= 0 and head_scale != 1.0:
                 _skel.set_bone_pose_scale(_head, Vector3.ONE * head_scale)
@@ -1407,3 +1408,25 @@ func _update_cloth(dt: float, velocity: Vector2) -> void:
                 m.set_shader_parameter("cloth_flutter", flutter)
                 m.set_shader_parameter("cloth_time", _clock)
                 m.set_shader_parameter("cloth_phase", _hem_phase)
+
+
+# Arms for the captured run: swung by the gait against the clip's own legs (see PoseRig.solve_arms_only).
+# Kicks keep the clip's arms, which carry the balance of the strike.
+func _cm_arms(dt: float, s: Dictionary, action: String) -> void:
+        if _rig == null or _skel == null or action != "":
+                return
+        var core = s.get("loco")
+        if core == null or _legs.size() < 2:
+                return
+        var pel := _skel.get_bone_global_pose(_pelvis).origin
+        var n := [0.0, 0.0]
+        for j in 2:
+                var foot := _skel.get_bone_global_pose(_legs[j][2]).origin
+                n[j] = clampf((foot.x - pel.x) / 0.42, -1.0, 1.0)
+        var sp := smoothstep(0.2, 7.0, _speed)
+        var amount: float = _rig.loco.arm_swing_amount
+        var swing := []
+        for j in 2:
+                var a: float = -amount * sp * float(n[j])
+                swing.append(a * 0.62 if a > 0.0 else a)
+        _rig.solve_arms_only(dt, s.face, core, swing, lerpf(0.6, 1.5, sp))
