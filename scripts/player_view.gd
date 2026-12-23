@@ -1314,11 +1314,11 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 func _cm_upright(action: String) -> void:
         if action != "":
                 return
-        var k := smoothstep(0.8, 4.5, _speed) * smoothstep(0.55, 0.9, _local.x / maxf(0.01, _speed))
+        var k := smoothstep(0.5, 2.8, _speed) * smoothstep(0.55, 0.9, _local.x / maxf(0.01, _speed))
         if k < 0.01:
                 return
-        _twist(_waist, Vector3(0, 0, 1), 0.07 * k)
-        _twist(_spine, Vector3(0, 0, 1), 0.15 * k)
+        _twist(_waist, Vector3(0, 0, 1), 0.10 * k)
+        _twist(_spine, Vector3(0, 0, 1), 0.20 * k)
         if _neck >= 0:
                 _twist(_neck, Vector3(0, 0, 1), 0.10 * k)
 
@@ -1432,15 +1432,17 @@ func _cm_arms(dt: float, s: Dictionary, action: String) -> void:
         var core = s.get("loco")
         if core == null or _legs.size() < 2:
                 return
-        var pel := _skel.get_bone_global_pose(_pelvis).origin
-        var n := [0.0, 0.0]
-        for j in 2:
-                var foot := _skel.get_bone_global_pose(_legs[j][2]).origin
-                n[j] = clampf((foot.x - pel.x) / 0.42, -1.0, 1.0)
-        var sp := smoothstep(0.2, 7.0, _speed)
+        # Antisymmetric stride phase from where the two feet are relative to each other: the pelvis bone
+        # sits behind the feet's centre in this skeleton, which biased both arms to the same side.
+        var fa := _skel.get_bone_global_pose(_legs[0][2]).origin
+        var fb := _skel.get_bone_global_pose(_legs[1][2]).origin
+        var reach := clampf((fa.x - fb.x) / 0.62, -1.0, 1.0)
+        var n := [reach, -reach]
+        var sp := smoothstep(0.2, 4.5, _speed)
         var amount: float = _rig.loco.arm_swing_amount
+        var swing_sp := smoothstep(0.2, 3.0, _speed)
         var swing := []
         for j in 2:
-                var a: float = -amount * sp * float(n[j])
-                swing.append(a * 0.62 if a > 0.0 else a)
-        _rig.solve_arms_only(dt, s.face, core, swing, lerpf(0.6, 1.5, sp))
+                var a: float = -amount * swing_sp * float(n[j])
+                swing.append(a * 0.55 if a > 0.0 else a * 1.15)
+        _rig.solve_arms_only(dt, s.face, core, swing, lerpf(0.9, 1.6, sp))
