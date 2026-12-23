@@ -262,8 +262,8 @@ func _header(variant: String, jump: float, t: float, c: float, length: float, si
 		rig.hand(1, 0.55 * k, 1.35 * k - 0.25 * k * air, -0.20 * k, 0.9 * air)
 	else:
 		# Arms out for balance, flung back with the head.
-		rig.hand(0, -0.05 * k, 1.50 * k, 0.62 * k, 0.85 * air)
-		rig.hand(1, -0.05 * k, 1.50 * k, -0.62 * k, 0.85 * air)
+		rig.hand(0, -0.05 * k, 1.28 * k, 0.46 * k, 0.85 * air)
+		rig.hand(1, -0.05 * k, 1.28 * k, -0.46 * k, 0.85 * air)
 	rig.body(h, 0.0, 0.0, pitch, 0.0, 0.0)
 	var arch := -0.34 * windup + 0.55 * snap
 	if variant == "down":
@@ -288,9 +288,9 @@ func _tackle(variant: String, side: float, t: float, c: float, length: float) ->
 	rig.trunk(0.12 * reach, 0.0, 0.0, 0.12 * reach)
 	rig.foot(leg, tx, 0.10 * k, tz + lat * 0.05 * k, reach, 0.0)
 	# Hands out to the sides for balance, or up for a block.
-	var out := 0.55 if variant != "block" else 0.30
-	rig.hand(0, 0.15 * k, 1.05 * k, out * k, 0.8 * reach)
-	rig.hand(1, 0.15 * k, 1.05 * k, -out * k, 0.8 * reach)
+	var out := 0.42 if variant != "block" else 0.28
+	rig.hand(0, 0.20 * k, 0.95 * k, out * k, 0.8 * reach)
+	rig.hand(1, 0.20 * k, 0.95 * k, -out * k, 0.8 * reach)
 	# The standing boot is planted beside the ball while the other leg goes through.
 	rig.foot(other, 0.0, 0.0, -lat * 0.2 * k, reach, 0.0, true)
 
