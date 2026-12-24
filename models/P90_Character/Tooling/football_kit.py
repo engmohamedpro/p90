@@ -80,16 +80,18 @@ def shorts(m, J):
     pos, nrm, col, jnt, wgt = [], [], [], [], []
     tris = []
 
+    FRONT_BACK = 0.3
+
     def weights(x, y, z, leg):
+        # One weight field over space, independent of which tube a vertex belongs to: the hip tube's bottom
+        # ring and the leg tubes' top rings are the same line in space, and giving them different weights
+        # (hard left/right thigh on one, a blend on the other) tore the crotch open when a thigh lifted
+        # (audited at 10x edge stretch). Pelvis above, thigh below, left/right by x with a soft centre line.
         wt = float(smooth((1.00 - y) / 0.12))
-        if leg == 0:                                   # the hip tube's front and back hang from the pelvis, not the swinging thighs
-            wt *= 1.0 - 0.6 * min(1.0, abs(z - 0.035) / 0.12)
+        wt *= 1.0 - FRONT_BACK * min(1.0, abs(z - 0.035) / 0.12)
         wsp = 0.6 * float(smooth((y - 0.98) / 0.14))
-        if leg == 0:                                   # hip tube: blend the two thighs by side
-            side = 0.5 + 0.5 * np.clip(x / 0.04, -1, 1)
-            wl, wr = wt * side, wt * (1 - side)
-        else:
-            wl, wr = (wt, 0.0) if leg > 0 else (0.0, wt)
+        side = float(smooth(0.5 + 0.5 * np.clip(x / 0.07, -1, 1)))
+        wl, wr = wt * side, wt * (1 - side)
         w = [1.0 - wt - wsp, wl, wr, wsp]
         j = [slot["pelvis"], slot["thigh_l"], slot["thigh_r"], slot["spine_01"]]
         return j, w
@@ -313,14 +315,117 @@ def boots(m, J):
              uv2=np.array(new_u2), color=np.zeros((len(new_p), 4)))
 
 
+SMOOTH_ITERS = 30
+
+
+def transfer_body_weights(garment, body, mask, k=10):
+    """Re-skin the masked garment vertices from the nearest body-skin vertices.
+
+    The stock shirt jumps from 91% upper arm to 71% spine across a few millimetres at the armhole, so lifting an
+    arm stretched those triangles up to 9x (the armpit tears and the shoulder 'sponges'). The body's own skin
+    weights are smooth there, so the cloth borrows them: inverse-distance blend of the k nearest body vertices,
+    top four influences kept."""
+    names = list(dict.fromkeys(garment.joint_names + body.joint_names))
+    col = {n: i for i, n in enumerate(names)}
+
+    def dense(mesh):
+        d = np.zeros((len(mesh.pos), len(names)), np.float32)
+        remap = np.array([col[n] for n in mesh.joint_names])
+        for c in range(4):
+            np.add.at(d, (np.arange(len(mesh.pos)), remap[mesh.joints[:, c]]), mesh.weights[:, c])
+        return d, remap
+
+    bd, _ = dense(body)
+    gd, _ = dense(garment)
+    src = np.flatnonzero(mask)
+    for v in src:
+        dist = np.linalg.norm(body.pos - garment.pos[v], axis=1)
+        near = np.argpartition(dist, k)[:k]
+        w = 1.0 / (dist[near] + 0.004)
+        gd[v] = (bd[near] * w[:, None]).sum(0) / w.sum()
+    # Laplacian smoothing over the welded mesh so no neighbouring pair keeps a hard weight step.
+    key = {}
+    for i, p in enumerate(np.round(garment.pos, 4)):
+        key.setdefault(tuple(p), []).append(i)
+    group = np.zeros(len(garment.pos), np.int64)
+    for gi, members in enumerate(key.values()):
+        group[members] = gi
+    nb = [set() for _ in range(len(key))]
+    for tri in garment.idx:
+        for a in range(3):
+            ga, gb = group[tri[a]], group[tri[(a + 1) % 3]]
+            if ga != gb:
+                nb[ga].add(gb)
+                nb[gb].add(ga)
+    gw = np.zeros((len(key), gd.shape[1]), np.float32)
+    for gi, members in enumerate(key.values()):
+        gw[gi] = gd[members].mean(0)
+    movable = np.zeros(len(key), bool)
+    movable[group[src]] = True
+    for _ in range(SMOOTH_ITERS):
+        new = gw.copy()
+        for gi in np.flatnonzero(movable):
+            if nb[gi]:
+                new[gi] = 0.4 * gw[gi] + 0.6 * gw[list(nb[gi])].mean(0)
+        gw = new
+    gd[src] = gw[group[src]]
+    own = {n: i for i, n in enumerate(garment.joint_names)}
+    for v in src:
+        top = np.argsort(-gd[v])[:4]
+        w = gd[v][top]
+        w = w / w.sum()
+        # keep only joints the garment's own skin knows about
+        slots = [own[names[t]] if names[t] in own else 0 for t in top]
+        garment.joints[v] = slots
+        garment.weights[v] = w
+
+
+def fix_boot_weights(shoes, lo=0.075, span=0.07):
+    """The stock shoe skin keeps ~26% calf weight on the sole and 56% at ankle height, so the whole boot
+    (studs included) bends with the shin whenever the foot flexes.  Below the ankle the boot belongs to the
+    foot and toe only; the calf takes over smoothly up the collar."""
+    names = shoes.joint_names
+    for v in range(len(shoes.pos)):
+        y = float(shoes.pos[v, 1])
+        target = float(smooth((y - lo) / span))
+        w = {}
+        for c in range(4):
+            if shoes.weights[v, c] > 1e-5:
+                n = names[shoes.joints[v, c]]
+                w[n] = w.get(n, 0.0) + float(shoes.weights[v, c])
+        calf = sum(x for n, x in w.items() if n.startswith("calf"))
+        rest = {n: x for n, x in w.items() if not n.startswith("calf")}
+        calf_name = next((n for n in w if n.startswith("calf")), None)
+        if calf_name is None:
+            continue
+        side = calf_name[-2:]                       # "_l" or "_r"
+        if not rest:
+            rest = {n: 1.0 for n in names if n == "foot" + side}
+        tot = sum(rest.values())
+        out = {n: x / tot * (1.0 - target) for n, x in rest.items()}
+        out[calf_name] = target
+        top = sorted(out.items(), key=lambda kv: -kv[1])[:4]
+        t = sum(x for _, x in top)
+        for c in range(4):
+            if c < len(top):
+                shoes.joints[v, c] = names.index(top[c][0])
+                shoes.weights[v, c] = top[c][1] / t
+            else:
+                shoes.weights[v, c] = 0.0
+
+
 def build(doc, buf):
     """Reshape the four kit meshes in place inside `doc`/`buf`. Call before renaming bones."""
     J = joint_positions(doc, buf)
     parts = {name: GlbMesh(doc, buf, name) for name in ("shorts", "polo_shirt", "socks", "shoes")}
     shorts(parts["shorts"], J)
     shirt(parts["polo_shirt"], J)
+    body = GlbMesh(doc, buf, "Human_export")
+    sh = parts["polo_shirt"]
+    transfer_body_weights(sh, body, (sh.pos[:, 1] > 1.22) | (np.abs(sh.pos[:, 0]) > 0.19) & (sh.pos[:, 1] > 1.05))
     socks(parts["socks"], J)
     boots(parts["shoes"], J)
+    fix_boot_weights(parts["shoes"])
     for mesh in parts.values():
         mesh.commit(doc, buf)
     doc["buffers"][0]["byteLength"] = len(buf)
