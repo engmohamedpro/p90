@@ -1309,18 +1309,45 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 # posture, receive reach, keeper stance, silhouette lifts) stay off while the
 # capture owns the body — they are tuned for the rig's own poses and would
 # fight the clip.
-# The CMU runs are a hunched, head-down sprint. Stand the trunk and head up a little as the player gets
-# faster so a footballer scans the pitch instead of folding over his hips.
+# The CMU runs are a hunched, head-down, curled-spine capture: the trunk bends like a "B" and the clip's
+# spine rotations blend softly into each other, which reads as a sponge. A footballer runs with a stiff,
+# upright trunk: a straight spine with one controlled forward lean (a few degrees walking, ~12 deg sprinting),
+# the head level and the eyes up. So while the clip owns plain forward locomotion the spine chain is pulled
+# onto its straight rest pose (keeping only a little of the clip's own twist and sway for the arm-swing
+# counter-rotation) and the lean is added back as a single deliberate pitch spread over the chain.
 func _cm_upright(action: String) -> void:
         if action != "":
                 return
-        var k := smoothstep(0.5, 2.8, _speed) * smoothstep(0.55, 0.9, _local.x / maxf(0.01, _speed))
+        var k := smoothstep(0.4, 1.6, _speed) * smoothstep(0.5, 0.85, _local.x / maxf(0.01, _speed))
         if k < 0.01:
                 return
-        _twist(_waist, Vector3(0, 0, 1), 0.13 * k)
-        _twist(_spine, Vector3(0, 0, 1), 0.24 * k)
-        if _neck >= 0:
-                _twist(_neck, Vector3(0, 0, 1), 0.10 * k)
+        var chain := [_waist, _spine, _skel.find_bone("Bip01 Spine2"), _neck, _head]
+        var keep := [0.30, 0.30, 0.30, 0.15, 0.10]
+        for i in chain.size():
+                var bone: int = chain[i]
+                if bone < 0:
+                        continue
+                var rest := _skel.get_bone_rest(bone).basis.get_rotation_quaternion()
+                var cur := _skel.get_bone_pose_rotation(bone)
+                _skel.set_bone_pose_rotation(bone, rest.slerp(cur, lerpf(1.0, float(keep[i]), k)))
+        # The straight spine now inherits whatever the clip does to the pelvis (the run clip pitches it a long
+        # way forward), so measure the real trunk axis and drive it to the wanted lean in the body frame.
+        var lean := 0.04 + 0.19 * smoothstep(1.2, 7.0, _speed)
+        var s2 := _skel.find_bone("Bip01 Spine2")
+        var base := _skel.get_bone_global_pose(_waist).origin
+        var top := _skel.get_bone_global_pose(_neck).origin
+        var axis := top - base
+        var pitch := atan2(axis.x, axis.y)                  # +X is forward: positive is leaning forward
+        var fix := clampf((lean - pitch) * k, -0.9, 0.9)    # positive = lean less... applied below as extension
+        _twist(_waist, Vector3(0, 0, 1), -fix * 0.30)
+        _twist(_spine, Vector3(0, 0, 1), -fix * 0.40)
+        if s2 >= 0:
+                _twist(s2, Vector3(0, 0, 1), -fix * 0.30)
+        # Head level with the horizon whatever the trunk does.
+        var tilt := atan2((_skel.get_bone_global_pose(_head).origin - _skel.get_bone_global_pose(_neck).origin).x,
+                        (_skel.get_bone_global_pose(_head).origin - _skel.get_bone_global_pose(_neck).origin).y)
+        _twist(_neck, Vector3(0, 0, 1), clampf(tilt * 0.5, -0.5, 0.5) * k)
+        _twist(_head, Vector3(0, 0, 1), clampf(tilt * 0.4, -0.5, 0.5) * k)
 
 func _cm_layers(dt: float, s: Dictionary, action: String) -> void:
         _cm_arms(dt, s, action)
