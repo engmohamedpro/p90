@@ -20,3 +20,12 @@ After a mesh rebuild: `python3 models/P90_Character/Tooling/make_player01_glb.py
 chest depth +3 cm, neck +8%, thighs +7%, calves +6%), applied identically to the body, shirt, shorts and socks so the
 cloth keeps its clearance. Joints do not move, so animation and IK are unchanged. Shoulder and hip skin weights of
 the body are Laplacian-smoothed (`smooth_skin_weights`).
+
+## Skin poking through the shorts (tools/audit/poke.py)
+
+`poke.py` counts body-skin vertices that end up outside a garment after a pose that was not outside at rest.
+The old shorts used their own hand-made weights, so a thigh in motion came straight through the cloth
+(60–90 pokes up to ~10 cm; visible as large holes while walking). The shorts are now skinned from the body
+(`transfer_body_weights`, `keep_own=0`) and kept 3 cm off the skin (`clearance=0.03`), which reads as loose
+football shorts. The nearest-vertex metric is noisy near the crotch (it can pick the other leg), so the
+real close-up render (walk, run) is the final check.

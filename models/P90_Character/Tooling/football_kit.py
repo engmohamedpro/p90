@@ -317,10 +317,11 @@ def boots(m, J):
 
 SMOOTH_ITERS = 30
 CLEARANCE = 0.012
+SHORTS_OWN = 0.0   # shorts take the body's skin weights outright (audited: tools/audit/poke.py)
 BODY_SMOOTH = 8
 
 
-def transfer_body_weights(garment, body, mask, k=10):
+def transfer_body_weights(garment, body, mask, k=10, iters=None, keep_own=0.0, clearance=None):
     """Re-skin the masked garment vertices from the nearest body-skin vertices.
 
     The stock shirt jumps from 91% upper arm to 71% spine across a few millimetres at the armhole, so lifting an
@@ -347,10 +348,11 @@ def transfer_body_weights(garment, body, mask, k=10):
         # the chest, which the old (different) weights hid. Keep it at least CLEARANCE outside the skin.
         nn = near[np.argmin(dist[near])]
         gap = float(np.dot(garment.pos[v] - body.pos[nn], body.nrm[nn]))
-        if gap < CLEARANCE:
-            garment.pos[v] = garment.pos[v] + body.nrm[nn] * (CLEARANCE - gap)
+        cl = CLEARANCE if clearance is None else clearance
+        if gap < cl:
+            garment.pos[v] = garment.pos[v] + body.nrm[nn] * (cl - gap)
         w = 1.0 / (dist[near] + 0.004)
-        gd[v] = (bd[near] * w[:, None]).sum(0) / w.sum()
+        gd[v] = (1.0 - keep_own) * (bd[near] * w[:, None]).sum(0) / w.sum() + keep_own * gd[v]
     # Laplacian smoothing over the welded mesh so no neighbouring pair keeps a hard weight step.
     key = {}
     for i, p in enumerate(np.round(garment.pos, 4)):
@@ -370,7 +372,7 @@ def transfer_body_weights(garment, body, mask, k=10):
         gw[gi] = gd[members].mean(0)
     movable = np.zeros(len(key), bool)
     movable[group[src]] = True
-    for _ in range(SMOOTH_ITERS):
+    for _ in range(SMOOTH_ITERS if iters is None else iters):
         new = gw.copy()
         for gi in np.flatnonzero(movable):
             if nb[gi]:
@@ -518,6 +520,9 @@ def build(doc, buf):
         need = CLEARANCE + 0.012 * float((abs(sh.pos[v, 0]) > 0.14 and sh.pos[v, 1] > 1.2) or sh.pos[v, 1] > 1.42)
         if gap < need:
             sh.pos[v] = sh.pos[v] + body.nrm[nn] * (need - gap)
+    # The shorts are skinned like the skin they cover: any weights of their own let the thighs push through them as soon as a leg moves.
+    sg = parts["shorts"]
+    transfer_body_weights(sg, body, np.ones(len(sg.pos), bool), k=6, iters=2, keep_own=SHORTS_OWN, clearance=0.03)
     transfer_body_weights(sh, body, ((np.abs(sh.pos[:, 0]) > 0.15) & (sh.pos[:, 1] > 1.20)) | (sh.pos[:, 1] > 1.47))
     socks(parts["socks"], J)
     boots(parts["shoes"], J)
