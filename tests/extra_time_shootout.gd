@@ -37,7 +37,7 @@ func _init() -> void:
 			fails += 1; print("FAIL seed %d shootout despite a winner" % seed)
 		if kinds.has("shootout") and abs(sim.shootout_score(0) - sim.shootout_score(1)) == 0:
 			fails += 1; print("FAIL seed %d shootout ended level" % seed)
-		print("  seed %d: %d-%d period %d et=%s pens=%s winner=%d" % [seed, sim.score[0], sim.score[1], sim.period, kinds.has("extra_time"), kinds.has("shootout"), sim.shootout_winner])
+		print("  seed %d: %d-%d period %d et=%s pens=%s winner=%d kicks=%s" % [seed, sim.score[0], sim.score[1], sim.period, kinds.has("extra_time"), kinds.has("shootout"), sim.shootout_winner, str(sim.shootout.get("kicks", ""))])
 	if went_et == 0:
 		fails += 1; print("FAIL no seed reached extra time")
 	print("ET-SHOOTOUT-PASS" if fails == 0 else "ET-SHOOTOUT-FAIL")

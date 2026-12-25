@@ -998,6 +998,9 @@ func stagger(p: SimPlayer, push: Vector2) -> void:
 	start_action(p, clip, 1.2)
 
 func start_restart(type: String, team: int, spot: Vector2, indirect: bool = false) -> void:
+	if not shootout.is_empty() and bool(shootout.get("live", false)) and type != "penalty":
+		_shootout_result(false)
+		return
 	phase = "restart"
 	phase_t = 0.0
 	spot.x = clampf(spot.x, -HL, HL)
@@ -1099,6 +1102,9 @@ func _net() -> void:
 		net_hit = {"at": ball.pos, "speed": hit, "serial": int(net_hit.get("serial", 0)) + 1}
 
 func score_goal(team: int) -> void:
+	if not shootout.is_empty():
+		_shootout_result(bool(shootout.get("live", false)) and ball.last_team == team and team == int(shootout.team))
+		return
 	score[team] += 1
 	stats[team].goals += 1
 	if not last_shot.is_empty() and last_shot.team == team:
@@ -1121,6 +1127,7 @@ func score_goal(team: int) -> void:
 func step(dt: float) -> void:
 	var ball_before: Vector3 = ball.pos
 	_step_inner(dt)
+	_shootout_watch(dt)
 	feet.step(self, dt, ball_before)
 
 func _step_inner(dt: float) -> void:
@@ -1177,7 +1184,7 @@ func _step_inner(dt: float) -> void:
 		added_time_announced = true
 		var added_minutes: int = maxi(1, ceili(added_time_seconds / 60.0))
 		events.append(["added_time", "ADDED TIME +%d" % added_minutes])
-	if clock >= limit + added_time_seconds and phase != "goal" and absf(ball.pos.x) < 30.0:
+	if shootout.is_empty() and clock >= limit + added_time_seconds and phase != "goal" and absf(ball.pos.x) < 30.0:
 		var tied: bool = int(score[0]) == int(score[1])
 		if period == 1:
 			phase = "halftime"
@@ -1277,7 +1284,7 @@ func _period_limit() -> float:
 func _begin_shootout() -> void:
 	phase = "shootout"
 	phase_t = 0.0
-	shootout = {"kicks": [[], []], "taker": 0, "t": 0.0, "winner": -1, "next": [0, 0]}
+	shootout = {"kicks": [[], []], "taker": 0, "t": 0.0, "winner": -1, "next": [0, 0], "live": false}
 	events.append(["shootout", "PENALTY SHOOTOUT"])
 	for p in players:
 		end_action(p)
@@ -1322,39 +1329,96 @@ func _shootout_taker(team: int) -> SimPlayer:
 	return order[idx]
 
 func _step_shootout(dt: float) -> void:
+	# Between kicks: the ball settles in the net, everyone else waits in the centre circle.
+	ball.integrate(dt)
+	_net()
+	ball.woodwork = 0.0
+	keeper.update_motion_only(self, dt)
+	_update_actions(dt)
 	_move(dt)
+	_park_shootout_players(-1)
 	shootout.t += dt
-	if shootout.t < 3.2 or int(shootout.winner) >= 0:
+	if int(shootout.winner) >= 0:
+		if shootout.t > 3.0:
+			phase = "fulltime"
+			phase_t = 0.0
+			events.append(["full", "FULL TIME"])
 		return
-	shootout.t = 0.0
-	var team: int = int(shootout.taker)
-	var taker: SimPlayer = _shootout_taker(team)
-	var keeper_p: SimPlayer = players[0]
+	if shootout.t > 3.5:
+		_shootout_setup(int(shootout.taker))
+
+# Everyone but the taker and the defending keeper stands in the centre circle.
+func _park_shootout_players(taker_id: int) -> void:
+	var kicking: int = int(shootout.get("team", int(shootout.taker)))
+	var i := 0
 	for p in players:
-		if p.team != team and p.is_gk:
-			keeper_p = p
-	var comp: float = TacticalAwareness.mental(taker, "composure")
-	var chance: float = clampf(0.70 + 0.20 * (comp - 0.5) + 0.06 * (float(taker.confidence) - 0.5)
-		- 0.10 * (TacticalAwareness.mental(keeper_p, "anticipation") - 0.5), 0.55, 0.92)
-	var scored: bool = rng.randf() < chance
+		if p.id == taker_id or (p.is_gk and p.team != kicking):
+			continue
+		var slot := Vector2((-6.0 if p.team == 0 else 6.0), -8.0 + 1.6 * float(i % 11))
+		if p.is_gk:
+			slot = Vector2((-14.0 if p.team == 0 else 14.0), 0.0)
+		i += 1
+		p.pos = slot
+		p.vel = Vector2.ZERO
+		p.target = slot
+		p.face = Vector2(float(dir(1 - p.team)), 0.0)
+
+func _shootout_setup(team: int) -> void:
+	var taker: SimPlayer = _shootout_taker(team)
+	for p in players:
+		end_action(p)
+	var spot: Vector2 = world(41.5, 0.0, team)
+	shootout["team"] = team
+	start_restart("penalty", team, spot)
+	restart["taker"] = taker.id
+	taker.pos = spot - Vector2(float(dir(team)) * 4.0, 0.0)
+	taker.vel = Vector2.ZERO
+	shootout["taker_id"] = taker.id
+	shootout["live"] = true
+	shootout["released"] = false
+	shootout["kick_t"] = 0.0
+	shootout["since_release"] = 0.0
+	_park_shootout_players(taker.id)
+
+# Called after every step: spots the outcome of the kick that is in flight.
+func _shootout_watch(dt: float) -> void:
+	if shootout.is_empty() or not bool(shootout.get("live", false)):
+		return
+	_park_shootout_players(int(shootout.taker_id))
+	var team: int = int(shootout.team)
+	shootout.kick_t += dt
+	var speed: float = ball.vel.length()
+	if speed > 5.0:
+		shootout.released = true
+	if bool(shootout.released):
+		shootout.since_release += dt
+		if ball.owner >= 0 and players[ball.owner].team != team:
+			_shootout_result(false)
+		elif speed < 1.2 and ball.pos.y < 0.5 and shootout.since_release > 0.5:
+			_shootout_result(false)
+		elif shootout.since_release > 5.0:
+			_shootout_result(false)
+	elif shootout.kick_t > 16.0:
+		_shootout_result(false)   # the kick was never taken
+
+func _shootout_result(scored: bool) -> void:
+	if shootout.is_empty() or not bool(shootout.get("live", false)):
+		return
+	shootout["live"] = false
+	var team: int = int(shootout.team)
 	shootout.kicks[team].append(scored)
 	var tm: Array = cfg.teams
 	events.append(["shootout_kick", "%s %s" % [String(tm[team].get("short", "")), "SCORES" if scored else "MISSES"]])
-	# Show the kick: taker walks to the spot, ball placed there.
-	var goal_end: float = 1.0 if team == 1 else -1.0
-	ball.pos = Vector3(goal_end * (HL - 11.0), Ball.R, 0.0)
-	ball.vel = Vector3.ZERO
-	ball.owner = -1
-	taker.pos = Vector2(goal_end * (HL - 12.5), 0.0)
-	taker.face = Vector2(goal_end, 0.0)
+	if scored:
+		events.append(["goal", "GOAL!  %s" % tm[team].name])
 	var w: int = _shootout_decided()
 	shootout.taker = 1 - team
+	shootout.t = 0.0
 	if w >= 0:
 		shootout.winner = w
 		shootout_winner = w
-		phase = "fulltime"
-		phase_t = 0.0
-		events.append(["full", "FULL TIME"])
+	phase = "shootout"
+	phase_t = 0.0
 
 func _update_actions(dt: float) -> void:
 	for p in players:
