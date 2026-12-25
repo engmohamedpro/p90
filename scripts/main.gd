@@ -221,6 +221,7 @@ func start_competition_fixture(competition_id: String, fixture_id: int) -> bool:
                         cfg.teams[team_index].name = String(source.get("name", cfg.teams[team_index].name))
                         var formation_name := String(source.get("formation", cfg.teams[team_index].formation))
                         if cfg.formations.has(formation_name): cfg.teams[team_index].formation = formation_name
+                cfg["knockout"] = String(competition.get("format", "league")) == "knockout"
                 active_competition_id = competition_id
                 active_fixture_id = fixture_id
                 active_fixture_result_recorded = false
@@ -234,7 +235,12 @@ func record_active_competition_result() -> bool:
                 return false
         if sim.phase != "fulltime": return false
         var match_stats: Dictionary = {"home": sim.stats[0].duplicate(true), "away": sim.stats[1].duplicate(true)}
-        var recorded := football_world.record_result(active_competition_id, active_fixture_id, int(sim.score[0]), int(sim.score[1]), match_stats)
+        var winner_id := ""
+        if sim.shootout_winner >= 0:
+                for fixture in football_world.get_competition(active_competition_id).get("fixtures", []):
+                        if int(fixture.get("id", -1)) == active_fixture_id:
+                                winner_id = String(fixture.home_id) if sim.shootout_winner == 0 else String(fixture.away_id)
+        var recorded := football_world.record_result(active_competition_id, active_fixture_id, int(sim.score[0]), int(sim.score[1]), match_stats, winner_id)
         active_fixture_result_recorded = recorded
         return recorded
 
@@ -1166,7 +1172,7 @@ func render(delta: float, a: float) -> void:
                 # One dictionary per body, refilled in place: building a 28-key dictionary for each of the 23
                 # bodies every frame was a steady stream of allocations. The view never keeps a reference.
                 var st: Dictionary = _states[i]
-                st["velocity"] = p.vel if sim.phase != "halftime" else Vector2.ZERO
+                st["velocity"] = p.vel if not sim.phase in ["halftime", "shootout"] else Vector2.ZERO
                 st["face"] = face
                 st["alert"] = 1.0 if near and sim.phase == "play" else 0.0
                 st["holding"] = holding and not throwing

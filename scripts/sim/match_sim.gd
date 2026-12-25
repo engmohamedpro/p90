@@ -46,7 +46,11 @@ var restart: Dictionary = {}
 var phase_t := 0.0
 var clock := 0.0           # match seconds
 var _pending_flinch: Array = []      # scheduled face-ball flinches: {id, at}
-var half := 1
+var half := 1              # 1 or 2: which way the teams attack (extra time reuses 1 and 2)
+var period := 1            # 1,2 normal time; 3,4 extra time
+var knockout := false      # a drawn knockout match goes to extra time, then penalties
+var shootout: Dictionary = {}   # {kicks:[[],[]], taker:int, t:float, winner:int}
+var shootout_winner := -1
 var score := [0, 0]
 var attack_team := 0       # team currently regarded as in possession
 var since_turnover := 10.0
@@ -77,6 +81,7 @@ const BENCH_FALLBACK := {"CB": ["FB", "DM"], "FB": ["W", "CB", "DM"], "DM": ["CM
 func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 	cfg = config
 	tune = cfg.tuning
+	knockout = bool(cfg.get("knockout", false))
 	meta = anim_meta
 	rng.seed = random_seed
 	ball.roll_resistance = tune.roll_resistance
@@ -1144,15 +1149,20 @@ func _step_inner(dt: float) -> void:
 		return
 	if phase == "halftime":
 		if phase_t > 6.0:
-			half = 2
+			period += 1
+			half = ((period - 1) % 2) + 1
+			var ko_team := 0 if period == 3 else 1
 			for p in players:
-				p.pos = shape.kickoff_position(self, p, 1)
+				p.pos = shape.kickoff_position(self, p, ko_team)
 				p.vel = Vector2.ZERO
 				end_action(p)
 			added_time_seconds = 0.0
 			added_time_announced = false
 			stoppage_seconds = 0.0
-			start_restart("kickoff", 1, Vector2.ZERO)
+			start_restart("kickoff", ko_team, Vector2.ZERO)
+		return
+	if phase == "shootout":
+		_step_shootout(dt)
 		return
 	clock += dt
 	_update_advantage(dt)
@@ -1161,17 +1171,28 @@ func _step_inner(dt: float) -> void:
 			p.injury_timer = maxf(0.0, p.injury_timer - dt)
 			if p.injury_timer == 0.0:
 				p.injured = false
-	var limit: float = float(tune.half_minutes) * 60.0 * half
+	var limit: float = _period_limit()
 	if clock >= limit and not added_time_announced:
 		added_time_seconds = clampf(stoppage_seconds * 0.45, 30.0, 180.0)
 		added_time_announced = true
 		var added_minutes: int = maxi(1, ceili(added_time_seconds / 60.0))
 		events.append(["added_time", "ADDED TIME +%d" % added_minutes])
 	if clock >= limit + added_time_seconds and phase != "goal" and absf(ball.pos.x) < 30.0:
-		if half == 1:
+		var tied: bool = int(score[0]) == int(score[1])
+		if period == 1:
 			phase = "halftime"
 			phase_t = 0.0
 			events.append(["half", "HALF TIME"])
+		elif period == 2 and knockout and tied:
+			phase = "halftime"
+			phase_t = 0.0
+			events.append(["extra_time", "EXTRA TIME"])
+		elif period == 3:
+			phase = "halftime"
+			phase_t = 0.0
+			events.append(["et_half", "EXTRA TIME  HALF TIME"])
+		elif period == 4 and knockout and tied:
+			_begin_shootout()
 		else:
 			phase = "fulltime"
 			phase_t = 0.0
@@ -1239,6 +1260,101 @@ func _step_inner(dt: float) -> void:
 				start_restart("kickoff", restart.team, Vector2.ZERO)
 	if ticks % 3 == 0:
 		_record(dt * 3.0)
+
+
+# End of the period in match seconds: two normal halves, then two extra-time halves
+# of a third of a normal half each.
+func _period_limit() -> float:
+	var hm: float = float(tune.half_minutes) * 60.0
+	if period <= 2:
+		return hm * period
+	return hm * 2.0 + (hm / 3.0) * float(period - 2)
+
+# ---------------------------------------------------------------- penalty shootout
+# Level after extra time. Five kicks each, alternating, ending early once one side cannot
+# be caught, then sudden death. Each kick is resolved from the taker's composure and
+# finishing against the keeper, and announced through the same event stream.
+func _begin_shootout() -> void:
+	phase = "shootout"
+	phase_t = 0.0
+	shootout = {"kicks": [[], []], "taker": 0, "t": 0.0, "winner": -1, "next": [0, 0]}
+	events.append(["shootout", "PENALTY SHOOTOUT"])
+	for p in players:
+		end_action(p)
+		p.vel = Vector2.ZERO
+	ball.owner = -1
+	ball.vel = Vector3.ZERO
+
+func shootout_score(team: int) -> int:
+	var n := 0
+	for k in shootout.get("kicks", [[], []])[team]:
+		if bool(k):
+			n += 1
+	return n
+
+func _shootout_decided() -> int:
+	var kicks: Array = shootout.kicks
+	var a: int = shootout_score(0)
+	var b: int = shootout_score(1)
+	var ta: int = kicks[0].size()
+	var tb: int = kicks[1].size()
+	if ta >= 5 and tb >= 5:
+		if ta == tb and a != b:
+			return 0 if a > b else 1
+		return -1
+	var left_a: int = 5 - ta
+	var left_b: int = 5 - tb
+	if a > b + left_b:
+		return 0
+	if b > a + left_a:
+		return 1
+	return -1
+
+func _shootout_taker(team: int) -> SimPlayer:
+	var order: Array = []
+	for p in players:
+		if p.team == team and not p.is_gk and not p.dismissed:
+			order.append(p)
+	if order.is_empty():
+		return players[0]
+	var idx: int = int(shootout.next[team]) % order.size()
+	shootout.next[team] = int(shootout.next[team]) + 1
+	return order[idx]
+
+func _step_shootout(dt: float) -> void:
+	_move(dt)
+	shootout.t += dt
+	if shootout.t < 3.2 or int(shootout.winner) >= 0:
+		return
+	shootout.t = 0.0
+	var team: int = int(shootout.taker)
+	var taker: SimPlayer = _shootout_taker(team)
+	var keeper_p: SimPlayer = players[0]
+	for p in players:
+		if p.team != team and p.is_gk:
+			keeper_p = p
+	var comp: float = TacticalAwareness.mental(taker, "composure")
+	var chance: float = clampf(0.70 + 0.20 * (comp - 0.5) + 0.06 * (float(taker.confidence) - 0.5)
+		- 0.10 * (TacticalAwareness.mental(keeper_p, "anticipation") - 0.5), 0.55, 0.92)
+	var scored: bool = rng.randf() < chance
+	shootout.kicks[team].append(scored)
+	var tm: Array = cfg.teams
+	events.append(["shootout_kick", "%s %s" % [String(tm[team].get("short", "")), "SCORES" if scored else "MISSES"]])
+	# Show the kick: taker walks to the spot, ball placed there.
+	var goal_end: float = 1.0 if team == 1 else -1.0
+	ball.pos = Vector3(goal_end * (HL - 11.0), Ball.R, 0.0)
+	ball.vel = Vector3.ZERO
+	ball.owner = -1
+	taker.pos = Vector2(goal_end * (HL - 12.5), 0.0)
+	taker.face = Vector2(goal_end, 0.0)
+	var w: int = _shootout_decided()
+	shootout.taker = 1 - team
+	if w >= 0:
+		shootout.winner = w
+		shootout_winner = w
+		phase = "fulltime"
+		phase_t = 0.0
+		events.append(["full", "FULL TIME"])
 
 func _update_actions(dt: float) -> void:
 	for p in players:

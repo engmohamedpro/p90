@@ -318,7 +318,22 @@ func _show_event_card(kind: String, text: String) -> void:
                         stripe_col = Color("f2c64d")
                         title = "FULL TIME"
                         sub = "%s  %d - %d  %s" % [teams[0].short, int(sim.score[0]), int(sim.score[1]), teams[1].short]
+                        if sim.shootout_winner >= 0:
+                                title = "%s WIN ON PENALTIES" % str(teams[sim.shootout_winner].name).to_upper()
+                                sub = "%s  %d (%d - %d) %d  %s" % [teams[0].short, int(sim.score[0]), sim.shootout_score(0), sim.shootout_score(1), int(sim.score[1]), teams[1].short]
                         _banner_time = 999.0
+                "extra_time", "et_half":
+                        stripe_col = Color("f2c64d")
+                        sub = "%s  %d - %d  %s" % [teams[0].short, int(sim.score[0]), int(sim.score[1]), teams[1].short]
+                        _banner_time = 5.0
+                "shootout":
+                        stripe_col = Color("b81d65")
+                        sub = "%s  %d - %d  %s" % [teams[0].short, int(sim.score[0]), int(sim.score[1]), teams[1].short]
+                        _banner_time = 3.0
+                "shootout_kick":
+                        stripe_col = Color("f2c64d")
+                        sub = "PENALTIES  %s %d - %d %s" % [teams[0].short, sim.shootout_score(0), sim.shootout_score(1), teams[1].short]
+                        _banner_time = 2.6
                 _:
                         _banner_time = 2.6
 
