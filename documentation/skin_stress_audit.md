@@ -14,3 +14,9 @@ Fixes in `football_kit.py`:
 - boots: below the ankle the boot is foot/toe only, the calf takes over smoothly up the collar.
 
 After a mesh rebuild: `python3 models/P90_Character/Tooling/make_player01_glb.py && python3 tools/mocap/rehost_cmu_animations.py`.
+
+## Athletic build and body weights
+`football_kit.athletic()` gives the stock slim body a footballer's build in the bind pose (shoulders +2.2 cm each side,
+chest depth +3 cm, neck +8%, thighs +7%, calves +6%), applied identically to the body, shirt, shorts and socks so the
+cloth keeps its clearance. Joints do not move, so animation and IK are unchanged. Shoulder and hip skin weights of
+the body are Laplacian-smoothed (`smooth_skin_weights`).

@@ -316,6 +316,7 @@ def boots(m, J):
 
 
 SMOOTH_ITERS = 30
+BODY_SMOOTH = 8
 
 
 def transfer_body_weights(garment, body, mask, k=10):
@@ -380,6 +381,82 @@ def transfer_body_weights(garment, body, mask, k=10):
         garment.weights[v] = w
 
 
+def smooth_skin_weights(mesh, mask, iters=8, keep=0.4):
+    """Laplacian-smooth the skin weights of the masked vertices over the position-welded mesh (UV seams
+    duplicate vertices, so weld first) and keep the top four influences."""
+    n_j = len(mesh.joint_names)
+    dense = np.zeros((len(mesh.pos), n_j), np.float32)
+    for c in range(4):
+        np.add.at(dense, (np.arange(len(mesh.pos)), mesh.joints[:, c]), mesh.weights[:, c])
+    key = {}
+    for i, p in enumerate(np.round(mesh.pos, 4)):
+        key.setdefault(tuple(p), []).append(i)
+    group = np.zeros(len(mesh.pos), np.int64)
+    for gi, members in enumerate(key.values()):
+        group[members] = gi
+    nb = [set() for _ in range(len(key))]
+    for tri in mesh.idx:
+        for a in range(3):
+            ga, gb = group[tri[a]], group[tri[(a + 1) % 3]]
+            if ga != gb:
+                nb[ga].add(gb)
+                nb[gb].add(ga)
+    gw = np.zeros((len(key), n_j), np.float32)
+    for gi, members in enumerate(key.values()):
+        gw[gi] = dense[members].mean(0)
+    movable = np.zeros(len(key), bool)
+    movable[group[np.flatnonzero(mask)]] = True
+    for _ in range(iters):
+        new = gw.copy()
+        for gi in np.flatnonzero(movable):
+            if nb[gi]:
+                new[gi] = keep * gw[gi] + (1.0 - keep) * gw[list(nb[gi])].mean(0)
+        gw = new
+    for v in np.flatnonzero(mask):
+        row = gw[group[v]]
+        top = np.argsort(-row)[:4]
+        w = row[top]
+        mesh.joints[v] = top
+        mesh.weights[v] = w / max(float(w.sum()), 1e-6)
+
+
+def _bump(v, lo, hi, soft=0.05):
+    """1 between lo and hi, easing to 0 over `soft` outside."""
+    return np.clip((v - (lo - soft)) / soft, 0, 1) * np.clip(((hi + soft) - v) / soft, 0, 1)
+
+
+def athletic(pos):
+    """The stock body is a slim, narrow-shouldered everyman. Give every skinned mesh the same professional
+    footballer build in the bind pose (joints stay where they are, so no animation or IK changes): broader
+    shoulders and chest, a little more chest depth, fuller thighs and calves, a sturdier neck.  The same
+    deformation is applied to the body and to all garments so the cloth keeps its clearance."""
+    p = pos.astype(np.float64).copy()
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    sgn = np.sign(x)
+    ax = np.abs(x)
+    # shoulders / upper chest: widen, strongest at the shoulder line, arms ride out with the shoulder
+    sh = _bump(y, 1.34, 1.46, 0.10)
+    x_new = x + sgn * 0.022 * sh * np.clip(ax / 0.18, 0.0, 1.0)
+    # chest depth
+    ch = _bump(y, 1.18, 1.42, 0.10) * (ax < 0.26)
+    z_new = z + 0.03 * ch * np.clip((z - 0.0) / 0.12, -0.3, 1.0)
+    # neck girth
+    nk = _bump(y, 1.50, 1.58, 0.04) * (ax < 0.09)
+    x_new = x_new * (1.0 + 0.08 * nk)
+    z_new = z_new + 0.0
+    # thighs: radial scale about the leg axis
+    cx = 0.095 * sgn
+    th = _bump(y, 0.58, 0.88, 0.10) * (ax < 0.26)
+    x_new = cx + (x_new - cx) * (1.0 + 0.07 * th)
+    z_new = 0.02 + (z_new - 0.02) * (1.0 + 0.07 * th)
+    # calves
+    cv = _bump(y, 0.22, 0.46, 0.08) * (ax < 0.20)
+    x_new = cx + (x_new - cx) * (1.0 + 0.06 * cv)
+    z_new = 0.0 + (z_new - 0.0) * (1.0 + 0.06 * cv)
+    p[:, 0], p[:, 2] = x_new, z_new
+    return p.astype(np.float32)
+
+
 def fix_boot_weights(shoes, lo=0.075, span=0.07):
     """The stock shoe skin keeps ~26% calf weight on the sole and 56% at ankle height, so the whole boot
     (studs included) bends with the shin whenever the foot flexes.  Below the ankle the boot belongs to the
@@ -421,11 +498,18 @@ def build(doc, buf):
     shorts(parts["shorts"], J)
     shirt(parts["polo_shirt"], J)
     body = GlbMesh(doc, buf, "Human_export")
+    parts["body"] = body
+    by, bx = body.pos[:, 1], np.abs(body.pos[:, 0])
+    shoulder = (by > 1.30) & (by < 1.52) & (bx > 0.10) & (bx < 0.30)
+    hip = (by > 0.82) & (by < 1.08) & (bx < 0.30)
+    smooth_skin_weights(body, shoulder | hip, iters=BODY_SMOOTH)
     sh = parts["polo_shirt"]
     transfer_body_weights(sh, body, (sh.pos[:, 1] > 1.22) | (np.abs(sh.pos[:, 0]) > 0.19) & (sh.pos[:, 1] > 1.05))
     socks(parts["socks"], J)
     boots(parts["shoes"], J)
     fix_boot_weights(parts["shoes"])
+    for key in ("body", "shorts", "polo_shirt", "socks"):
+        parts[key].pos = athletic(parts[key].pos)
     for mesh in parts.values():
         mesh.commit(doc, buf)
     doc["buffers"][0]["byteLength"] = len(buf)
