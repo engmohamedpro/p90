@@ -522,7 +522,7 @@ def build(doc, buf):
             sh.pos[v] = sh.pos[v] + body.nrm[nn] * (need - gap)
     # The shorts are skinned like the skin they cover: any weights of their own let the thighs push through them as soon as a leg moves.
     sg = parts["shorts"]
-    transfer_body_weights(sg, body, np.ones(len(sg.pos), bool), k=6, iters=2, keep_own=SHORTS_OWN, clearance=0.03)
+    transfer_body_weights(sg, body, np.ones(len(sg.pos), bool), k=6, iters=12, keep_own=SHORTS_OWN, clearance=0.03)
     transfer_body_weights(sh, body, ((np.abs(sh.pos[:, 0]) > 0.15) & (sh.pos[:, 1] > 1.20)) | (sh.pos[:, 1] > 1.47))
     socks(parts["socks"], J)
     boots(parts["shoes"], J)
