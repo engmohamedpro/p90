@@ -1434,15 +1434,15 @@ func _update_cloth(dt: float, velocity: Vector2) -> void:
         var acc := (v - _hem_prev) / dt
         _hem_prev = v
         acc = acc.limit_length(14.0)
-        var target := -v * 0.011
-        target.y = 0.008 * minf(v.length(), 6.0)                 # the hem lifts a little at pace
+        var target := -v * 0.0045
+        target.y = 0.003 * minf(v.length(), 6.0)                 # the hem lifts a little at pace
         var left := minf(dt, 0.1)
         while left > 0.0001:
                 var h := minf(left, 1.0 / 120.0)
                 left -= h
                 _hem_v += ((target - _hem) * 70.0 - _hem_v * 5.5 - acc * 0.30) * h
                 _hem += _hem_v * h
-        _hem = _hem.limit_length(0.055)
+        _hem = _hem.limit_length(0.02)
         var flutter := 0.15 + smoothstep(0.4, 6.0, v.length()) * 0.85
         for m: ShaderMaterial in _cloth_mats:
                 m.set_shader_parameter("cloth_push", _hem)

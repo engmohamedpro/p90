@@ -528,9 +528,9 @@ func _arm(c, i: int, dt: float) -> void:
         # slightly with speed, and moves outward under turning load.
         var run_blend := smoothstep(1.0, 6.0, c.speed)
         var pole := Vector3(
-                -0.28 - 0.18 * sin(th) - clampf(a_fwd * 0.008, -0.06, 0.06),
+                -0.34 - 0.18 * sin(th) - clampf(a_fwd * 0.008, -0.06, 0.06),
                 -0.22 - 0.06 * run_blend + 0.04 * cos(th2 - th),
-                sgn * (0.68 + 0.10 * run_blend + clampf(absf(turn_load) * 0.008, 0.0, 0.08))
+                sgn * (0.52 + 0.06 * run_blend + clampf(absf(turn_load) * 0.008, 0.0, 0.08))
                         - clampf(a_side * 0.008, -0.06, 0.06)
         )
         if w > 0.004:
