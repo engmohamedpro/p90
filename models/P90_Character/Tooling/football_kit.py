@@ -316,6 +316,7 @@ def boots(m, J):
 
 
 SMOOTH_ITERS = 30
+CLEARANCE = 0.012
 BODY_SMOOTH = 8
 
 
@@ -342,6 +343,12 @@ def transfer_body_weights(garment, body, mask, k=10):
     for v in src:
         dist = np.linalg.norm(body.pos - garment.pos[v], axis=1)
         near = np.argpartition(dist, k)[:k]
+        # Cloth that moves exactly like the skin must also sit off it: the stock shirt touches or dips into
+        # the chest, which the old (different) weights hid. Keep it at least CLEARANCE outside the skin.
+        nn = near[np.argmin(dist[near])]
+        gap = float(np.dot(garment.pos[v] - body.pos[nn], body.nrm[nn]))
+        if gap < CLEARANCE:
+            garment.pos[v] = garment.pos[v] + body.nrm[nn] * (CLEARANCE - gap)
         w = 1.0 / (dist[near] + 0.004)
         gd[v] = (bd[near] * w[:, None]).sum(0) / w.sum()
     # Laplacian smoothing over the welded mesh so no neighbouring pair keeps a hard weight step.
@@ -504,7 +511,14 @@ def build(doc, buf):
     hip = (by > 0.82) & (by < 1.08) & (bx < 0.30)
     smooth_skin_weights(body, shoulder | hip, iters=BODY_SMOOTH)
     sh = parts["polo_shirt"]
-    transfer_body_weights(sh, body, (sh.pos[:, 1] > 1.22) | (np.abs(sh.pos[:, 0]) > 0.19) & (sh.pos[:, 1] > 1.05))
+    for v in np.flatnonzero(sh.pos[:, 1] > 1.05):
+        d = np.linalg.norm(body.pos - sh.pos[v], axis=1)
+        nn = int(np.argmin(d))
+        gap = float(np.dot(sh.pos[v] - body.pos[nn], body.nrm[nn]))
+        need = CLEARANCE + 0.012 * float((abs(sh.pos[v, 0]) > 0.14 and sh.pos[v, 1] > 1.2) or sh.pos[v, 1] > 1.42)
+        if gap < need:
+            sh.pos[v] = sh.pos[v] + body.nrm[nn] * (need - gap)
+    transfer_body_weights(sh, body, ((np.abs(sh.pos[:, 0]) > 0.15) & (sh.pos[:, 1] > 1.20)) | (sh.pos[:, 1] > 1.47))
     socks(parts["socks"], J)
     boots(parts["shoes"], J)
     fix_boot_weights(parts["shoes"])
