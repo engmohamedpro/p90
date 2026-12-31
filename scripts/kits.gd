@@ -10,7 +10,7 @@
 # 5 pinstripe, 6 centre band, 7 chest band.
 #
 # Real clubs and nations are recognised by name and get their colour scheme and pattern
-# (colours and stripes only: no crests, sponsors or brand marks). Every other club gets a
+# (colours and stripes only; the crest, sponsor and maker mark drawn on the shirt are generic and invented, see Kits.crest_initials). Every other club gets a
 # deterministic design built from its team colour, so each club looks different but the same
 # club always looks the same. The keepers and the referee take the candidate colours farthest
 # from everything already in use, and the away team switches to its second kit on a clash.
@@ -273,3 +273,33 @@ static func build(team0: Dictionary, team1: Dictionary) -> Dictionary:
 		"gk_home": goalkeeper(gk_home), "gk_away": goalkeeper(gk_away),
 		"referee": referee(ref),
 	}
+
+# ---- shirt print: crest initials, chest sponsor ----------------------------------------------------
+# The crest is a plain shield with the club's initials and the sponsor is one of the game's invented
+# brands, so no real marks are used.
+const SPONSORS := ["ORBIT MOBILE", "NOVA BANK", "ARCTIC COLA", "SKYLINE AIR", "VERTEX", "AURORA"]
+const _SKIP_WORDS := ["fc", "cf", "afc", "sc", "ac", "club", "de", "the"]
+
+static func crest_initials(team_name: String) -> String:
+	var out := ""
+	for w in team_name.split(" ", false):
+		if _SKIP_WORDS.has(w.to_lower()):
+			continue
+		out += w.substr(0, 1).to_upper()
+	if out.length() == 1:
+		var longest := ""
+		for w in team_name.split(" ", false):
+			if w.length() > longest.length():
+				longest = w
+		out = longest.substr(0, 3).to_upper()
+	return out.substr(0, 3)
+
+static func sponsor_for(team_name: String) -> String:
+	return SPONSORS[absi(hash(team_name.to_lower())) % SPONSORS.size()]
+
+# Surname for the back of the shirt: "A. Haddad" -> "HADDAD".
+static func shirt_name(full: String) -> String:
+	var parts := full.strip_edges().split(" ", false)
+	if parts.is_empty():
+		return ""
+	return parts[parts.size() - 1].to_upper()

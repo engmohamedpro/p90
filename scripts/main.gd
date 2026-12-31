@@ -530,6 +530,11 @@ func _apply_identity(view, p, key: String, entry: Dictionary, serial: int) -> vo
         # Overall frame width follows build; the muscle, waist and face blend shapes do the rest.
         var build: float = clampf(1.0 + (bmi - 23.3) * 0.012 + rnd.randf_range(-0.015, 0.015), 0.95, 1.06)
         view.scale = Vector3(tall * build, tall, tall * build)
+        if key == "referee":
+                view.set_kit_identity(-1, "", "", "")
+        else:
+                var club: String = str(cfg.teams[p.team].get("name", ""))
+                view.set_kit_identity(int(p.number), Kits.shirt_name(str(entry.get("name", ""))), Kits.crest_initials(club), Kits.sponsor_for(club))
         view.gait_rate = rnd.randf_range(0.94, 1.06)
         # Humans differ in flexibility; the roster can pin a value, otherwise it is seeded
         # per slot+serial so replays stay identical. Presentation only.

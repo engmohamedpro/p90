@@ -898,8 +898,68 @@ func set_kit(kit: Dictionary) -> void:
                                 mesh.set_surface_override_material(i, own)
                                 if int(KIT_PARTS[part][1]) <= 1:
                                         _cloth_mats.append(own)
+                                if int(KIT_PARTS[part][1]) == 0:
+                                        _kit_shirt_mats.append(own)
+                                elif int(KIT_PARTS[part][1]) == 1:
+                                        _kit_shorts_mats.append(own)
+        _kit = kit
         if kit.has("gloves") and _is_keeper:
                 add_gloves(kit.gloves)
+        if _identity.size() > 0:
+                set_kit_identity(_identity.number, _identity.name, _identity.crest, _identity.sponsor)
+
+var _kit: Dictionary = {}
+var _identity: Dictionary = {}
+var _kit_shirt_mats: Array = []
+var _kit_shorts_mats: Array = []
+
+# Text goes to the shader as indices into textures/kit_glyphs.png: digits 0-9, A-Z 10-35, . - ' 36-38.
+static func glyph_codes(text: String, count: int) -> PackedInt32Array:
+        var out := PackedInt32Array()
+        out.resize(count)
+        out.fill(39)
+        var i := 0
+        for ch in text.to_upper():
+                if i >= count:
+                        break
+                var u: int = ch.unicode_at(0)
+                var c := 39
+                if u >= 48 and u <= 57:
+                        c = u - 48
+                elif u >= 65 and u <= 90:
+                        c = 10 + u - 65
+                elif ch == ".":
+                        c = 36
+                elif ch == "-":
+                        c = 37
+                elif ch == "'":
+                        c = 38
+                out[i] = c
+                i += 1
+        return out
+
+# Shirt number, back name, crest initials and chest sponsor (all invented, see Kits.identity).
+func set_kit_identity(number: int, shirt_name: String, crest: String, sponsor: String) -> void:
+        _identity = {"number": number, "name": shirt_name, "crest": crest, "sponsor": sponsor}
+        var atlas: Texture2D = load("res://textures/kit_glyphs.png")
+        var shirt: Dictionary = _kit.get("shirt", {})
+        var name_s: String = shirt_name.substr(0, 12)
+        var crest_s: String = crest.substr(0, 3)
+        var sponsor_s: String = sponsor.substr(0, 14)
+        for m: ShaderMaterial in _kit_shirt_mats + _kit_shorts_mats:
+                m.set_shader_parameter("glyph_tex", atlas)
+                m.set_shader_parameter("jersey_number", number)
+        for m: ShaderMaterial in _kit_shirt_mats:
+                m.set_shader_parameter("name_chars", glyph_codes(name_s, 12))
+                m.set_shader_parameter("name_len", name_s.length())
+                m.set_shader_parameter("sponsor_chars", glyph_codes(sponsor_s, 14))
+                m.set_shader_parameter("sponsor_len", sponsor_s.length())
+                m.set_shader_parameter("crest_chars", glyph_codes(crest_s, 3))
+                m.set_shader_parameter("crest_len", crest_s.length())
+                if shirt.has("color_a"):
+                        m.set_shader_parameter("crest_color_a", shirt.get("sleeve_color", shirt.color_a))
+                        m.set_shader_parameter("crest_color_b", shirt.get("number_color", Color.WHITE))
+                        m.set_shader_parameter("sponsor_color", shirt.get("number_color", Color.WHITE))
 
 var _gloves: Array = []
 # Goalkeeper gloves, grown from the body mesh itself: every triangle whose three corners are
