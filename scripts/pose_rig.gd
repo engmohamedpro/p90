@@ -116,7 +116,7 @@ const KICK_OPEN_MAX := 0.5            # the pelvis may open at most ~29 deg for 
 const KICK_OPEN_RESPONSE := 0.09      # s; the open eases in/out like a real pelvic swing
 
 # The avatar is modelled with its palms down; a relaxed arm turns the forearm until the palm faces the thigh.
-const FOREARM_ROLL := 1.35
+const FOREARM_ROLL := -1.35
 var _axis_f: Array[Vector3] = [Vector3.RIGHT, Vector3.RIGHT]
 
 func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
