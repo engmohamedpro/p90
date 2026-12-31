@@ -304,6 +304,67 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
 # bump, rig space), jolt_serial, duel, shield, lean (Vector2 towards an opponent),
 # recv (a receiving action aimed at a free ball), expect (a pass is on its way to him)
 func advance(dt: float, s: Dictionary) -> void:
+		_advance_body(dt, s)
+		_curl_fingers(s)
+
+# Fingers. The captured clips and the pose rig leave them flat and spread like the modelling pose, so every
+# frame they are set to a relaxed, slightly closed hand, a looser fist at pace and open for catching and throws.
+# Absolute rotations (rest * curl), so it never accumulates.
+const FINGER_CURL := {        # degrees at the knuckle, middle and tip joints
+		"0": [14.0, 24.0, 28.0],   # thumb
+		"1": [22.0, 34.0, 20.0],
+		"2": [28.0, 40.0, 24.0],
+		"3": [33.0, 44.0, 26.0],
+		"4": [38.0, 46.0, 28.0],
+}
+var _fingers: Array = []        # [bone, rest rotation, local curl axis, radians, local gather rotation]
+var _finger_amount := 1.0
+
+func _setup_fingers() -> void:
+		for side in ["L", "R"]:
+				var hand := _skel.find_bone("Bip01 %s Hand" % side)
+				var mid := _skel.find_bone("Bip01 %s Finger2" % side)
+				var mid_tip := _skel.find_bone("Bip01 %s Finger21" % side)
+				if hand < 0 or mid < 0 or mid_tip < 0:
+						continue
+				var middle := (_skel.get_bone_global_rest(mid_tip).origin - _skel.get_bone_global_rest(mid).origin).normalized()
+				for digit in FINGER_CURL:
+						for joint in 3:
+								var bone := _skel.find_bone("Bip01 %s Finger%s%s" % [side, digit, "" if joint == 0 else str(joint)])
+								if bone < 0:
+										continue
+								var kids := _skel.get_bone_children(bone)
+								if kids.is_empty():
+										continue
+								var rest := _skel.get_bone_global_rest(bone)
+								var along := (_skel.get_bone_global_rest(kids[0]).origin - rest.origin).normalized()
+								var to_local := rest.basis.orthonormalized().inverse()
+								# The modelled palm faces down, so curling turns the finger towards -Y.
+								var axis := (to_local * along.cross(Vector3.DOWN).normalized()).normalized()
+								var gather := Quaternion.IDENTITY
+								if joint == 0 and along.distance_to(middle) > 0.001:
+										# Close the splay: bring each finger part of the way alongside the middle one.
+										var full := Quaternion(along, middle)
+										var part := Quaternion.IDENTITY.slerp(full, 0.3 if digit == "0" else 0.65)
+										gather = Quaternion((to_local * part.get_axis()).normalized(), part.get_angle()) if part.get_angle() > 0.001 else Quaternion.IDENTITY
+								_fingers.append([bone, _skel.get_bone_rest(bone).basis.get_rotation_quaternion(), axis, deg_to_rad(FINGER_CURL[digit][joint]), gather])
+
+func _curl_fingers(s: Dictionary) -> void:
+		if _skel == null:
+				return
+		if _fingers.is_empty():
+				_setup_fingers()
+		var action: String = s.action
+		var want := 1.0 + 0.3 * smoothstep(3.0, 6.0, _speed)
+		if _is_keeper and (action.begins_with("gk_") or bool(s.holding)):
+				want = 0.25
+		elif action == "throw_in" or bool(s.throw_hold):
+				want = 0.4
+		_finger_amount = lerpf(_finger_amount, want, 0.2)
+		for f in _fingers:
+				_skel.set_bone_pose_rotation(f[0], (f[1] as Quaternion) * (f[4] as Quaternion) * Quaternion(f[2], float(f[3]) * _finger_amount))
+
+func _advance_body(dt: float, s: Dictionary) -> void:
 		if detail >= 2 and dt > 0.0:
 				_lod_frame += 1
 				_lod_dt += dt
