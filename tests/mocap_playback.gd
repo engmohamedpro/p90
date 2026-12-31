@@ -15,100 +15,77 @@ extends SceneTree
 ## Exit code 0 on pass. Last line: MOCAP-PLAYBACK-PASS / -FAIL.
 
 const GLB := "res://models/player/player.glb"
-const REPORT := "res://data/mocap_ref/retarget_report.json"
+const META := "res://data/mocap/clip_meta.json"
 const FPS := 30.0
-const CLIPS := ["cm_walk", "cm_jog", "cm_run", "cm_kick"]
 
 var fails := 0
 var _started := false
 
 
 func check(ok: bool, what: String) -> void:
-        if not ok:
-                print("  FAIL: %s" % what)
-                fails += 1
+	if not ok:
+		print("  FAIL: %s" % what)
+		fails += 1
 
 
 func _process(_delta: float) -> bool:
-        if _started:
-                return false
-        _started = true
-        _run()
-        return false
+	if _started:
+		return false
+	_started = true
+	_run()
+	return false
 
 
 func _run() -> void:
-        print("== P90 CMU mocap playback ==")
-        var packed: PackedScene = load(GLB)
-        check(packed != null, "player.glb loads")
-        if packed == null:
-                _finish()
-                return
-        var inst := packed.instantiate()
-        check(inst != null, "scene instantiates")
-
-        var player: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
-        check(player != null, "AnimationPlayer found")
-        var skel: Skeleton3D = inst.find_child("Skeleton3D", true, false)
-        check(skel != null, "Skeleton3D found")
-        if player == null or skel == null:
-                _finish()
-                return
-        check(skel.get_bone_count() >= 50,
-                "full Bip01 rig (>= 50 bones, got %d)" % skel.get_bone_count())
-
-        # collect animation names across all libraries
-        var names := {}
-        for lib_name in player.get_animation_library_list():
-                var lib := player.get_animation_library(lib_name)
-                for anim_name in lib.get_animation_list():
-                        names[anim_name] = lib.get_animation(anim_name)
-        for c in CLIPS:
-                check(names.has(c), "clip %s present" % c)
-        if fails > 0:
-                _finish()
-                return
-
-        # lengths vs the bake report: Godot reports the last keyframe time,
-        # i.e. (frames - 1) / FPS
-        var report_text := FileAccess.get_file_as_string(REPORT)
-        check(not report_text.is_empty(), "retarget_report.json reads")
-        var report: Dictionary = JSON.parse_string(report_text)
-        check(report is Dictionary and report.has("clips"), "report parses")
-        if report is Dictionary and report.has("clips"):
-                for c in CLIPS:
-                        var clip: Animation = names[c]
-                        var expected: float = (float(report["clips"][c]["frames"]) - 1.0) / FPS
-                        var got: float = clip.length
-                        check(absf(got - expected) < 0.02,
-                                "%s length %.3f s == reported frames (%.3f s)" % [c, got, expected])
-                        # tracks: 22 rotation joints + pelvis translation, imported as
-                        # position/rotation tracks per bone
-                        var tracks: int = clip.get_track_count()
-                        check(tracks >= 14, "%s has >= 14 tracks (got %d)" % [c, tracks])
-
-        # playback advance check: the skeleton's pose must move while playing
-        root.add_child(inst)
-        player.play("cm_walk")
-        var thigh_bone := skel.find_bone("Bip01 L Thigh")
-        var r0: Quaternion = skel.get_bone_pose_rotation(thigh_bone)
-        var frames := 12
-        while frames > 0:
-                await process_frame
-                frames -= 1
-        var r1: Quaternion = skel.get_bone_pose_rotation(thigh_bone)
-        var moved: float = r0.angle_to(r1)
-        check(moved > 0.0001, "pose advances during playback (moved %.4f rad)" % moved)
-
-        inst.queue_free()
-        await process_frame
-        _finish()
+	print("== P90 captured clips on the player model ==")
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(META))
+	var inst: Node = (load(GLB) as PackedScene).instantiate()
+	var player: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
+	var skel: Skeleton3D = inst.find_child("Skeleton3D", true, false)
+	check(player != null and skel != null, "AnimationPlayer and Skeleton3D found")
+	if player == null or skel == null:
+		_finish()
+		return
+	root.add_child(inst)
+	check(skel.get_bone_count() >= 53, "full Bip01 rig (got %d bones)" % skel.get_bone_count())
+	var pelvis := skel.find_bone("Bip01 Pelvis")
+	var rest_h := skel.get_bone_global_rest(pelvis).origin.y
+	for name in meta:
+		check(player.has_animation(name), "clip %s exists" % name)
+		if not player.has_animation(name):
+			continue
+		var a: Animation = player.get_animation(name)
+		var m: Dictionary = meta[name]
+		check(absf(a.length - float(m.length)) < 0.1, "%s length %.2f s matches metadata %.2f s" % [name, a.length, float(m.length)])
+		check(a.get_track_count() >= 14, "%s has body tracks (%d)" % [name, a.get_track_count()])
+		check(float(m.contact) <= a.length, "%s contact inside the clip" % name)
+		# The pose must stay sane over the whole clip: pelvis above the ground, nothing exploding.
+		var lo := 99.0
+		var hi := -99.0
+		var t := 0.0
+		player.play(name)
+		player.pause()
+		while t <= a.length:
+			player.seek(t, true)
+			skel.force_update_all_bone_transforms()
+			var y := skel.get_bone_global_pose(pelvis).origin.y
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+			t += 1.0 / 10.0
+		check(lo > 0.25 and hi < rest_h + 0.5, "%s pelvis height stays plausible (%.2f..%.2f m)" % [name, lo, hi])
+	# A real pose change: the run clip is not the rest pose.
+	player.play("cm_run")
+	player.seek(0.2, true)
+	skel.force_update_all_bone_transforms()
+	var q := skel.get_bone_pose_rotation(skel.find_bone("Bip01 L Thigh"))
+	check(q.angle_to(skel.get_bone_rest(skel.find_bone("Bip01 L Thigh")).basis.get_rotation_quaternion()) > 0.1, "playback moves the skeleton")
+	_finish()
 
 
 func _finish() -> void:
-        if fails == 0:
-                print("MOCAP-PLAYBACK-PASS")
-                quit(0)
-        else:
-                print("MOCAP-PLAYBACK-FAIL (%d)" % fails)
-                quit(1)
+	if fails == 0:
+		print("MOCAP-PLAYBACK-PASS")
+		quit(0)
+	else:
+		print("MOCAP-PLAYBACK-FAIL (%d)" % fails)
+		quit(1)

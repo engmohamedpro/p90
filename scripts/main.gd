@@ -472,6 +472,7 @@ func _spawn() -> void:
                 # Real CMU locomotion: data/match.json > cm_mocap must be assigned
                 # before setup() picks the model variant.
                 view.cm_mocap = cfg.get("cm_mocap", {})
+                view.is_referee = i == 22
                 view.setup(entry.avatar, load("res://textures/%s.png" % key), cfg.locomotion, meta, p.is_gk, i * 0.381966)
                 var kit_key := "referee"
                 if i < 22:
@@ -828,6 +829,13 @@ func _sim_fraction() -> float:
                 return f
         return clampf(_speed_acc + f * speed, 0.0, 0.999)
 
+# An outfield defender within a few metres of the opposing ball carrier jockeys him (the captured defending stance).
+func _pressing(i: int, p, at: Vector2) -> bool:
+        if i >= 22 or p.is_gk or sim.phase != "play" or sim.ball.owner < 0 or sim.ball.held or p.action != "":
+                return false
+        var owner = sim.players[sim.ball.owner]
+        return owner.team != p.team and at.distance_to(owner.pos) < 4.5
+
 # Keep a short rolling visual buffer at 30 Hz. It records presentation transforms only;
 # the authoritative simulation state is never rewound or modified.
 func _capture_replay_frame(delta: float) -> void:
@@ -860,6 +868,8 @@ func _capture_replay_frame(delta: float) -> void:
                         "celebrate_style": p.celebrate_style,
                         "celebrate_phase": p.celebrate_phase,
                         "dribbling": i < 22 and sim.ball.owner == p.id and not sim.ball.held,
+                        "penalty": sim.restart.get("type", "") == "penalty",
+                        "press": _pressing(i, p, p.pos),
                         "despair": p.despair,
                         "flinch": p.flinch,
                         "flinch_serial": p.flinch_serial,
@@ -1198,6 +1208,8 @@ func render(delta: float, a: float) -> void:
                 st["flinch_serial"] = p.flinch_serial
                 st["fatigue"] = _tiredness(p)
                 st["dribbling"] = i < 22 and ball.owner == p.id and not ball.held
+                st["penalty"] = sim.restart.get("type", "") == "penalty"
+                st["press"] = _pressing(i, p, at)
                 st["look"] = sim.phase == "play" and at.distance_to(ball.ground()) < 35.0
                 st["ball"] = ball_at_world
                 # Procedural feet: the simulation's feet for this body, and how far back in the step to sample them.

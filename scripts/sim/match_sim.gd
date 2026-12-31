@@ -712,7 +712,8 @@ func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity
 			signal_variant = "yellow"
 		elif events[i][0] == "red":
 			signal_variant = "red"
-	start_action(referee, "ref_signal", 1.0, {"variant": signal_variant, "face": referee.face})
+	# A card is shown slowly enough for the captured gesture (about 2.3 s); whistles keep the quick signal.
+	start_action(referee, "ref_signal", 0.42 if signal_variant in ["yellow", "red"] else 1.0, {"variant": signal_variant, "face": referee.face})
 
 func _apply_discipline(offender: SimPlayer, severity: float) -> void:
 	if offender.dismissed:

@@ -1,0 +1,157 @@
+{
+ "_doc": "Game clips cut from the Mocap_Pack_05_Soccer takes (and the CMU loops). See tools/mocap/build_clips.py.",
+ "cm_walk": {
+  "src": "cm_walk",
+  "source": "cmu",
+  "heading": "none",
+  "loop": false,
+  "skip_arms": true
+ },
+ "cm_jog": {
+  "src": "cm_jog",
+  "source": "cmu",
+  "heading": "none",
+  "skip_arms": true
+ },
+ "cm_run": {
+  "src": "cm_run",
+  "source": "cmu",
+  "heading": "none",
+  "skip_arms": true
+ },
+ "soc_dribble_a": {
+  "src": "soc_dribble_walk",
+  "t0": 3.4,
+  "t1": 5.4,
+  "heading": "follow",
+  "loop": true
+ },
+ "soc_dribble_b": {
+  "src": "soc_dribble_jog",
+  "t0": 7.0,
+  "t1": 9.0,
+  "heading": "follow",
+  "loop": true
+ },
+ "soc_pass": {
+  "src": "soc_pass",
+  "t0": 0.7,
+  "t1": 2.4,
+  "contact": 0.7,
+  "foot": "R",
+  "mirror": true
+ },
+ "soc_power_kick": {
+  "src": "soc_power_kick",
+  "t0": 1.3,
+  "t1": 3.5,
+  "contact": 1.3,
+  "foot": "L",
+  "mirror": true
+ },
+ "soc_penalty_01": {
+  "src": "soc_penalty_01",
+  "t0": 5.9,
+  "t1": 7.5,
+  "contact": 0.67,
+  "foot": "R",
+  "mirror": true
+ },
+ "soc_penalty_02": {
+  "src": "soc_penalty_02",
+  "t0": 4.2,
+  "t1": 5.9,
+  "contact": 0.73,
+  "foot": "R",
+  "mirror": true
+ },
+ "soc_throw_hold": {
+  "src": "soc_throw_in",
+  "t0": 2.2,
+  "t1": 3.8,
+  "loop": true
+ },
+ "soc_throw_in": {
+  "src": "soc_throw_in",
+  "t0": 6.6,
+  "t1": 7.9,
+  "contact": 0.8
+ },
+ "soc_gk_jump": {
+  "src": "soc_gk_save_01",
+  "t0": 4.5,
+  "t1": 6.2,
+  "contact": 0.7,
+  "mirror": true
+ },
+ "soc_gk_catch": {
+  "src": "soc_gk_save_02",
+  "t0": 2.7,
+  "t1": 4.2,
+  "contact": 0.6,
+  "mirror": true
+ },
+ "soc_gk_low": {
+  "src": "soc_gk_save_03",
+  "t0": 6.3,
+  "t1": 8.7,
+  "contact": 0.9,
+  "mirror": true
+ },
+ "soc_jockey": {
+  "src": "soc_defend_01",
+  "t0": 1.0,
+  "t1": 3.4,
+  "heading": "follow",
+  "loop": true
+ },
+ "soc_tackle": {
+  "src": "soc_defend_02",
+  "t0": 6.8,
+  "t1": 8.3,
+  "contact": 0.6,
+  "mirror": true,
+  "foot": "R"
+ },
+ "soc_celebrate_01": {
+  "src": "soc_celebrate_01",
+  "t0": 0.1,
+  "t1": 1.6,
+  "next": "soc_celebrate_01_hold"
+ },
+ "soc_celebrate_01_hold": {
+  "src": "soc_celebrate_01",
+  "t0": 1.6,
+  "t1": 3.3,
+  "loop": true
+ },
+ "soc_celebrate_02": {
+  "src": "soc_celebrate_02",
+  "t0": 0.1,
+  "t1": 1.5,
+  "next": "soc_celebrate_02_hold"
+ },
+ "soc_celebrate_02_hold": {
+  "src": "soc_celebrate_02",
+  "t0": 1.5,
+  "t1": 3.4,
+  "loop": true
+ },
+ "soc_celebrate_03": {
+  "src": "soc_celebrate_03",
+  "t0": 0.1,
+  "t1": 3.1
+ },
+ "soc_yellow_card": {
+  "src": "soc_yellow_card",
+  "t0": 0.2,
+  "t1": 2.7,
+  "contact": 0.7
+ },
+ "soc_red_card": {
+  "src": "soc_red_card",
+  "t0": 0.2,
+  "t1": 4.6,
+  "contact": 1.0
+ }
+}

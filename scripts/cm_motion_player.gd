@@ -1,48 +1,56 @@
 class_name CMMotionPlayer
 extends Node
-## Plays the CMU-baked motion-capture clips on the P90 character.
+## Plays the motion-capture clips baked into models/player/player.glb.
 ##
-## The clips live inside models/player/player.glb
-## (baked by tools/mocap/cmu_retarget.py from real CMU mocap): cm_walk /
-## cm_jog / cm_run are in-place loops, cm_kick is a one-shot. This component
-## picks the locomotion clip from the player's current speed, crossfades
-## between clips, and time-scales the kick so it spans the simulation's
-## action window.
+## Where the clips come from (tools/mocap/build_clips.py, data/mocap/clip_plan.json, data/mocap/clip_meta.json):
+##   cm_walk / cm_jog / cm_run   CMU in-place loops, chosen by ground speed
+##   soc_*                       cut from Mocap_Pack_05_Soccer: ball-carry loops, strikes, throw-in, keeper saves,
+##                               tackle, jockeying, celebrations, referee cards
 ##
-## The AnimationPlayer runs in MANUAL callback mode and is stepped from
-## tick(), so the clip is applied at one deterministic point in the frame —
-## the caller ticks it exactly where the base pose belongs, and the light
-## polish layers (head tracking, soft joints, ...) write after it.
+## Three kinds of play:
+##   set_speed(speed)             a loop whose cadence follows the simulation's ground speed
+##   play_loop(name)              a looping stance or hold (throw hold, jockeying, celebration hold)
+##   play_action(name, len, t)    a one-shot laid over the simulation's action: the clip's own contact moment (see
+##                                clip_meta.json) is time-warped onto the simulation's contact time and the clip's end
+##                                onto the action's end, so the strike lands when the ball is struck
+## A one-shot with a "next" entry in the metadata (celebration -> celebration hold) continues into that loop.
 ##
-## Usage (see PlayerView._cm_decide for the match integration):
-##   cm.set_speed(speed, phase)   # every frame the clips own the body
-##   cm.play_kick(action_length)   # on a strike action
-##   cm.tick(delta)                # apply the frame's pose
-##   cm.suspend()                  # the procedural rig takes the body back
-##
-## Speed bands align with data/match.json locomotion states (walk 1.01,
-## jog 3.07, sprint 5.84 m/s).
+## The AnimationPlayer runs in manual callback mode and is stepped from tick(), so the clip is applied at one
+## deterministic point of the frame and the light layers (head tracking, soft joints) write after it.
+
+const META_PATH := "res://data/mocap/clip_meta.json"
+const MIN_WARP := 0.45
+const MAX_WARP := 3.0
+static var _meta: Dictionary = {}
 
 @export var animation_player: AnimationPlayer
 @export var crossfade_time: float = 0.18
-## walk/jog boundary and jog/run boundary, m/s
+## walk/jog and jog/run boundaries, m/s
 @export var walk_max_speed: float = 1.9
 @export var jog_max_speed: float = 3.4
-## Ground speeds represented by the baked in-place clips, measured by the
-## retarget report. The selected clip is time-scaled to match simulation speed.
+## Ground speed of the baked in-place CMU loops; the clip is time-scaled so the feet do not skate.
 @export var walk_reference_speed_mps: float = 1.1134
 @export var jog_reference_speed_mps: float = 3.0086
 @export var run_reference_speed_mps: float = 4.3855
-## seconds into cm_kick where the captured boot speed peaks
-@export var kick_peak_time: float = 0.5
 
 var _current := ""
-var _kicking := false
+var _one_shot := false
 var _suspended := true
-var _kick_elapsed := 0.0
-var _kick_action_length := 0.0
-var _kick_contact_time := 0.0
-var _active_kick_peak_time := 0.0
+var _elapsed := 0.0
+var _act_len := 0.0
+var _act_contact := 0.0
+var _clip_contact := 0.0
+var _clip_len := 0.0
+
+
+static func meta() -> Dictionary:
+	if _meta.is_empty():
+		var f := FileAccess.open(META_PATH, FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				_meta = parsed
+	return _meta
 
 
 func _ready() -> void:
@@ -51,184 +59,151 @@ func _ready() -> void:
 	if animation_player == null:
 		push_error("CMMotionPlayer: no AnimationPlayer found")
 		return
-
-	# Ensure soccer mocap library is loaded into the AnimationPlayer
-	_ensure_mocap_library()
-
 	animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	animation_player.active = true
-	for anim_name in [
-		"cm_walk", "cm_jog", "cm_run", "cm_kick",
-		"soc_dribble_01", "soc_dribble_02", "soc_dribble_03",
-		"soc_side_foot_kick", "soc_power_kick", "soc_penalty_kick_01", "soc_penalty_kick_02",
-		"soc_juggling_01", "soc_juggling_02", "soc_juggling_03", "soc_throw_in",
-		"soc_celebration_01", "soc_celebration_02", "soc_celebration_03",
-		"soc_gk_save_01", "soc_gk_save_02", "soc_gk_save_03",
-		"soc_defending_01", "soc_defending_02", "soc_yellow_card", "soc_red_card"
-	]:
-		var is_looping = anim_name.begins_with("cm_") and anim_name != "cm_kick" or anim_name.begins_with("soc_dribble")
-		_set_loop(anim_name, is_looping)
+	for lib_name in animation_player.get_animation_library_list():
+		var lib := animation_player.get_animation_library(lib_name)
+		for anim_name in lib.get_animation_list():
+			var m: Dictionary = meta().get(String(anim_name), {})
+			var loops: bool = bool(m.get("loop", false)) or String(anim_name).begins_with("cm_")
+			lib.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR if loops else Animation.LOOP_NONE
 
 
-func _ensure_mocap_library() -> void:
-	if animation_player == null:
-		return
-	if animation_player.has_animation("cm_walk") and animation_player.has_animation("soc_dribble_01"):
-		return
-	if not animation_player.has_animation_library("soccer_mocap"):
-		var lib_path := "res://data/mocap/soccer_mocap_library.res"
-		if ResourceLoader.exists(lib_path):
-			var lib: Resource = load(lib_path)
-			if lib is AnimationLibrary:
-				animation_player.add_animation_library("soccer_mocap", lib)
-
-
-func _set_loop(anim_name: String, loop: bool) -> void:
-	var clip_anim := _clip(anim_name)
-	if clip_anim != null:
-		clip_anim.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-
-
-## Validate every clip used by the runtime before the match instantiates
-## its 23 players. Checking only walk/kick lets a partial GLB import pass,
-## then fails later when the speed selector requests jog or run.
+## Every clip the runtime asks for must exist, or a partial import would only fail later, mid-match.
 func has_clips() -> bool:
 	if animation_player == null:
 		return false
-	_ensure_mocap_library()
-	for anim_name in ["cm_walk", "cm_jog", "cm_run", "cm_kick"]:
-		if _clip(anim_name) == null:
+	for anim_name in meta().keys():
+		if not animation_player.has_animation(String(anim_name)):
 			return false
-	return true
+	return animation_player.has_animation("cm_walk") and animation_player.has_animation("cm_run")
 
 
-func _clip(anim_name: String) -> Animation:
-	if animation_player == null:
-		return null
-	for lib_name in animation_player.get_animation_library_list():
-		var lib := animation_player.get_animation_library(lib_name)
-		if lib.has_animation(anim_name):
-			return lib.get_animation(anim_name)
-	return null
+func has_clip(anim_name: String) -> bool:
+	return animation_player != null and animation_player.has_animation(anim_name)
 
 
-func _full_anim_name(anim_name: String) -> String:
-	if animation_player == null:
-		return anim_name
-	for lib_name in animation_player.get_animation_library_list():
-		var lib := animation_player.get_animation_library(lib_name)
-		if lib.has_animation(anim_name):
-			if lib_name == &"":
-				return anim_name
-			else:
-				return String(lib_name) + "/" + anim_name
-	return anim_name
+func clip_length(anim_name: String) -> float:
+	var a := animation_player.get_animation(anim_name) if has_clip(anim_name) else null
+	return a.length if a != null else 0.0
 
 
-## Pick and play the locomotion clip for the current planar speed (m/s).
-## `phase` [0..1) is the gait cycle phase: on the first play after a
-## suspend the clip starts there, so the footfall pattern continues from
-## the procedural gait instead of restarting mid-stride.
+func clip_foot(anim_name: String) -> String:
+	return String(meta().get(anim_name, {}).get("foot", ""))
+
+
+func current_clip() -> String:
+	return _current
+
+
+func is_action() -> bool:
+	return _one_shot
+
+
+func is_suspended() -> bool:
+	return _suspended
+
+
+## The CMU gait loop for a ground speed (m/s). `phase` [0..1) is the procedural gait phase: the first play after a
+## hand-over starts there so the footfalls continue instead of restarting mid-stride.
 func set_speed(speed_mps: float, phase := -1.0) -> void:
 	if animation_player == null:
 		return
-	if _kicking:
-		_kicking = false
-		_kick_elapsed = 0.0
+	# Hysteresis: a band is left only once the speed is clearly past its edge, so a body hovering on a boundary does
+	# not flip clips every few frames.
+	var hold := 0.18
+	var w_max := walk_max_speed + (hold if _current == "cm_walk" else -hold if _current == "cm_jog" else 0.0)
+	var j_max := jog_max_speed + (hold if _current == "cm_jog" else -hold if _current == "cm_run" else 0.0)
+	var target := "cm_run"
+	var reference := run_reference_speed_mps
+	if speed_mps <= w_max:
+		target = "cm_walk"
+		reference = walk_reference_speed_mps
+	elif speed_mps <= j_max:
+		target = "cm_jog"
+		reference = jog_reference_speed_mps
+	_loop(target, speed_mps / maxf(reference, 0.01), phase)
+
+
+## A looping clip at a given playback rate. Plain loops are re-requested every frame; only a change of clip restarts.
+func play_loop(anim_name: String, rate := 1.0, phase := -1.0) -> void:
+	_loop(anim_name, rate, phase)
+
+
+## A looping clip whose cadence follows the ground speed (the clip's metadata speed is its captured ground speed).
+func play_loop_at_speed(anim_name: String, speed_mps: float, phase := -1.0) -> void:
+	var captured := float(meta().get(anim_name, {}).get("speed", 0.0))
+	_loop(anim_name, clampf(speed_mps / captured, 0.6, 1.7) if captured > 0.2 else 1.0, phase)
+
+
+func _loop(anim_name: String, rate: float, phase: float) -> void:
+	if animation_player == null or not has_clip(anim_name):
+		return
+	if _one_shot:
+		_one_shot = false
 		_current = ""
-	var target := "soc_dribble_03"
-	if speed_mps <= walk_max_speed:
-		target = "soc_dribble_01"
-	elif speed_mps <= jog_max_speed:
-		target = "soc_dribble_02"
-
-	# The clips are in-place. Their authored cadence must follow the simulation
-	# root speed or the feet visibly skate even though the pose itself is valid.
-	var reference_speed := run_reference_speed_mps
-	if target in ["soc_dribble_01", "cm_walk"]:
-		reference_speed = walk_reference_speed_mps
-	elif target in ["soc_dribble_02", "cm_jog"]:
-		reference_speed = jog_reference_speed_mps
-	if reference_speed > 0.01:
-		animation_player.speed_scale = speed_mps / reference_speed
-
-	if target == _current:
+	animation_player.speed_scale = rate
+	if anim_name == _current:
 		if not animation_player.is_playing():
-			animation_player.play(_full_anim_name(target))
+			animation_player.play(anim_name)
 		return
-	var from_procedural := _suspended
-	_current = target
-	var play_name := _full_anim_name(target)
-	if from_procedural and phase >= 0.0:
-		# Hand-over from the rig: land on the matching footfall. The visual
-		# dissolve is the caller's capture/blend; no clip-to-clip fade needed.
-		animation_player.play(play_name)
-		var clip := _clip(target)
-		if clip != null:
-			animation_player.seek(clampf(phase, 0.0, 0.999) * clip.length)
-	else:
-		animation_player.play(play_name, crossfade_time)
-	_suspended = false
-
-
-## Time-warp the captured kick around its measured boot-speed peak so
-## that peak lands exactly on the simulation action's contact fraction.
-## The clip is piecewise-linear in time: wind-up -> contact, then follow-through.
-func play_kick(action_length := 1.2, contact_fraction := 0.533) -> void:
-	play_action("cm_kick", action_length, contact_fraction)
-
-
-## Play any generic soccer mocap action clip (strike, celebration, GK save, throw-in, etc.)
-func play_action(anim_name: String, action_length := 1.2, contact_fraction := 0.5) -> void:
-	if animation_player == null or action_length <= 0.0:
-		return
-	var clip := _clip(anim_name)
-	if clip == null:
-		# Fallback to cm_kick if clip name not found
-		clip = _clip("cm_kick")
-		anim_name = "cm_kick"
-	if clip == null:
-		return
-	_kick_action_length = action_length
-	_kick_contact_time = action_length * clampf(contact_fraction, 0.05, 0.95)
-	_active_kick_peak_time = clampf(kick_peak_time, 0.01, clip.length - 0.01)
-	_kick_elapsed = 0.0
-	_kicking = true
+	var from_rig := _suspended
 	_current = anim_name
-	animation_player.speed_scale = _active_kick_peak_time / maxf(_kick_contact_time, 0.001)
-	animation_player.play(_full_anim_name(anim_name), crossfade_time)
+	_suspended = false
+	if from_rig and phase >= 0.0:
+		animation_player.play(anim_name)
+		animation_player.seek(clampf(phase, 0.0, 0.999) * clip_length(anim_name))
+	else:
+		animation_player.play(anim_name, crossfade_time)
+
+
+## A one-shot over a simulation action of `action_length` seconds whose contact is at `contact_time` seconds
+## (0 when the action has none). The clip's own contact (clip_meta.json) lands there.
+func play_action(anim_name: String, action_length: float, contact_time := 0.0) -> void:
+	if animation_player == null or not has_clip(anim_name) or action_length <= 0.0:
+		return
+	var m: Dictionary = meta().get(anim_name, {})
+	_clip_len = clip_length(anim_name)
+	_clip_contact = clampf(float(m.get("contact", 0.0)), 0.0, _clip_len)
+	_act_len = action_length
+	_act_contact = clampf(contact_time, 0.0, action_length)
+	_elapsed = 0.0
+	_one_shot = true
+	_current = anim_name
+	_suspended = false
+	animation_player.speed_scale = _warp_rate()
+	animation_player.play(anim_name, crossfade_time)
+
+
+# Rate that puts the clip's contact on the action's contact, and the clip's end on the action's end.
+func _warp_rate() -> float:
+	var before := _clip_contact > 0.05 and _act_contact > 0.05
+	var rate := _clip_len / maxf(_act_len, 0.05)
+	if before and _elapsed < _act_contact:
+		rate = _clip_contact / _act_contact
+	elif before:
+		rate = (_clip_len - _clip_contact) / maxf(_act_len - _act_contact, 0.05)
+	return clampf(rate, MIN_WARP, MAX_WARP)
 
 
 ## Step and apply the frame's pose. Manual mode makes this the only apply.
 func tick(delta: float) -> void:
 	if animation_player == null:
 		return
-	if _kicking:
-		if not animation_player.is_playing():
-			_kicking = false
-			animation_player.speed_scale = 1.0
-			_current = ""
-		else:
-			var remaining := _kick_action_length - _kick_contact_time
-			if _kick_elapsed < _kick_contact_time:
-				animation_player.speed_scale = _active_kick_peak_time / maxf(_kick_contact_time, 0.001)
-			else:
-				var clip := _clip(_current)
-				var clip_len := clip.length if clip != null else 1.2
-				animation_player.speed_scale = (clip_len - _active_kick_peak_time) / maxf(remaining, 0.001)
-			animation_player.advance(delta)
-			_force_skel_update()
-			_kick_elapsed += delta
-			if _kick_elapsed >= _kick_action_length:
-				_kicking = false
+	if _one_shot:
+		animation_player.speed_scale = _warp_rate()
+		_elapsed += delta
+		var nxt := String(meta().get(_current, {}).get("next", ""))
+		if not animation_player.is_playing() or _elapsed >= _act_len:
+			if nxt != "" and has_clip(nxt):
+				_one_shot = false
+				_current = nxt
 				animation_player.speed_scale = 1.0
+				animation_player.play(nxt, crossfade_time)
+			else:
+				_one_shot = false
 				_current = ""
-			return
 	animation_player.advance(delta)
-	_force_skel_update()
-
-
-func _force_skel_update() -> void:
 	var parent := get_parent()
 	if parent != null:
 		var skel := parent.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -236,8 +211,7 @@ func _force_skel_update() -> void:
 			skel.force_update_all_bone_transforms()
 
 
-## Hand the body back to the procedural rig. The caller captures the pose
-## for the crossfade (RagdollBody.capture + blend) before or right after.
+## Hand the body back to the procedural rig (the caller dissolves from the pose captured just before).
 func suspend() -> void:
 	if animation_player == null:
 		return
@@ -245,16 +219,6 @@ func suspend() -> void:
 		animation_player.stop()
 	animation_player.speed_scale = 1.0
 	_current = ""
-	_kicking = false
-	_kick_elapsed = 0.0
-	_kick_action_length = 0.0
-	_kick_contact_time = 0.0
+	_one_shot = false
+	_elapsed = 0.0
 	_suspended = true
-
-
-func is_kicking() -> bool:
-	return _kicking
-
-
-func current_clip() -> String:
-	return _current

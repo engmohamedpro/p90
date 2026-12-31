@@ -1,0 +1,281 @@
+{
+ "cm_walk": {
+  "length": 2.8666666666666667,
+  "loop": false,
+  "speed": 0.002,
+  "contact": 0.0,
+  "src": "cm_walk",
+  "next": "",
+  "foot": ""
+ },
+ "cm_jog": {
+  "length": 0.7666666666666667,
+  "loop": false,
+  "speed": 0.002,
+  "contact": 0.0,
+  "src": "cm_jog",
+  "next": "",
+  "foot": ""
+ },
+ "cm_run": {
+  "length": 0.6333333333333333,
+  "loop": false,
+  "speed": 0.008,
+  "contact": 0.0,
+  "src": "cm_run",
+  "next": "",
+  "foot": ""
+ },
+ "soc_dribble_a": {
+  "length": 1.9666666666666666,
+  "loop": true,
+  "speed": 0.882,
+  "contact": 0.0,
+  "src": "soc_dribble_walk",
+  "next": "",
+  "foot": ""
+ },
+ "soc_dribble_b": {
+  "length": 1.9666666666666666,
+  "loop": true,
+  "speed": 1.205,
+  "contact": 0.0,
+  "src": "soc_dribble_jog",
+  "next": "",
+  "foot": ""
+ },
+ "soc_pass": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 0.221,
+  "contact": 0.7,
+  "src": "soc_pass",
+  "next": "",
+  "foot": "R"
+ },
+ "soc_pass_m": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 0.221,
+  "contact": 0.7,
+  "src": "soc_pass",
+  "next": "",
+  "foot": "L"
+ },
+ "soc_power_kick": {
+  "length": 2.1666666666666665,
+  "loop": false,
+  "speed": 1.084,
+  "contact": 1.3,
+  "src": "soc_power_kick",
+  "next": "",
+  "foot": "L"
+ },
+ "soc_power_kick_m": {
+  "length": 2.1666666666666665,
+  "loop": false,
+  "speed": 1.084,
+  "contact": 1.3,
+  "src": "soc_power_kick",
+  "next": "",
+  "foot": "R"
+ },
+ "soc_penalty_01": {
+  "length": 1.5666666666666667,
+  "loop": false,
+  "speed": 1.339,
+  "contact": 0.67,
+  "src": "soc_penalty_01",
+  "next": "",
+  "foot": "R"
+ },
+ "soc_penalty_01_m": {
+  "length": 1.5666666666666667,
+  "loop": false,
+  "speed": 1.339,
+  "contact": 0.67,
+  "src": "soc_penalty_01",
+  "next": "",
+  "foot": "L"
+ },
+ "soc_penalty_02": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 1.143,
+  "contact": 0.73,
+  "src": "soc_penalty_02",
+  "next": "",
+  "foot": "R"
+ },
+ "soc_penalty_02_m": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 1.143,
+  "contact": 0.73,
+  "src": "soc_penalty_02",
+  "next": "",
+  "foot": "L"
+ },
+ "soc_throw_hold": {
+  "length": 1.5666666666666667,
+  "loop": true,
+  "speed": 0.058,
+  "contact": 0.0,
+  "src": "soc_throw_in",
+  "next": "",
+  "foot": ""
+ },
+ "soc_throw_in": {
+  "length": 1.2666666666666666,
+  "loop": false,
+  "speed": 0.082,
+  "contact": 0.8,
+  "src": "soc_throw_in",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_jump": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 1.094,
+  "contact": 0.7,
+  "src": "soc_gk_save_01",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_jump_m": {
+  "length": 1.6666666666666667,
+  "loop": false,
+  "speed": 1.094,
+  "contact": 0.7,
+  "src": "soc_gk_save_01",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_catch": {
+  "length": 1.4666666666666666,
+  "loop": false,
+  "speed": 0.546,
+  "contact": 0.6,
+  "src": "soc_gk_save_02",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_catch_m": {
+  "length": 1.4666666666666666,
+  "loop": false,
+  "speed": 0.546,
+  "contact": 0.6,
+  "src": "soc_gk_save_02",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_low": {
+  "length": 2.3666666666666667,
+  "loop": false,
+  "speed": 0.28,
+  "contact": 0.9,
+  "src": "soc_gk_save_03",
+  "next": "",
+  "foot": ""
+ },
+ "soc_gk_low_m": {
+  "length": 2.3666666666666667,
+  "loop": false,
+  "speed": 0.28,
+  "contact": 0.9,
+  "src": "soc_gk_save_03",
+  "next": "",
+  "foot": ""
+ },
+ "soc_jockey": {
+  "length": 2.3666666666666667,
+  "loop": true,
+  "speed": 0.199,
+  "contact": 0.0,
+  "src": "soc_defend_01",
+  "next": "",
+  "foot": ""
+ },
+ "soc_tackle": {
+  "length": 1.4666666666666666,
+  "loop": false,
+  "speed": 0.873,
+  "contact": 0.6,
+  "src": "soc_defend_02",
+  "next": "",
+  "foot": ""
+ },
+ "soc_tackle_m": {
+  "length": 1.4666666666666666,
+  "loop": false,
+  "speed": 0.873,
+  "contact": 0.6,
+  "src": "soc_defend_02",
+  "next": "",
+  "foot": ""
+ },
+ "soc_celebrate_01": {
+  "length": 1.4666666666666666,
+  "loop": false,
+  "speed": 0.618,
+  "contact": 0.0,
+  "src": "soc_celebrate_01",
+  "next": "soc_celebrate_01_hold",
+  "foot": ""
+ },
+ "soc_celebrate_01_hold": {
+  "length": 1.6666666666666667,
+  "loop": true,
+  "speed": 0.15,
+  "contact": 0.0,
+  "src": "soc_celebrate_01",
+  "next": "",
+  "foot": ""
+ },
+ "soc_celebrate_02": {
+  "length": 1.3666666666666667,
+  "loop": false,
+  "speed": 0.864,
+  "contact": 0.0,
+  "src": "soc_celebrate_02",
+  "next": "soc_celebrate_02_hold",
+  "foot": ""
+ },
+ "soc_celebrate_02_hold": {
+  "length": 1.8666666666666667,
+  "loop": true,
+  "speed": 0.018,
+  "contact": 0.0,
+  "src": "soc_celebrate_02",
+  "next": "",
+  "foot": ""
+ },
+ "soc_celebrate_03": {
+  "length": 2.966666666666667,
+  "loop": false,
+  "speed": 0.489,
+  "contact": 0.0,
+  "src": "soc_celebrate_03",
+  "next": "",
+  "foot": ""
+ },
+ "soc_yellow_card": {
+  "length": 2.466666666666667,
+  "loop": false,
+  "speed": 0.013,
+  "contact": 0.7,
+  "src": "soc_yellow_card",
+  "next": "",
+  "foot": ""
+ },
+ "soc_red_card": {
+  "length": 4.366666666666666,
+  "loop": false,
+  "speed": 0.001,
+  "contact": 1.0,
+  "src": "soc_red_card",
+  "next": "",
+  "foot": ""
+ }
+}

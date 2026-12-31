@@ -820,10 +820,8 @@
     "jog_reference_speed_mps": 3.0086,
     "run_reference_speed_mps": 4.3855,
     "crossfade_time": 0.18,
-    "min_speed": 0.35,
-    "max_side": 0.6,
-    "kick_peak_time": 0.5,
-    "kick_actions": ["pass", "shot", "cross", "punt", "fake_shot"]
+    "min_speed": 0.5,
+    "max_side": 0.6
   },
   "procedural_locomotion": {
     "enabled": true,

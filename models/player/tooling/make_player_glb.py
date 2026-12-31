@@ -13,7 +13,7 @@ shorts and shoes). This script adapts it to what the game expects, nothing more:
     stripes, trim). Socks are grown from the shins. Pattern coordinates (TEXCOORD_1) and flags (COLOR_0) are written
     exactly as the shader documents.
  5. Cut-out materials (hair) are MASK, everything else OPAQUE, so nothing shows through anything.
- 6. The four retargeted mocap clips are added by tools/mocap/retarget_clips.py (run at the end).
+ 6. The mocap clips are cut and retargeted by tools/mocap/build_clips.py (run at the end).
 
     python3 models/player/tooling/make_player_glb.py
 """
@@ -264,7 +264,7 @@ def main():
     os.makedirs(os.path.dirname(DST), exist_ok=True)
     write_glb(DST, doc, chunks)
     print("WROTE", os.path.relpath(DST, REPO), "(%d bytes)" % os.path.getsize(DST))
-    cmu = os.path.join(REPO, "tools", "mocap", "retarget_clips.py")
+    cmu = os.path.join(REPO, "tools", "mocap", "build_clips.py")
     if os.path.exists(cmu):
         return subprocess.call([sys.executable, cmu])
     return 0

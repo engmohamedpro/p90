@@ -129,6 +129,7 @@ var _rig = null                     # PoseRig: writes the whole skeleton
 var _poses = null                   # ActionPoses: a pose generator per action
 var _ragdoll = null                 # RagdollBody: falls only
 var _is_keeper := false
+var is_referee := false     # set by the match before setup(); the referee only uses the card clips
 var _fall_serial := -1
 var _fade := 0.0                    # cross-fade from the ragdoll's last pose into the get-up
 var _gait_off := [0.0, 0.0, 0.0]
@@ -169,8 +170,8 @@ var _run_lean_style := 1.0
 var cm_mocap := {}
 var _cm: CMMotionPlayer = null
 var _cm_own := false
-var _cm_kick_serial := -1
-var _cm_kick_prev := false
+var _cm_serial := -1
+var _cm_action_clip := ""
 var _cm_handoff := false
 
 func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
@@ -269,7 +270,6 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
 				cm.jog_reference_speed_mps = float(cm_mocap.get("jog_reference_speed_mps", 3.0086))
 				cm.run_reference_speed_mps = float(cm_mocap.get("run_reference_speed_mps", 4.3855))
 				cm.crossfade_time = float(cm_mocap.get("crossfade_time", 0.18))
-				cm.kick_peak_time = float(cm_mocap.get("kick_peak_time", 0.5))
 				body.add_child(cm)
 				if not cm.has_clips():
 						push_error("P90 player contract failed: player.glb carries no CMU clips.")
@@ -1319,84 +1319,118 @@ func set_procedural(tuning: Dictionary) -> void:
 func procedural_legs() -> bool:
 		return _rig != null
 
+# Which captured clip (if any) owns the body this frame. The clips cover plain locomotion at speed (CMU loops), ball
+# carrying at a walk or jog, strikes, throw-ins, keeper saves, tackles, jockeying, celebrations and the referee's
+# cards (tools/mocap/clip_plan.json). Everything else (falls, get-ups, skills, headers, slides, keeper dives) stays
+# with the procedural rig, which also keeps the body whenever no clip applies.
+# Returns the clip to play, "" for none, and sets _cm_kind to "action" (one-shot over a simulation action),
+# "hold" (a looping stance) or "loco" (a speed-driven loop).
+var _cm_kind := ""
+
+func _cm_pick(s: Dictionary, action: String, speed: float, backwards: bool) -> String:
+		_cm_kind = ""
+		var foot := float(s.get("act_foot", 1.0))
+		var variant := String(s.get("act_variant", ""))
+		var serial := int(s.serial)
+		if is_referee:
+				if action == "ref_signal" and variant in ["yellow", "red"]:
+						_cm_kind = "action"
+						return "soc_yellow_card" if variant == "yellow" else "soc_red_card"
+				return ""
+		if action != "":
+				var clip := ""
+				match action:
+						"pass":
+								clip = "soc_pass"
+						"shot", "cross":
+								clip = "soc_penalty_0%d" % (1 + serial % 2) if bool(s.get("penalty", false)) else "soc_power_kick"
+						"punt":
+								clip = "soc_power_kick"
+						"throw_in":
+								clip = "soc_throw_in"
+						"tackle":
+								clip = "soc_tackle"
+						"gk_jump", "gk_punch":
+								clip = "soc_gk_jump"
+						"gk_catch":
+								clip = "soc_gk_catch"
+						"gk_scoop":
+								clip = "soc_gk_low"
+				if clip == "":
+						return ""
+				# Clips are captured with one boot; the mirrored twin serves the other.
+				var natural := _cm.clip_foot(clip)
+				if natural != "" and ((natural == "R") != (foot >= 0.0)):
+						clip += "_m"
+				_cm_kind = "action"
+				return clip
+		if bool(s.get("celebrate", false)):
+				var style := int(s.get("celebrate_style", 0))
+				if speed < 1.5 or style != 0:
+						_cm_kind = "action"
+						return "soc_celebrate_0%d" % (1 + posmod(style + int(get_instance_id()), 3))
+				return ""
+		if bool(s.get("throw_hold", false)):
+				_cm_kind = "hold"
+				return "soc_throw_hold"
+		if bool(s.get("holding", false)) or backwards:
+				return ""
+		var min_speed := float(cm_mocap.get("min_speed", 0.35))
+		if _cm_own:
+				min_speed *= 0.45
+		if speed <= min_speed or _side >= float(cm_mocap.get("max_side", 0.6)):
+				return ""
+		if bool(s.get("press", false)) and speed < 2.6:
+				_cm_kind = "hold"
+				return "soc_jockey"
+		if bool(s.get("dribbling", false)) and speed < 2.1:
+				_cm_kind = "carry"
+				return "soc_dribble_a" if speed < 1.05 else "soc_dribble_b"
+		_cm_kind = "loco"
+		return "loco"
+
 func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backwards: bool) -> bool:
 		if _cm == null:
 				return false
-		var celebrate := bool(s.get("celebrate", false))
-		var throw_hold := bool(s.get("throw_hold", false))
-		var holding := bool(s.get("holding", false))
-
-		# Determine suitable mocap action clip for the gameplay action across all 21 clips & variations
-		var action_clip := ""
-		var action_var := (int(s.serial) + _idle_style) % 3 + 1
-		var act_lower := action.to_lower()
-
-		if act_lower in ["pass", "short_pass", "side_foot", "corner", "corner_runup"]:
-				action_clip = "soc_side_foot_kick"
-		elif act_lower in ["shot", "power_shot", "cross", "chip", "drive", "driven", "finesse", "fake_shot"]:
-				action_clip = "cm_kick" # soc_power_kick
-		elif act_lower.begins_with("penalty"):
-				action_clip = "soc_penalty_kick_02" if (int(s.serial) % 2 == 1) else "soc_penalty_kick_01"
-		elif act_lower in ["throw_in", "gk_throw", "punt"] or throw_hold:
-				action_clip = "soc_throw_in"
-		elif celebrate or act_lower in ["cheer", "celebrate"]:
-				action_clip = "soc_celebration_%02d" % action_var
-		elif act_lower in ["slide", "tackle_slide", "tackle"]:
-				action_clip = "soc_defending_02"
-		elif act_lower in ["defend", "press"]:
-				action_clip = "soc_defending_01"
-		elif act_lower in ["control", "chest", "header", "juggling", "skill", "dragback", "stepover", "roulette", "rainbow"]:
-				action_clip = "soc_juggling_%02d" % action_var
-		elif act_lower in ["gk_jump", "gk_parry"]:
-				action_clip = "soc_gk_save_02"
-		elif act_lower in ["gk_dive", "gk_save_side"]:
-				action_clip = "soc_gk_save_03"
-		elif act_lower.begins_with("gk_"):
-				action_clip = "soc_gk_save_%02d" % action_var
-		elif act_lower in ["yellow_card", "foul", "stumble_fwd", "stumble_back", "stumble_r", "stumble_l"]:
-				action_clip = "soc_yellow_card"
-		elif act_lower in ["red_card", "dismissed"]:
-				action_clip = "soc_red_card"
-
-		var is_striking: bool = _cm.is_kicking()
-		var is_action_requested: bool = action_clip != ""
-		var is_new_action: bool = is_action_requested and int(s.serial) != _cm_kick_serial
-		var is_action_ongoing: bool = is_striking and (is_action_requested or action != "" or celebrate or throw_hold)
-		var kick: bool = is_new_action or is_action_ongoing
-
-		var min_speed := float(cm_mocap.get("min_speed", 0.35))
-		if _cm_own:
-				min_speed *= 0.7
-		var own: bool = kick or (not celebrate and not throw_hold \
-						and not holding and speed > min_speed and not backwards \
-						and _side < float(cm_mocap.get("max_side", 0.6)))
+		var clip := _cm_pick(s, action, speed, backwards)
+		var own := clip != ""
 		if own:
-				var was_kicking := is_striking
+				var serial := int(s.serial)
+				var fresh_action := _cm_kind == "action" and (serial != _cm_serial or clip != _cm_action_clip)
 				if not _cm_own and _ragdoll != null:
 						# Taking over from the rig: dissolve from the pose it just drew.
 						_ragdoll.capture()
 						_fade = 1.0
-				elif _cm_own and _cm_kick_prev and not was_kicking:
-						# The clip just ended under our feet: dissolve into locomotion.
-						if _ragdoll != null:
-								_ragdoll.capture()
-								_fade = 1.0
-				if is_new_action:
-						_cm_kick_serial = int(s.serial)
-						var kick_meta: Dictionary = _meta.get(action, {})
-						var len_val := float(kick_meta.get("length", 1.2))
-						var contact_val := float(kick_meta.get("contact", 0.533))
-						_cm.play_action(action_clip, len_val, contact_val)
-				elif not is_action_ongoing:
-						_cm.set_speed(speed, _phase)
-				_cm_kick_prev = _cm.is_kicking()
+
+				match _cm_kind:
+						"action":
+								if fresh_action:
+										_cm_serial = serial
+										_cm_action_clip = clip
+										var kick_meta: Dictionary = _meta.get(action, {})
+										var length := float(kick_meta.get("length", 0.0))
+										var contact := float(kick_meta.get("contact", 0.0)) * length
+										if action == "" or length <= 0.0:
+												length = _cm.clip_length(clip)
+												contact = 0.0
+										_cm.play_action(clip, length, contact)
+								elif not _cm.is_action() and action != "":
+										# The clip ran out before the simulation's action did: hold the rig for the tail.
+										own = false
+						"hold":
+								_cm.play_loop(clip)
+						"carry":
+								_cm.play_loop_at_speed(clip, speed, _phase)
+						_:
+								_cm.set_speed(speed, _phase)
+		if own:
 				_cm.tick(dt)
 				if _fade > 0.0 and _ragdoll != null:
 						_fade = maxf(0.0, _fade - dt / 0.3)
 						_ragdoll.blend(smoothstep(0.0, 1.0, _fade))
 		elif _cm_own:
-				_cm_kick_prev = false
 				_cm.suspend()
+				_cm_action_clip = ""
 				if _ragdoll != null:
 						# Handing the body back: capture the clip pose for the rig's fade.
 						_ragdoll.capture()
@@ -1405,25 +1439,12 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 		_cm_own = own
 		return own
 
-# Lightweight life on top of the captured base pose: the mocap clip already
-# carries torso lean, arm swing and head motion, so only the additive layers
-# run here. The heavy procedural systems (spring body, athletic tone, dribble
-# posture, receive reach, keeper stance, silhouette lifts) stay off while the
-# capture owns the body — they are tuned for the rig's own poses and would
-# fight the clip.
-# The CMU runs are a hunched, head-down, curled-spine capture: the trunk bends like a "B" and the clip's
-# spine rotations blend softly into each other, which reads as a sponge. A footballer runs with a stiff,
-# upright trunk: a straight spine with one controlled forward lean (a few degrees walking, ~12 deg sprinting),
-# the head level and the eyes up. So while the clip owns plain forward locomotion the spine chain is pulled
-# onto its straight rest pose (keeping only a little of the clip's own twist and sway for the arm-swing
-# counter-rotation) and the lean is added back as a single deliberate pitch spread over the chain.
-func _cm_upright(_action: String) -> void:
-		# Mocap_Pack_05_Soccer clips carry high-quality athletic posture naturally
-		return
-
+# Lightweight life on top of the captured base pose: the clips already carry torso lean, arm swing and head motion,
+# so only the additive layers run here. The heavy procedural systems (spring body, athletic tone, dribble posture,
+# receive reach, keeper stance, silhouette lifts) stay off while a clip owns the body: they are tuned for the rig's
+# own poses and would fight it.
 func _cm_layers(dt: float, s: Dictionary, action: String) -> void:
 		_cm_arms(dt, s, action)
-		_cm_upright(action)
 		_soft_joints(dt)
 		if _head >= 0 and head_scale != 1.0:
 				_skel.set_bone_pose_scale(_head, Vector3.ONE * head_scale)
@@ -1526,7 +1547,7 @@ func _update_cloth(dt: float, velocity: Vector2) -> void:
 # Arms for the captured run: swung by the gait against the clip's own legs (see PoseRig.solve_arms_only).
 # Kicks keep the clip's arms, which carry the balance of the strike.
 func _cm_arms(dt: float, s: Dictionary, action: String) -> void:
-		if _rig == null or _skel == null or action != "":
+		if _rig == null or _skel == null or action != "" or _cm == null or not _cm.current_clip().begins_with("cm_"):
 				return
 		var core = s.get("loco")
 		if core == null or _legs.size() < 2:
