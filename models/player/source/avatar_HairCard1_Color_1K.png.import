@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://467a3ds81iwm"
-path="res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.ctex"
+path.s3tc="res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.s3tc.ctex"
+path.etc2="res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5a39ffc5b992f63f3473642f98c8ed55"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/player/source/avatar_HairCard1_Color_1K.png"
-dest_files=["res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.ctex"]
+dest_files=["res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.s3tc.ctex", "res://.godot/imported/avatar_HairCard1_Color_1K.png-1f954e2e52ecc0738b4f5b9307a7d013.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

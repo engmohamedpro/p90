@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Lay the CMU clips (data/mocap/cmu_clips.json, from extract_cmu_clips.py) onto models/player/player.glb.
+"""Lay the soccer mocap clips (data/mocap/soccer_clips.json) onto models/player/player.glb.
 
 Each bone's captured rotation away from its rest pose (skeleton space) is applied to the new skeleton's own rest
 pose, then converted to that bone's local rotation. The pelvis path is scaled by the ratio of hip heights.
-Arms are left out: the match drives them from the ball and gait (PlayerView._cm_arms), and the avatar's rest arms
-are held out in a T, which the captured hanging-arm deltas do not suit.
 
-Writes the clips into models/player/player.glb (the model carries them; the match only plays them when data/match.json > cm_mocap.enabled).
+Writes the clips into models/player/player.glb (the model carries them; the match plays them when data/match.json > cm_mocap.enabled).
 """
 import json
 import os
@@ -23,8 +21,8 @@ from glb_mesh import append_accessor  # noqa: E402
 
 BASE = os.path.join(REPO, "models", "player", "player.glb")
 OUT = BASE   # the clips live in the one gameplay model
-CLIPS = os.path.join(REPO, "data", "mocap", "cmu_clips.json")
-SKIP = ("Clavicle", "UpperArm", "Forearm", "Hand")
+SOCCER_CLIPS = os.path.join(REPO, "data", "mocap", "soccer_clips.json")
+CMU_CLIPS = os.path.join(REPO, "data", "mocap", "cmu_clips.json")
 
 
 def main():
@@ -34,16 +32,24 @@ def main():
     idx = {n.get("name"): i for i, n in enumerate(nodes)}
     rest_g, parent = fk_rest(nodes)
     order = _order(nodes, parent)
-    data = json.load(open(CLIPS))
+
+    clips_file = SOCCER_CLIPS if os.path.exists(SOCCER_CLIPS) else CMU_CLIPS
+    data = json.load(open(clips_file))
     pel = idx["Bip01 Pelvis"]
     anims = []
-    for name, clip in data["clips"].items():
-        times = np.array(clip["times"])
+
+    clips_dict = data.get("clips", data)
+    for name, clip in clips_dict.items():
+        times = np.array(clip["times"], dtype=np.float32)
         n = len(times)
-        bones = {b: np.array(q) for b, q in clip["bones"].items() if not any(s in b for s in SKIP) and b in idx}
-        scale = rest_g[pel][1, 3] / clip["pelvis_rest_height"]
+        if n == 0:
+            continue
+        bones = {b: np.array(q) for b, q in clip["bones"].items() if len(q) > 0 and b in idx}
+        rest_h = float(clip.get("pelvis_rest_height", 0.933657))
+        scale = rest_g[pel][1, 3] / max(rest_h, 0.01)
         out_rot = {b: np.zeros((n, 4)) for b in bones}
         out_pos = np.zeros((n, 3))
+        r_align = quat_to_mat([0.0, np.sin(np.radians(45.0)), 0.0, np.cos(np.radians(45.0))])
         for f in range(n):
             g = {}
             for i in order:
@@ -53,16 +59,17 @@ def main():
                 loc[:3, :3] = quat_to_mat(node.get("rotation", [0, 0, 0, 1]))
                 loc[:3, 3] = node.get("translation", [0, 0, 0])
                 if i == pel:
-                    off = np.array(clip["pelvis_offset"][f]) * scale
-                    loc[:3, 3] = loc[:3, 3] + np.linalg.inv(g[parent[i]][:3, :3]) @ off if i in parent else loc[:3, 3] + off
+                    loc[:3, 3] = node.get("translation", [0, 0, 0])
                     out_pos[f] = loc[:3, 3]
                 if nm in bones:
-                    delta = quat_to_mat(bones[nm][f])
-                    want = delta @ rest_g[i][:3, :3]
+                    delta_src = quat_to_mat(bones[nm][f])
+                    delta_dst = r_align @ delta_src @ r_align.T
+                    want = delta_dst @ rest_g[i][:3, :3]
                     pg = g[parent[i]][:3, :3] if i in parent else np.eye(3)
                     loc[:3, :3] = pg.T @ want
                     out_rot[nm][f] = mat_to_quat(loc[:3, :3])
                 g[i] = (g[parent[i]] @ loc) if i in parent else loc
+
         samplers, channels = [], []
         t_acc = append_accessor(doc, buf, times, 5126, "SCALAR")
         doc["accessors"][t_acc]["min"], doc["accessors"][t_acc]["max"] = [float(times.min())], [float(times.max())]
@@ -75,6 +82,7 @@ def main():
         samplers.append({"input": t_acc, "output": append_accessor(doc, buf, out_pos, 5126, "VEC3"), "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1, "target": {"node": pel, "path": "translation"}})
         anims.append({"name": name, "channels": channels, "samplers": samplers})
+
     doc["animations"] = anims
     doc["buffers"][0]["byteLength"] = len(buf)
     write_glb(OUT, doc, chunks)

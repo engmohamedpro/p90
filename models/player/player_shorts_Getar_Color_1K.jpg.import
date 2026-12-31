@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://op43paxsgnh6"
-path="res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.ctex"
+path.s3tc="res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.s3tc.ctex"
+path.etc2="res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1b1a230f37414eec4aeb6c12695a7438"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/player/player_shorts_Getar_Color_1K.jpg"
-dest_files=["res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.ctex"]
+dest_files=["res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.s3tc.ctex", "res://.godot/imported/player_shorts_Getar_Color_1K.jpg-58555a240ccef22f31241b480b0a054c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

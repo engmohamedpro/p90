@@ -85,20 +85,20 @@ func _run() -> void:
                         # tracks: 22 rotation joints + pelvis translation, imported as
                         # position/rotation tracks per bone
                         var tracks: int = clip.get_track_count()
-                        check(tracks >= 14, "%s has >= 14 tracks (trunk, head, legs, feet; arms are driven by the match) (got %d)" % [c, tracks])
+                        check(tracks >= 14, "%s has >= 14 tracks (got %d)" % [c, tracks])
 
         # playback advance check: the skeleton's pose must move while playing
         root.add_child(inst)
         player.play("cm_walk")
-        var pelvis_bone := skel.find_bone("Bip01 Pelvis")
-        var t0: Transform3D = skel.get_bone_global_pose(pelvis_bone)
+        var thigh_bone := skel.find_bone("Bip01 L Thigh")
+        var r0: Quaternion = skel.get_bone_pose_rotation(thigh_bone)
         var frames := 12
         while frames > 0:
                 await process_frame
                 frames -= 1
-        var t1: Transform3D = skel.get_bone_global_pose(pelvis_bone)
-        var moved: float = t0.origin.distance_to(t1.origin)
-        check(moved > 0.001, "pose advances during playback (moved %.4f m)" % moved)
+        var r1: Quaternion = skel.get_bone_pose_rotation(thigh_bone)
+        var moved: float = r0.angle_to(r1)
+        check(moved > 0.0001, "pose advances during playback (moved %.4f rad)" % moved)
 
         inst.queue_free()
         await process_frame

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7iyx7l1k4tbb"
-path="res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.ctex"
+path.s3tc="res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.s3tc.ctex"
+path.etc2="res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5d94221d27ce391108b79cc99bd9b4ea"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/player/source/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg"
-dest_files=["res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.ctex"]
+dest_files=["res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.s3tc.ctex", "res://.godot/imported/avatar_AvatarEyes_GltfMetallicRoughness_512.jpg-5ff9763ed1ddbe14edd63b214ae7da31.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
