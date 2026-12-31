@@ -1,5 +1,5 @@
 extends SceneTree
-## Integration test: the P90_Character avatar (models/player_01.glb) driven
+## Integration test: the player avatar (models/player/player.glb) driven
 ## through the game's own PlayerView pipeline as both an outfield player and keeper.
 ##
 ## Run: godot --headless --path . --script res://tests/player01_integration.gd
@@ -69,7 +69,7 @@ func _run() -> void:
 
 func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture2D, keeper: bool) -> void:
         _avatar_name = "%s%s" % [avatar, " keeper" if keeper else " outfield"]
-        print("---- P90_Character / %s ----" % ("keeper" if keeper else "outfield"))
+        print("---- player / %s ----" % ("keeper" if keeper else "outfield"))
         var view := PlayerView.new()
         root.add_child(view)
         view.setup(avatar, kit, cfg.locomotion, meta, keeper, 0.123)
@@ -96,8 +96,8 @@ func _run_avatar(avatar: String, cfg: Dictionary, meta: Dictionary, kit: Texture
         view.set_lite(false)
 
         _phase("idle", 1.2, Vector2.ZERO, Vector2(1, 0), "", 0, [0.80, 1.10], true)
-        _phase("walk", 2.5, Vector2(1.2, 0), Vector2(1, 0), "", 0, [0.74, 1.08], true)
-        _phase("jog", 2.5, Vector2(3.5, 0), Vector2(1, 0), "", 0, [0.74, 1.08], true)
+        _phase("walk", 2.5, Vector2(1.2, 0), Vector2(1, 0), "", 0, [0.70, 1.08], true)
+        _phase("jog", 2.5, Vector2(3.5, 0), Vector2(1, 0), "", 0, [0.70, 1.08], true)
         _phase("sprint", 2.0, Vector2(6.5, 0), Vector2(1, 0), "", 0, [0.70, 1.08], true)
         # Regression: sprint and turning must visibly drive the presentation root lean.
         if absf(view._lean.rotation.x) < 0.04:

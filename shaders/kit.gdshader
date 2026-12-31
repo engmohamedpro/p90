@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 // Football kit shader. Patterns are drawn in BODY space: UV2 holds each vertex's bind-pose (x, y)
-// in metres (see models/P90_Character/Tooling/football_kit.py), so stripes and hoops stay put while
+// in metres (see models/player/tooling/make_player_glb.py), so stripes and hoops stay put while
 // the skeleton animates. COLOR carries per-vertex garment flags:
 //   shirt : r = sleeve (0..1), g = collar (0..1)
 //   shorts: g = outer-leg side (-1 inner .. +1 outer)

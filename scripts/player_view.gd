@@ -18,7 +18,6 @@ const GAITS := ["walk", "jog", "sprint"]
 # every other action keeps its captured legs.
 const PROCEDURAL_KICKS := ["pass", "shot", "cross"]
 const ARM_BONES := ["Clavicle", "UpperArm", "Forearm", "Hand", "Finger"]
-const HAIR_DIR := "res://models/hair/"
 const BODY_SHAPES := ["muscle", "waist", "face_slim", "head_small", "hair_crop"]
 # Blend2 nodes with sync on evaluate BOTH inputs every frame even at weight 0, so every player
 # evaluated all eight animation clips (80 bones each) every frame although one or two are showing.
@@ -162,8 +161,8 @@ var _act_time := 0.0
 var _act_serial := -1
 var _idle_style := 0
 
-# Real captured locomotion (CMU mocap, models/P90_Character_Runtime/
-# P90_Character_CMU.glb). Assigned from data/match.json > cm_mocap BEFORE
+# Real captured locomotion (CMU mocap, models/player/
+# player.glb). Assigned from data/match.json > cm_mocap BEFORE
 # setup(); when enabled the match model is the CMU variant and the baked
 # clips drive plain locomotion and strikes (see _cm_decide).
 var cm_mocap := {}
@@ -189,8 +188,8 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
                 _gait_off[gi] = float(config[GAITS[gi]].left_foot_phase)
         _lean = Node3D.new()
         add_child(_lean)
-        const MODEL_PATH := "res://models/P90_Character_Runtime/P90_Character.glb"
-        const MODEL_PATH_CMU := "res://models/P90_Character_Runtime/P90_Character_CMU.glb"
+        const MODEL_PATH := "res://models/player/player.glb"
+        const MODEL_PATH_CMU := "res://models/player/player.glb"
         var model_path := MODEL_PATH_CMU if bool(cm_mocap.get("enabled", false)) else MODEL_PATH
         var model_resource: Resource = load(model_path)
         if not model_resource is PackedScene:
@@ -203,7 +202,7 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
                 return
         var body: Node3D = (model_resource as PackedScene).instantiate()
         if body == null:
-                push_error("P90 player contract failed: P90_Character could not be instantiated.")
+                push_error("P90 player contract failed: the player model could not be instantiated.")
                 get_tree().quit(1)
                 return
         _lean.add_child(body)
@@ -227,12 +226,12 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
                                 mesh.set_surface_override_material(i, own)
         var skeletons: Array = body.find_children("*", "Skeleton3D", true, false)
         if skeletons.size() != 1:
-                push_error("P90 player contract failed: P90_Character must contain exactly one Skeleton3D.")
+                push_error("P90 player contract failed: the player model must contain exactly one Skeleton3D.")
                 get_tree().quit(1)
                 return
         _skel = skeletons[0] as Skeleton3D
-        if _skel.get_bone_count() != 53:
-                push_error("P90 player contract failed: expected the canonical 53-bone P90 skeleton, got %d." % _skel.get_bone_count())
+        if _skel.get_bone_count() < 53:
+                push_error("P90 player contract failed: expected at least the canonical 53 P90 bones, got %d." % _skel.get_bone_count())
                 get_tree().quit(1)
                 return
         const REQUIRED_BONES := [
@@ -272,7 +271,7 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
                 cm.kick_peak_time = float(cm_mocap.get("kick_peak_time", 0.5))
                 body.add_child(cm)
                 if not cm.has_clips():
-                        push_error("P90 player contract failed: P90_Character_CMU.glb carries no CMU clips.")
+                        push_error("P90 player contract failed: player.glb carries no CMU clips.")
                         get_tree().quit(1)
                         return
                 _cm = cm
@@ -855,6 +854,10 @@ func set_skin(tint: Color) -> void:
                         elif material.resource_name == "opacity":
                                 # Hair cards share the head's tint, so hair and scalp stay one colour.
                                 _own_material(mesh, i).albedo_color = tint
+                        elif material.resource_name == "avatar_head":
+                                var face := _own_material(mesh, i)
+                                face.albedo_color = Color(lerpf(1.0, tint.r, 0.8), lerpf(1.0, tint.g, 0.8), lerpf(1.0, tint.b, 0.8))
+                                face.roughness = 0.6
                         elif material.resource_name == "Human.body":
                                 # The P90 body (face, arms, legs) is one pale texture; the tone multiplies onto it.
                                 var skin := _own_material(mesh, i)
@@ -990,7 +993,7 @@ func add_gloves(colour: Color) -> void:
 #   waist    -0.7 tight .. 0.6 soft
 #   face_slim, head_small   0..1
 #   hair_crop 0..1 how close the hair is cut (0 = the avatar's own style)
-#   hair     colour name, see models/hair (black, dark, brown, chestnut, blond, ginger)
+#   hair     colour name, (black, dark, brown, chestnut, blond, ginger)
 #   shaved   bool, a buzz cut with the scalp showing through
 #   stamina  0..1, drives breathing
 func set_body(spec: Dictionary) -> void:
@@ -1009,24 +1012,25 @@ func set_body(spec: Dictionary) -> void:
                         mesh.set_blend_shape_value(cards, 1.0 if crop > 0.55 else 0.0)
         _set_hair(String(spec.get("hair", "")), bool(spec.get("shaved", false)))
 
+# Hair colours as the colour the finished hair should read, from black to ginger. The avatar's hair texture is
+# a dark brown (mean 0.112, 0.091, 0.076), so each target is divided by that to get the albedo multiplier.
+const HAIR_TARGETS := {
+        "black": Color(0.035, 0.032, 0.03), "dark": Color(0.075, 0.055, 0.042), "brown": Color(0.16, 0.10, 0.065),
+        "chestnut": Color(0.26, 0.13, 0.07), "blond": Color(0.62, 0.45, 0.22), "ginger": Color(0.45, 0.17, 0.07),
+}
+const HAIR_TEXTURE_MEAN := Color(0.112, 0.091, 0.076)
+
 func _set_hair(colour: String, shaved: bool) -> void:
         if colour == "" and not shaved:
                 return
-        var head_path := "%shead_%s_%s.png" % [HAIR_DIR, _avatar, "shaved" if shaved else colour]
-        var card_path := "%sopacity_%s_%s.png" % [HAIR_DIR, _avatar, colour if colour != "" else "black"]
-        var head_texture: Texture2D = load(head_path) if ResourceLoader.exists(head_path) else null
-        var card_texture: Texture2D = load(card_path) if ResourceLoader.exists(card_path) else null
+        var target: Color = HAIR_TARGETS.get(colour, HAIR_TARGETS["black"])
+        var mult := Color(target.r / HAIR_TEXTURE_MEAN.r, target.g / HAIR_TEXTURE_MEAN.g, target.b / HAIR_TEXTURE_MEAN.b)
         for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
                 for i in mesh.mesh.get_surface_count():
                         var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
-                        if material == null:
-                                continue
-                        if material.resource_name == "head" and head_texture != null:
-                                _own_material(mesh, i).albedo_texture = head_texture
-                        elif material.resource_name == "opacity" and card_texture != null:
-                                var own := _own_material(mesh, i)
-                                own.albedo_texture = card_texture
-                                own.albedo_color = _tint
+                        if material != null and material.resource_name == "avatar_hair":
+                                mesh.visible = not shaved
+                                _own_material(mesh, i).albedo_color = mult
 
 # Hands, forearms, shoulders, neck and head do not obey the captured pose rigidly: each is
 # pulled to it by a damped spring (rotation, in the parent's frame), so quick moves

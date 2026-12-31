@@ -7,7 +7,7 @@
 # Usage: godot --headless --path . --script res://tests/bone_diag.gd
 extends SceneTree
 
-const MODELS := ["res://models/P90_Character_Runtime/P90_Character.glb"]
+const MODELS := ["res://models/player/player.glb"]
 
 
 func _measure(path: String) -> bool:

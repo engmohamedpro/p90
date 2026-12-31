@@ -1,8 +1,0 @@
-config_version=5
-
-[application]
-config/name="P90ImportTest"
-config/features=PackedStringArray("4.8", "Mobile")
-
-[rendering]
-renderer/rendering_method="mobile"

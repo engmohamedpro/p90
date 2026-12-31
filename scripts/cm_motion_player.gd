@@ -2,7 +2,7 @@ class_name CMMotionPlayer
 extends Node
 ## Plays the CMU-baked motion-capture clips on the P90 character.
 ##
-## The clips live inside models/P90_Character_Runtime/P90_Character_CMU.glb
+## The clips live inside models/player/player.glb
 ## (baked by tools/mocap/cmu_retarget.py from real CMU mocap): cm_walk /
 ## cm_jog / cm_run are in-place loops, cm_kick is a one-shot. This component
 ## picks the locomotion clip from the player's current speed, crossfades

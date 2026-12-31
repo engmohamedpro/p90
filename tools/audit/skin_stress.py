@@ -14,11 +14,11 @@ import sys
 import numpy as np
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(REPO, "models", "P90_Character", "Tooling"))
+sys.path.insert(0, os.path.join(REPO, "models", "player", "tooling"))
 import make_player01_glb as mk  # noqa: E402
 from glb_mesh import read_accessor  # noqa: E402
 
-DEFAULT = os.path.join(REPO, "models", "P90_Character_Runtime", "P90_Character.glb")
+DEFAULT = os.path.join(REPO, "models", "player", "player.glb")
 
 
 def quat_mat(q):

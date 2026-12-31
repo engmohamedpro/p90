@@ -39,8 +39,8 @@ def main():
     nodes = doc["nodes"]
     by = {n.get("name"): i for i, n in enumerate(nodes)}
     node = lambda part: next(n for n in nodes if part in n.get("name", "") and "mesh" in n)
-    garments = {"shorts": "cortu_jeans_shorts", "shirt": "polo_shirt"}
-    body_n = node("Human_export")
+    garments = {"shorts": "shorts", "shirt": "polo_shirt"}
+    body_n = node("body")
     # name, {bone: (axis, angle)}
     poses = {
         "rest": {},

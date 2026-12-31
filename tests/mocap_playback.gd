@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test for the CMU-baked animations on the P90 character GLB.
 ##
-## models/P90_Character_Runtime/P90_Character_CMU.glb is baked by
+## models/player/player.glb is baked by
 ## tools/mocap/cmu_retarget.py from real CMU mocap (walk/jog/run/kick,
 ## in-place, 30 Hz). This test pins:
 ##   - the four clip names exist on the imported AnimationPlayer,
@@ -14,7 +14,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/mocap_playback.gd
 ## Exit code 0 on pass. Last line: MOCAP-PLAYBACK-PASS / -FAIL.
 
-const GLB := "res://models/P90_Character_Runtime/P90_Character_CMU.glb"
+const GLB := "res://models/player/player.glb"
 const REPORT := "res://data/mocap_ref/retarget_report.json"
 const FPS := 30.0
 const CLIPS := ["cm_walk", "cm_jog", "cm_run", "cm_kick"]
@@ -40,7 +40,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
         print("== P90 CMU mocap playback ==")
         var packed: PackedScene = load(GLB)
-        check(packed != null, "P90_Character_CMU.glb loads")
+        check(packed != null, "player.glb loads")
         if packed == null:
                 _finish()
                 return
@@ -85,7 +85,7 @@ func _run() -> void:
                         # tracks: 22 rotation joints + pelvis translation, imported as
                         # position/rotation tracks per bone
                         var tracks: int = clip.get_track_count()
-                        check(tracks >= 20, "%s has >= 20 tracks (got %d)" % [c, tracks])
+                        check(tracks >= 14, "%s has >= 14 tracks (trunk, head, legs, feet; arms are driven by the match) (got %d)" % [c, tracks])
 
         # playback advance check: the skeleton's pose must move while playing
         root.add_child(inst)

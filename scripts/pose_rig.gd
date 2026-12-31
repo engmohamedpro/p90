@@ -115,6 +115,10 @@ var _kick_open := 0.0
 const KICK_OPEN_MAX := 0.5            # the pelvis may open at most ~29 deg for a strike
 const KICK_OPEN_RESPONSE := 0.09      # s; the open eases in/out like a real pelvic swing
 
+# The avatar is modelled with its palms down; a relaxed arm turns the forearm until the palm faces the thigh.
+const FOREARM_ROLL := 1.35
+var _axis_f: Array[Vector3] = [Vector3.RIGHT, Vector3.RIGHT]
+
 func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
         loco = p_loco
         _skel = skeleton
@@ -165,6 +169,7 @@ func setup(p_loco, skeleton: Skeleton3D, root: Node3D, p_seed := 0) -> bool:
                 var axis_f := _skel.get_bone_rest(_hand[i]).origin.normalized()
                 _frame_u[i] = Loco._frame(axis_u, bu.inverse() * hinge).inverse()
                 _frame_f[i] = Loco._frame(axis_f, bf.inverse() * hinge).inverse()
+                _axis_f[i] = axis_f
         # The pelvis rotation channels compose in LOCAL space (see solve): each axis is
         # the skeleton-space twist axis conjugated through the pelvis parent's constant
         # global (the parent bone is never posed, so its rest global is its live global).
@@ -604,7 +609,7 @@ func apply_arm(i: int, s: Vector3, elbow: Vector3, wrist: Vector3, hinge: Vector
         var a: float = _len_u[i]
         var b_u := Loco._frame((elbow - s) / a, hinge.normalized()) * _frame_u[i]
         var hinge_n := hinge.normalized()
-        var b_f := Loco._frame((wrist - elbow).normalized(), hinge_n) * _frame_f[i]
+        var b_f := Loco._frame((wrist - elbow).normalized(), hinge_n) * _frame_f[i] * Basis(_axis_f[i], FOREARM_ROLL * (1.0 if i == 0 else -1.0))
         var parent := _skel.get_bone_parent(_uarm[i])
         var parent_basis := _skel.get_bone_global_pose(parent).basis
         _skel.set_bone_pose_rotation(_uarm[i], (parent_basis.inverse() * b_u).orthonormalized().get_rotation_quaternion())

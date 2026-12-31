@@ -1,5 +1,5 @@
 extends SceneTree
-## Anthropometric proportion audit: the P90_Character skeleton measured against the
+## Anthropometric proportion audit: the player skeleton measured against the
 ## classic human proportion ratios (Drillis & Contini 1966, as republished in
 ## Winter, "Biomechanics and Motor Control of Human Movement", Table 4.1), where
 ## every joint height and limb length is a fixed percentage of stature.
@@ -29,14 +29,14 @@ extends SceneTree
 ## are population means; SD of most link lengths is 1-2% of stature). Anything
 ## outside is printed with its delta, so a regression is a named line, not a mystery.
 
-const MODEL_PATH := "res://models/P90_Character_Runtime/P90_Character.glb"
+const MODEL_PATH := "res://models/player/player.glb"
 ## data/match.json anthropometry.avatar_height_m["01"] now carries the TRUE visual
 ## stature (hair top to boot sole, 1.9022 m, measured Phase 2) so a "1.82 m" player
 ## draws 1.82 m from the pitch to the hair; before Phase 2 it carried the body-mesh
 ## scalp height (1.854 m), which drew every player ~2.6 % tall with the boot soles
 ## 33 mm under the pitch (Phase 1 finding 1).
-const DECLARED_NATIVE_H := 1.9022
-const SCALP_H := 1.854                 # recorded model fact: body-mesh scalp height
+const DECLARED_NATIVE_H := 1.8116
+const SCALP_H := 1.783                 # recorded model fact: body-mesh scalp height
 
 # landmark -> [expected fraction of body height, tolerance]
 const JOINT_HEIGHTS := {
@@ -112,7 +112,7 @@ func _run() -> void:
                         bottom = minf(bottom, wp.y)
                 visual_top = maxf(visual_top, top)
                 visual_bottom = minf(visual_bottom, bottom)
-                if m.name.contains("Human_export"):
+                if m.name == "head":
                         body_top = maxf(body_top, top)
         print("  body height (scalp): %.4f m   recorded scalp convention: %.3f m" % [body_top, SCALP_H])
         if absf(body_top - SCALP_H) > 0.010:

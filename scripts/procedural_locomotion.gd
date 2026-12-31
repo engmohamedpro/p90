@@ -47,10 +47,10 @@ const Anatomy := preload("res://scripts/body_anatomy.gd")
 @export var land_lead_min := 0.0
 @export var land_lead_max := 0.18
 @export var land_lead_walk_max := 0.36
-## Model geometry fact (P90_Character.glb): the boot soles hang this far BELOW the
+## Model geometry fact (models/player/player.glb): the boot soles hang this far BELOW the toe joint (the rig treats the toe joint as ground level);
 ## model origin in the rest pose. The ankle placement and pelvis height add it, so
 ## the visible sole stands ON the ground instead of 3.3 cm under the pitch.
-@export var sole_below_root := 0.0329
+@export var sole_below_root := 0.0361
 @export_range(0.0, 2.0, 0.05) var land_accel_scale := 1.0
 @export_range(0.0, 0.5, 0.01) var land_accel_max := 0.24
 @export var side_limit := 0.28

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test: the CMU-baked clips drive a match PlayerView end to end.
 ##
-## data/match.json > cm_mocap switches the match model to P90_Character_CMU.glb
+## data/match.json > cm_mocap switches the match model to player.glb
 ## and CMMotionPlayer takes the body during plain locomotion and strikes. This
 ## test pins the runtime contract:
 ##   - enabled cm_mocap loads the CMU variant (53-bone P90 skeleton) and
@@ -60,8 +60,8 @@ func _run() -> void:
 	var cm = view._cm
 	check(cm.has_clips(), "all four CMU clips (walk/jog/run/kick) are present")
 	var skel: Skeleton3D = view.skeleton_node()
-	check(skel != null and skel.get_bone_count() == 53,
-		"CMU model carries the 53-bone P90 skeleton (got %d)" % (skel.get_bone_count() if skel else -1))
+	check(skel != null and skel.get_bone_count() >= 53 and skel.find_bone("Bip01 Pelvis") >= 0,
+		"CMU model carries the P90 skeleton, 53+ bones (got %d)" % (skel.get_bone_count() if skel else -1))
 	var pelvis: int = skel.find_bone("Bip01 Pelvis")
 
 	# Plain forward run: the jog band owns the body and the capture moves.
