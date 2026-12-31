@@ -1107,6 +1107,18 @@ func _net() -> void:
 	if hit > 1.5:
 		net_hit = {"at": ball.pos, "speed": hit, "serial": int(net_hit.get("serial", 0)) + 1}
 
+const CELEBRATE_END := 7.0
+
+# Play restarts only once nobody is still celebrating and every outfield player is back
+# in his own half (the scoring side walks back from the corner flag).
+func _goal_reset_ready() -> bool:
+	for p in players:
+		if p.is_gk:
+			continue
+		if p.celebrate or local(p.pos, p.team).x > 0.5:
+			return false
+	return true
+
 func score_goal(team: int) -> void:
 	if not shootout.is_empty():
 		_shootout_result(bool(shootout.get("live", false)) and ball.last_team == team and team == int(shootout.team))
@@ -1269,7 +1281,7 @@ func _step_inner(dt: float) -> void:
 			keeper.update_motion_only(self, dt)
 			_update_actions(dt)
 			_move(dt)
-			if phase_t > 7.5:
+			if phase_t > CELEBRATE_END + 0.5 and (_goal_reset_ready() or phase_t > 35.0):
 				start_restart("kickoff", restart.team, Vector2.ZERO)
 	if ticks % 3 == 0:
 		_record(dt * 3.0)

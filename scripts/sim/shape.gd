@@ -912,7 +912,13 @@ func _celebration(sim) -> void:
 		p.celebrate = false
 		p.celebrate_style = (p.id * 7 + sim.score[scoring] * 3 + int(sim.clock)) % 4
 		p.celebrate_phase = fposmod(float(p.id) * 0.37, 1.0)
-		if p.team == scoring and not p.is_gk:
+		if p.team == scoring and not p.is_gk and sim.phase_t > sim.CELEBRATE_END:
+			# Celebration over: back to their own half for the kick-off.
+			var home: Vector2 = kickoff_position(sim, p)
+			p.target = home
+			p.pace = 1.0
+			p.sprint = p.pos.distance_to(home) > 25.0
+		elif p.team == scoring and not p.is_gk:
 			var lead: Vector2 = sim.players[scorer].pos if scorer >= 0 else corner
 			if p.id == scorer:
 				p.target = corner
