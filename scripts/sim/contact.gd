@@ -129,9 +129,8 @@ func _collide(sim, a, b, n: Vector2, closing: float, share: float) -> void:
 			severity *= 1.25
 		severity += sim.gauss(0.35)
 		var shove: Vector2 = away * closing * weight * 0.45
-		if severity > float(sim.tune.fall_at):
-			sim.knock_down(p, shove)
-		elif severity > float(sim.tune.stumble_at) and not p.busy():
+		# Bodies ride a collision and keep their balance: only a heavy one breaks stride.
+		if severity > float(sim.tune.stumble_at) and not p.busy():
 			sim.stagger(p, shove)
 	if not rivals or charger.is_gk:
 		return
@@ -200,7 +199,7 @@ func _duels(sim, dt: float) -> void:
 		sim.stats[o.team].tackles += 1
 		sim.role_stats[o.role].tackles += 1
 		c.touch_cd = 0.9
-		sim.stagger(c, way * force)
+		# Muscled off the ball, but he stays balanced: the jolt above shows the contact.
 		if ball.owner == c.id:
 			sim.give_ball(o)
 	elif edge > 0.06:
@@ -209,6 +208,5 @@ func _duels(sim, dt: float) -> void:
 			c.touch_cd = 0.45
 			sim.loose(c, ball.vel * 1.15 + Vector3(way.x, 0.0, way.y) * 0.8)
 	elif edge < -0.34:
-		sim.stagger(o, way * force)
 		o.tackle_cd = 1.6
 		c.protect = 0.8

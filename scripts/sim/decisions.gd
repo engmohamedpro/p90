@@ -12,6 +12,7 @@ var carry_sprint := false
 var carry_dir := Vector2.ZERO
 var _close_t := {}          # defender id -> seconds spent within reach of the carrier (tackle timing)
 var since_think := 1.0
+var _seen := {}             # player id -> [flight, ball age when he first read it]
 var recv_stats := {"attempts": 0, "clean": 0, "heavy": 0, "scuff": 0, "miss": 0, "one_touch": 0,
 		"dummy": 0, "backheel": 0, "flick_on": 0, "volley_ctl": 0, "header_down": 0, "first_cross": 0, "one_timer": 0, "jockey": 0, "tackle_timed": 0}   # outcomes of receiving actions
 
@@ -37,6 +38,12 @@ func on_gain(sim, p, incoming: Vector3 = Vector3.ZERO) -> void:
 		think_t = 0.08 + (1.0 - float(p.r.control)) * 0.55 + sim.rng.randf() * 0.14
 		if sim.nearest_distance(p.pos, 1 - p.team) > 4.5:
 			think_t += sim.rng.randf() * float(sim.tune.compose_time) * 0.65
+	if not sim.ball.held and not p.is_gk:
+		# Through on goal or closed down: no dwelling on the ball, play it off the first touch.
+		if p.pos.distance_to(sim.goal_of(p.team)) < 24.0 and xg(sim, p, p.pos) > 0.09:
+			think_t = minf(think_t, 0.06)
+		elif sim.nearest_distance(p.pos, 1 - p.team) < 2.2:
+			think_t = minf(think_t, 0.16)
 	_first_touch(sim, p, incoming)
 	_begin_receive(sim, p, incoming)
 
@@ -66,7 +73,7 @@ func _begin_receive(sim, p, incoming: Vector3) -> void:
 	var space: float = sim.nearest_distance(p.pos, 1 - p.team)
 	var dir: Vector2 = _receive_dir(sim, p, space)
 	var plan: Dictionary = _best_receive_exit(sim, p, p.pos, dir, space, false, ball.pos.y, arriving.length())
-	dir = plan.exit_dir
+	dir = _keep_dir(sim, p.pos, plan.exit_dir)
 	_place_front_touch(ball, p, dir, 0.50)
 	var lead := clampf((0.55 + 0.35 * control) * clampf(space / 3.5, 0.65, 1.3) + 0.06 * p.vel.length(), 0.45, 1.2)
 	if String(plan.variant) in ["open_turn", "burst_touch", "outside_foot"]:
@@ -103,7 +110,7 @@ func _best_receive_exit(sim, p, at_pos: Vector2, look: Vector2, space: float, is
 	for deg in [-150.0, -105.0, -55.0, 0.0, 55.0, 105.0, 150.0]:
 		var cand: Vector2 = goal_dir.rotated(deg_to_rad(deg))
 		var sample: Vector2 = at_pos + cand * 2.8
-		var edge_pen := 2.4 if (absf(sample.x) > sim.HL - 2.2 or absf(sample.y) > sim.HW - 2.2) else 0.0
+		var edge_pen: float = clampf(4.0 - _room(sim, at_pos, cand), 0.0, 4.0) * 2.2
 		var gap: float = minf(sim.nearest_distance(sample, 1 - p.team), 8.0)
 		var sc: float = gap * 1.35 + cand.dot(goal_dir) * (1.25 if space > 2.6 else 0.4) - edge_pen
 		if away_dir != Vector2.ZERO and space < 4.0:
@@ -162,7 +169,7 @@ func _receive_dir(sim, p, space: float) -> Vector2:
 		var away: Vector2 = (p.pos - marker.pos).normalized()
 		var weight := clampf((2.2 - space) / 2.2, 0.0, 0.7)
 		dir = (dir * (1.0 - weight) + away * weight).normalized()
-	return p.face.rotated(clampf(p.face.angle_to(dir), -1.2, 1.2))
+	return _keep_dir(sim, p.pos, p.face.rotated(clampf(p.face.angle_to(dir), -1.2, 1.2)), 3.0)
 
 # A foot or the sole sets the ball rolling so that it stops at `to`, carried along
 # with `carry` (the player's own pace). It only works if the ball is within reach.
@@ -364,7 +371,7 @@ func _pass_options(sim, p) -> Array:
 				u -= 0.018
 		if q.is_gk:
 			u -= 0.025 if pressure < 0.4 else 0.01
-		out.append([u - _awkward(sim, p, point), "pass", {"receiver": q.id, "point": point, "lofted": lofted, "arrive": 6.0}])
+		out.append([u - _awkward(sim, p, point), "pass", {"receiver": q.id, "point": point, "lofted": lofted, "arrive": _arrive_for(sim, p, q, d)}])
 
 		# A give-and-go (one-two) in midfield or final third when the passer has room to burst beyond.
 		if d < 17.0 and d > 4.5 and tl.x > bl.x - 2.0 and bl.x > -14.0 and pressure < 0.76:
@@ -398,6 +405,16 @@ func _pass_options(sim, p) -> Array:
 				u2 *= float(p.r.through_w) * sim.style(p.team, "direct") * lerpf(0.72, 1.35, directness) * lerpf(0.85, 1.15, creativity) if u2 > 0.0 else 1.0
 				out.append([u2 - _awkward(sim, p, space_point), "pass", {"receiver": q.id, "point": space_point, "lofted": over, "arrive": arrive_time, "through": true, "through_length": lead}])
 	return out
+
+# How fast a pass should still be going when it gets there: soft into feet close by,
+# firmer over distance and into a marked man, weighted for a man running onto it.
+func _arrive_for(sim, p, q, d: float) -> float:
+	var v := lerpf(5.0, 8.0, clampf((d - 6.0) / 20.0, 0.0, 1.0))
+	var marked: float = clampf((3.5 - sim.nearest_distance(q.pos, 1 - p.team)) / 3.5, 0.0, 1.0)
+	v += marked * 1.2
+	var along: float = q.vel.dot((q.pos - p.pos).normalized())
+	v -= clampf(along, -1.5, 4.0) * 0.35
+	return clampf(v, 4.2, 9.0)
 
 func _awkward(sim, p, point: Vector2) -> float:
 	if sim.phase != "play" or sim.ball.held:
@@ -455,7 +472,7 @@ func _choose(sim, p) -> void:
 			options.append([cut_best * float(p.r.cross_w), "pass", cut_data])
 
 	# Cross.
-	if bl.x > 22.0 and absf(bl.y) > 13.0 and float(p.r.cross_w) > 0.1:
+	if bl.x > 22.0 and absf(bl.y) > 13.0 and float(p.r.cross_w) > 0.05 and not p.is_gk:
 		var side := signf(bl.y)
 		var best_u := -1.0
 		var best := {}
@@ -466,8 +483,8 @@ func _choose(sim, p) -> void:
 			var near := 1e9
 			for q in sim.team_players(p.team):
 				var d: float = (q.pos + q.vel * 0.8).distance_to(point)
-				if q != p and d < 7.0:
-					mates += 1.0 - d / 10.0
+				if q != p and d < (13.0 if bl.x > 36.0 else 9.0):
+					mates += maxf(0.15, 1.0 - d / 10.0)
 					if d < near:
 						near = d
 						receiver = q.id
@@ -479,7 +496,10 @@ func _choose(sim, p) -> void:
 				best_u = u
 				best = {"receiver": receiver, "point": point}
 		if not best.is_empty():
-			options.append([best_u, "cross", best])
+			# Out wide in the final third the job is to get it into the box.
+			var wide := clampf((absf(bl.y) - 13.0) / 9.0, 0.0, 1.0)
+			var deep := clampf((bl.x - 28.0) / 14.0, 0.0, 1.0)
+			options.append([best_u + 0.075 * wide * deep * clampf(float(p.r.cross_w), 0.35, 1.2), "cross", best])
 			# Ground delivery: only offer it when a runner attacks the near-post /
 			# central corridor and the low passing lane is not already blocked.
 			var ground_best_u := -1.0
@@ -508,7 +528,7 @@ func _choose(sim, p) -> void:
 		var step_dist := 11.5 if absf(degrees) <= 35.0 else 8.0
 		var point: Vector2 = p.pos + dirv * step_dist
 		var pl: Vector2 = sim.local(point, p.team)
-		if absf(pl.x) > 50.0 or absf(pl.y) > 32.5:
+		if absf(pl.x) > 50.0 or absf(pl.y) > 31.5:
 			continue
 		var gap := 12.0
 		for o in sim.team_players(1 - p.team):
@@ -530,6 +550,10 @@ func _choose(sim, p) -> void:
 		u -= 0.045 * absf(p.face.angle_to(dirv)) / PI * (0.6 + p.vel.length() / 6.0)
 		if carry_dir != Vector2.ZERO and absf(carry_dir.angle_to(dirv)) < 0.35:
 			u += 0.014
+		u -= 0.012 * clampf((absf(pl.y) - 27.0) / 4.5, 0.0, 1.0)        # the touchline is a poor place to go
+		# Attack the goal: ground gained towards it is worth having once past the halfway line.
+		if bl.x > -5.0 and not p.is_gk and gap > 2.5:
+			u += 0.0022 * clampf(p.pos.distance_to(goal) - point.distance_to(goal), 0.0, 11.5) * ps
 		# Cautious in defensive third: avoid carrying into traffic.
 		if in_defense and (gap < 4.5 or pressure > 0.38):
 			u -= 0.024
@@ -545,8 +569,9 @@ func _choose(sim, p) -> void:
 			u -= 0.06
 		options.append([u, "carry", {"point": point, "gap": gap, "open_flank": open_flank, "forward_gain": pl.x - bl.x}])
 
-	if bl.x < -22.0 and pressure > 0.45:
-		options.append([pressure * 0.05 * float(p.r.clear_w) - 0.025, "clear", {}])
+	if bl.x < -22.0 and pressure > 0.4:
+		var danger := clampf((-bl.x - 30.0) / 14.0, 0.0, 1.0) * clampf((24.0 - absf(bl.y)) / 10.0, 0.0, 1.0)
+		options.append([pressure * 0.05 * float(p.r.clear_w) - 0.025 + danger * pressure * 0.06, "clear", {}])
 	var hold_u := float(t.pass_keep_value) * 0.22 - pressure * 0.06
 	if sim.nearest_distance(p.pos + Vector2(sim.dir(p.team), 0.0) * 3.0, 1 - p.team) > 2.4:
 		hold_u -= 0.015 # don't stop to shield when there is open space ahead
@@ -617,9 +642,9 @@ func _execute(sim, p, type: String, data: Dictionary) -> void:
 		"clear":
 			var side := signf(sim.local(p.pos, p.team).y + 0.01)
 			var l: Vector2 = sim.local(p.pos, p.team)
-			var to: Vector2 = sim.world(l.x + 32.0, side * (14.0 + sim.rng.randf() * 16.0), p.team)
+			var to: Vector2 = sim.world(minf(l.x + 32.0, 40.0), side * (10.0 + sim.rng.randf() * 13.0), p.team)
 			# Facing his own goal near the byline the defender just puts it behind.
-			if l.x < -39.0 and absf(l.y) > 7.0 and sim.rng.randf() < 0.22:
+			if l.x < -39.0 and absf(l.y) > 7.0 and sim.rng.randf() < 0.08:
 				to = sim.world(-60.0, side * (14.0 + sim.rng.randf() * 12.0), p.team)
 			_kick(sim, p, "cross", rate + 0.15, "clear", {"point": to})
 		"carry":
@@ -745,8 +770,34 @@ func _run_pending(sim, p, dt: float) -> void:
 	p.pace = 1.0
 	p.hurry = 1.6
 
-func _inside(sim, at: Vector2) -> Vector2:
-	return Vector2(clampf(at.x, 1.0 - sim.HL, sim.HL - 1.0), clampf(at.y, 1.0 - sim.HW, sim.HW - 1.0))
+func _inside(sim, at: Vector2, margin: float = 1.8) -> Vector2:
+	return Vector2(clampf(at.x, margin - sim.HL, sim.HL - margin), clampf(at.y, margin - sim.HW, sim.HW - margin))
+
+# ------------------------------------------------------------------ keeping it in play
+# Metres from `from` to the touchline or byline going along `dir`.
+func _room(sim, from: Vector2, dir: Vector2) -> float:
+	var room := 200.0
+	if dir.x > 0.001:
+		room = minf(room, (sim.HL - from.x) / dir.x)
+	elif dir.x < -0.001:
+		room = minf(room, (-sim.HL - from.x) / dir.x)
+	if dir.y > 0.001:
+		room = minf(room, (sim.HW - from.y) / dir.y)
+	elif dir.y < -0.001:
+		room = minf(room, (-sim.HW - from.y) / dir.y)
+	return maxf(0.0, room)
+
+# Bends a touch or run that would take the ball over a line back along it and infield.
+# `need` is how much grass it wants ahead of it.
+func _keep_dir(sim, from: Vector2, dir: Vector2, need: float = 4.0) -> Vector2:
+	var out := dir
+	if from.y * out.y > 0.0 and sim.HW - absf(from.y) < need * absf(out.y) + 1.0:
+		out.y = -out.y * 0.25 if sim.HW - absf(from.y) < 1.5 else 0.0
+	if from.x * out.x > 0.0 and sim.HL - absf(from.x) < need * absf(out.x) + 1.0:
+		out.x = -out.x * 0.25 if sim.HL - absf(from.x) < 1.5 else 0.0
+	if out.length_squared() < 0.04:
+		out = -from
+	return out.normalized()
 
 # ------------------------------------------------------------------ skills
 func _try_skill(sim, p, dt: float) -> bool:
@@ -1001,6 +1052,7 @@ func _chest_touch(sim, p) -> void:
 	var space: float = sim.nearest_distance(p.pos, 1 - p.team)
 	var dir: Vector2 = Vector2(p.act.get("exit_dir", _receive_dir(sim, p, space))).normalized()
 	var variant: String = String(p.act.get("variant", "chest"))
+	dir = _keep_dir(sim, p.pos, dir)
 	_place_front_touch(ball, p, dir, 0.36)
 	var push_s: float = lerpf(1.5, 2.6, clampf(space / 4.0, 0.0, 1.0)) if variant == "chest_turn" else lerpf(1.0, 1.9, clampf(space / 4.0, 0.0, 1.0))
 	if variant == "chest_cushion":
@@ -1029,6 +1081,7 @@ func _control_touch(sim, p) -> void:
 	if p.contact_id >= 0 and space < 2.2:
 		var marker_away: Vector2 = (p.pos - sim.players[p.contact_id].pos).normalized()
 		desired = (desired * 0.45 + marker_away * 0.55).normalized()
+	desired = _keep_dir(sim, p.pos, desired)
 	_place_front_touch(ball, p, desired, 0.50)
 	var lead := clampf((0.55 + 0.35 * control) * clampf(space / 3.5, 0.65, 1.3) + 0.05 * p.vel.length(), 0.45, 1.15)
 	match variant:
@@ -1083,6 +1136,24 @@ func _control_touch(sim, p) -> void:
 	ball.vel = Vector3(v.x, 1.05 if variant == "thigh" else 0.0, v.y)
 	ball.spin = Vector3.ZERO if variant == "thigh" else ball.rolling_spin(ball.vel)
 	p.touch_since = 0.0
+
+# A ball arriving where it should not be taken down: hit it at goal from a shooting
+# position, or get it out of the box when a forward is on top of him.
+func _first_time_strike(sim, p, point: Vector2, space_at: float, ball_y: float) -> Dictionary:
+	if p.is_gk or sim.phase != "play" or ball_y > 0.55 or sim.offside_ids.has(p.id):
+		return {}
+	var at: Vector2 = sim.local(point, p.team)
+	if at.x > 30.0 and absf(at.y) < 17.0:
+		var chance := xg(sim, p, point)
+		var want: float = clampf((chance - 0.05) * 7.0, 0.0, 0.85) * lerpf(0.7, 1.1, float(p.r.shooting))
+		if sim.rng.randf() < want:
+			return {"strike": "shot", "point": sim.goal_of(p.team), "xg": chance,
+				"shot_type": "first_time" if ball_y > 0.28 else "one_timer", "volley": ball_y > 0.22}
+	if at.x < -36.0 and absf(at.y) < 18.0 and space_at < 2.6 and sim.ball.last_team != p.team:
+		var side := signf(at.y + 0.01)
+		return {"strike": "clear", "volley": ball_y > 0.22,
+			"point": _inside(sim, sim.world(at.x + 30.0, side * (14.0 + sim.rng.randf() * 10.0), p.team), 4.0)}
+	return {}
 
 # Decides, as a pass is about to arrive, whether its receiver plays it first time
 # and where. Pressure, a give-and-go in progress, an open man ahead, the team's
@@ -1225,6 +1296,16 @@ func _one_touch_release(sim, p) -> void:
 	if plan.is_empty():
 		_control_touch(sim, p)
 		return
+	if plan.has("strike"):
+		for k in plan.keys():
+			p.act[k] = plan[k]
+		p.act["type"] = plan.strike
+		if plan.strike == "shot":
+			p.arrived_pace = maxf(p.arrived_pace, 8.0)
+		_strike(sim, p)
+		if ball.owner != p.id:
+			recv_stats["one_touch"] = int(recv_stats.get("one_touch", 0)) + 1
+		return
 	# The lane may have closed since it was chosen: then he simply controls it.
 	if lane(sim, p, plan.point, bool(plan.get("lofted", false)), float(plan.get("arrive", 6.0))) < 0.3:
 		_control_touch(sim, p)
@@ -1253,12 +1334,27 @@ func _strike(sim, p) -> void:
 	var to: Vector2 = data.point
 	var receiver: int = data.get("receiver", -1)
 	if receiver >= 0 and not data.has("through") and type != "cross":
+		# Lead him by the time the ball will really take to reach where he is going.
 		var q = sim.players[receiver]
-		to = q.pos + q.vel * clampf(ball.ground().distance_to(q.pos) / 17.0, 0.2, 1.3)
+		var arrive: float = float(data.get("arrive", 6.0))
+		var lead_t := 0.4
+		to = q.pos
+		for i in 3:
+			var far: float = ball.ground().distance_to(to)
+			lead_t = clampf(far / maxf(5.0, (ball.pass_speed(far, arrive) + arrive) * 0.5), 0.15, 1.6)
+			to = q.pos + q.vel * lead_t * 0.9
 	if receiver >= 0 and not data.has("set") and sim.local(sim.players[receiver].pos, p.team).x > sim.offside_line(p.team) + 1.2 and sim.rng.randf() < 0.15:
 		think_t = 0.2                          # the runner has gone too early: hold it
 		return
+	var restart_now: bool = sim.phase == "restart"
+	if type != "clear" and not restart_now:
+		to = _inside(sim, to, 2.5)                 # aimed to stay on the pitch
 	var d: float = ball.ground().distance_to(to)
+	# A pass that carries on past its man must die before the line.
+	var pace_in: float = float(data.get("arrive", 6.0))
+	if not restart_now and type == "pass" and d > 1.0:
+		var beyond: float = _room(sim, to, (to - ball.ground()).normalized())
+		pace_in = minf(pace_in, maxf(1.5, sqrt(2.0 * ball.roll_resistance * ball.surface_roll * beyond)))
 	var velocity: Vector3
 	# Individual dominant foot influences strike side and weak-foot execution quality.
 	var dominant_left := String(p.individual.get("dominant_foot", "right")) == "left"
@@ -1312,7 +1408,7 @@ func _strike(sim, p) -> void:
 				velocity = ball.solve_air(to, 0.3, 0.7 + 0.026 * d, turn)
 				sigma *= 0.8
 			else:
-				velocity = ball.solve_ground(to, data.arrive)
+				velocity = ball.solve_ground(to, pace_in)
 				# A firm grass pass is not a mathematically perfect 2D roll:
 				# the instep/inside-foot strike gives it a small, distance-scaled hop.
 				# Keep it low; long balls and driven/lofted passes use their own solvers.
@@ -1396,7 +1492,7 @@ func _shoot(sim, p, data: Dictionary) -> void:
 	if sim.rng.randf() < 0.18:
 		side = -side
 	var shot_type := String(data.get("shot_type", "low"))
-	var aim_z: float = side * (2.0 + sim.rng.randf() * 1.25)
+	var aim_z: float = side * (1.6 + sim.rng.randf() * 1.3)
 	var aim_y: float = 0.15 + pow(sim.rng.randf(), 1.6) * 1.9
 	var speed: float = lerpf(17.0, 30.0, float(p.r.shooting)) + sim.gauss(1.5) - (4.0 if d < 10.0 else 0.0)
 	match shot_type:
@@ -1425,10 +1521,10 @@ func _shoot(sim, p, data: Dictionary) -> void:
 			# Low and across the keeper, powered by the arriving pass.
 			aim_y = 0.12 + sim.rng.randf() * 0.6
 			speed = lerpf(16.0, 27.0, float(p.r.shooting)) + clampf(p.arrived_pace * 0.18, 0.0, 3.0) + sim.gauss(1.2)
-			aim_z = side * (2.2 + sim.rng.randf() * 1.0)
+			aim_z = side * (1.8 + sim.rng.randf() * 1.0)
 		"placed":
 			# Side-foot: less pace, aimed low into the corner away from the keeper.
-			aim_z = side * (2.45 + sim.rng.randf() * 0.75)
+			aim_z = side * (2.1 + sim.rng.randf() * 0.8)
 			aim_y = 0.12 + sim.rng.randf() * 0.5
 			speed = lerpf(15.0, 22.0, float(p.r.shooting)) + sim.gauss(1.0)
 	if data.has("user_aim"):
@@ -1496,7 +1592,7 @@ func _shoot(sim, p, data: Dictionary) -> void:
 	var velocity: Vector3 = ball.solve_air(aim, aim_y, d / speed, turn)
 	var off: float = sim.gauss(sigma)
 	var flat := Vector2(velocity.x, velocity.z).rotated(off)
-	velocity = Vector3(flat.x, velocity.y + sim.gauss(sigma * speed * 0.55) + 0.2, flat.y)
+	velocity = Vector3(flat.x, velocity.y + sim.gauss(sigma * speed * 0.32) + 0.1, flat.y)
 	_register_shot(sim, p, data.xg)
 	sim.release(p, velocity, "shot", -1, false, turn.rotated(Vector3.UP, -off))
 
@@ -1594,9 +1690,9 @@ func _tackle_contact(sim, p) -> void:
 		# The boot often takes the man's legs along with the ball.
 		var lunge: Vector2 = p.face * 1.6
 		var clipped: float = sim.rng.randf()
-		if clipped < (0.45 if sliding else 0.06):
+		if sliding and clipped < 0.35:
 			sim.knock_down(c, lunge)
-		elif clipped < (0.7 if sliding else 0.3):
+		elif clipped < (0.6 if sliding else 0.1):
 			sim.stagger(c, lunge)
 		if not sliding and sim.rng.randf() < 0.55:
 			sim.give_ball(p)
@@ -1613,7 +1709,7 @@ func _tackle_contact(sim, p) -> void:
 	c.protect = 0.7
 	if sim.rng.randf() < foul:
 		sim.foul(p, c)
-	elif sim.rng.randf() < (0.35 if sliding else 0.18):
+	elif sim.rng.randf() < (0.3 if sliding else 0.05):
 		sim.stagger(c, p.face * 1.4)     # contact, nothing given
 
 # ------------------------------------------------------------------ aerial duels
@@ -1674,10 +1770,13 @@ func _header_contact(sim, p) -> void:
 	var l: Vector2 = sim.local(p.pos, p.team)
 	var goal: Vector2 = sim.goal_of(p.team)
 	ball.from_id = p.id
-	if l.x > 36.0 and absf(l.y) < 14.0 and ball.last_team == p.team:
+	if l.x > 34.0 and absf(l.y) < 16.0 and (ball.last_team == p.team or l.x > 41.0):
 		var d: float = p.pos.distance_to(goal)
 		var chance := clampf(0.32 - d * 0.018, 0.02, 0.25)
-		var aim := Vector2(goal.x, sim.rng.randf_range(-3.2, 3.2))
+		# Head it to the side the keeper has left.
+		var keeper = sim.team_player(1 - p.team, 0)
+		var far_side: float = -signf(keeper.pos.y) if absf(keeper.pos.y) > 0.3 else (1.0 if sim.rng.randf() < 0.5 else -1.0)
+		var aim := Vector2(goal.x, far_side * sim.rng.randf_range(1.2, 2.9))
 		var h_var := String(p.act.get("variant", "power"))
 		var speed: float = 12.0 + 5.0 * float(p.r.heading) + (2.4 if h_var == "diving" else 0.0)
 		# A close-range attacking header is a downward, directed finish; a
@@ -1688,13 +1787,14 @@ func _header_contact(sim, p) -> void:
 		var v: Vector3 = ball.solve_air(aim, header_height, d / speed, turn)
 		var sigma: float = (1.25 - float(p.r.heading)) * 0.22 * float(sim.tune.shot_error)
 		var flat := Vector2(v.x, v.z).rotated(sim.gauss(sigma))
-		v = Vector3(flat.x, v.y + sim.gauss(sigma * 7.0), flat.y)
+		v = Vector3(flat.x, v.y + sim.gauss(sigma * 4.0), flat.y)
 		_register_shot(sim, p, chance)
 		sim.release(p, v, "shot", -1, false, turn)
 	elif _flick_on_header(sim, p, l):
 		return
 	elif l.x < -26.0:
-		var to: Vector2 = sim.world(l.x + 18.0 + sim.rng.randf() * 10.0, l.y + sim.gauss(9.0) + signf(l.y) * 5.0, p.team)
+		# Defending: head it high, far and wide of the middle, but not out of play.
+		var to: Vector2 = _inside(sim, sim.world(l.x + 18.0 + sim.rng.randf() * 10.0, l.y + signf(l.y + 0.01) * (8.0 + sim.rng.randf() * 6.0), p.team), 5.0)
 		sim.release(p, ball.solve_air(to, 0.2, 1.4), "header", -1, false)
 	else:
 		var best = null
@@ -1702,12 +1802,12 @@ func _header_contact(sim, p) -> void:
 		for q in sim.team_players(p.team):
 			var d: float = p.pos.distance_to(q.pos)
 			if q != p and not q.is_gk and d < 18.0:
-				var score: float = sim.nearest_distance(q.pos, 1 - p.team) - d * 0.2 + sim.rng.randf() * 3.0
+				var score: float = sim.nearest_distance(q.pos, 1 - p.team) - d * 0.2 + sim.rng.randf() * 2.0 + (sim.local(q.pos, p.team).x - l.x) * 0.12
 				if score > best_score:
 					best_score = score
 					best = q
 		var to: Vector2 = best.pos if best != null else p.pos + p.face * 12.0
-		to += Vector2(sim.gauss(2.0), sim.gauss(2.0))
+		to = _inside(sim, to + Vector2(sim.gauss(1.2), sim.gauss(1.2)), 3.0)
 		sim.release(p, ball.solve_air(to, 0.2, 0.5 + p.pos.distance_to(to) * 0.04), "header", best.id if best != null else -1, true)
 
 # The forehead takes the pace off a dropping ball and nods it down just ahead of him,
@@ -1910,11 +2010,12 @@ func _touch(sim, p) -> void:
 		lead *= 0.68
 	var slowing: float = ball.roll_resistance + 0.02 * speed * speed
 	var push: float = speed + sqrt(2.0 * slowing * lead)
-	var landing: Vector2 = ball.ground() + way * push * 0.9
-	var kept := _inside(sim, landing)
-	if kept != landing:
-		way = (kept - ball.ground()).normalized()
-		push = speed * 0.8
+	var reach_ahead: float = maxf(3.0, push * 0.9)
+	if _room(sim, ball.ground(), way) < reach_ahead + 1.0:
+		# Running out of pitch: turn the touch infield, take it short and re-aim the run.
+		way = _keep_dir(sim, ball.ground(), way, reach_ahead)
+		push = minf(push, maxf(1.6, speed * 0.75))
+		carry_point = _inside(sim, p.pos + way * 6.0, 2.5)
 	push *= 1.0 + sim.gauss((1.0 - skill) * 0.08)
 	# A boot touch can lift the ball a few centimetres; pace and poor control
 	# increase the hop slightly, while the ball still settles through real gravity.
@@ -2031,7 +2132,22 @@ func _arrival_time(p, point: Vector2) -> float:
 		travel_time = (top - initial_speed) / acceleration + (distance - accelerate_distance) / top
 	return turn_time + travel_time
 
+# While the receiving action runs up to its contact he keeps shuffling to the ball.
+func _adjust_receivers(sim) -> void:
+	var ball = sim.ball
+	for p in sim.players:
+		if p.act_fired or not p.act.has("recv") or not p.action in ["control", "chest"]:
+			continue
+		var left: float = maxf(0.08, p.act_contact - p.act_t)
+		var s: Array = ball.state()
+		for i in 4:
+			s = ball.advance(s[0], s[1], s[2], left / 4.0)
+		var meet := Vector2((s[0] as Vector3).x, (s[0] as Vector3).z)
+		var want: Vector2 = (meet - p.face * 0.45 - p.pos) / left
+		p.vel = p.vel.move_toward(want.limit_length(5.0), 1.6)
+
 func _anticipate(sim) -> void:
+	_adjust_receivers(sim)
 	var ball = sim.ball
 	if sim.phase != "play" or ball.held or ball.kind == "shot":
 		return
@@ -2060,6 +2176,13 @@ func _anticipate(sim) -> void:
 		var anticipation: float = TacticalAwareness.mental(p, "anticipation")
 		var reactions: float = TacticalAwareness.mental(p, "reactions", anticipation)
 		var delay: float = lerpf(0.3, 0.1, anticipation * 0.6 + reactions * 0.4)
+		# His reaction time is spent once, from when he first reads this ball.
+		var seen: Array = _seen.get(p.id, [-1, 0.0])
+		if seen[0] != ball.flight:
+			seen = [ball.flight, ball.age]
+			_seen[p.id] = seen
+		if mine:
+			delay = maxf(0.0, delay - (ball.age - float(seen[1])))
 		var hit := -1
 		for i in path.size():
 			var q: Vector3 = path[i]
@@ -2136,22 +2259,27 @@ func _anticipate(sim) -> void:
 		# Play it first time instead of controlling it, when the situation asks for it.
 		var one_touch: Dictionary = {}
 		var dummy: Dictionary = {}
-		if not chest and not reaching and receiver and mine and not sim.user_controls(p):
-			dummy = _dummy_plan(sim, p, point, space_at, flat_speed, point3.y)
-			if dummy.is_empty():
-				one_touch = _one_touch_plan(sim, p, point, space_at, flat_speed, point3.y)
+		if not chest and not reaching and not sim.user_controls(p):
+			one_touch = _first_time_strike(sim, p, point, space_at, point3.y)
+			if one_touch.is_empty() and receiver and mine:
+				dummy = _dummy_plan(sim, p, point, space_at, flat_speed, point3.y)
+				if dummy.is_empty():
+					one_touch = _one_touch_plan(sim, p, point, space_at, flat_speed, point3.y)
 		if not one_touch.is_empty():
 			var pass_dir: Vector2 = (Vector2(one_touch.point) - point).normalized()
 			var turn_back: float = absf(look.angle_to(pass_dir))
 			r_variant = "volley_pass" if bool(one_touch.get("volley", false)) else "one_touch"
-			if turn_back > 2.1:
+			if one_touch.has("strike"):
+				if turn_back > 1.9:
+					one_touch = {}
+			elif turn_back > 2.1:
 				# The target is behind him: only a back-heel can play it first time.
 				if TacticalAwareness.mental(p, "flair", 0.5) > 0.55 and float(p.r.control) > 0.6 and Vector2(one_touch.point).distance_to(point) < 16.0 and not bool(one_touch.get("is_cross", false)):
 					one_touch["backheel"] = true
 					r_variant = "backheel"
 				else:
 					one_touch = {}
-			elif not bool(one_touch.get("volley", false)) and not bool(one_touch.get("is_cross", false)) and flat_speed > 9.0 and turn_back < 0.7 and sim.local(Vector2(one_touch.point), p.team).x - sim.local(point, p.team).x > 8.0 and (p.role in ["ST", "AM", "W"] or TacticalAwareness.mental(p, "flair", 0.5) > 0.55):
+			elif not one_touch.has("strike") and not bool(one_touch.get("volley", false)) and not bool(one_touch.get("is_cross", false)) and flat_speed > 9.0 and turn_back < 0.7 and sim.local(Vector2(one_touch.point), p.team).x - sim.local(point, p.team).x > 8.0 and (p.role in ["ST", "AM", "W"] or TacticalAwareness.mental(p, "flair", 0.5) > 0.55):
 				one_touch["flick"] = true
 				r_variant = "flick_on"
 		if not one_touch.is_empty():
@@ -2181,8 +2309,8 @@ func _anticipate(sim) -> void:
 # pass to a good player is controlled about 85% of the time, with the rest heavy
 # touches, scuffs and the odd ball that simply runs on; rivals stretching for it
 # and weak receivers fail more.
-const CLEAN_AT := 0.42
-const HEAVY_AT := 0.22
+const CLEAN_AT := 0.34
+const HEAVY_AT := 0.14
 
 # The contact frame of a receiving action meets a ball nobody holds yet.
 func _receive_attempt(sim, p) -> void:
@@ -2247,14 +2375,14 @@ func _receive_attempt(sim, p) -> void:
 	if score >= HEAVY_AT:
 		recv_stats.heavy += 1
 		# Heavy touch: it gets a foot or chest but runs away from him a few metres.
-		var way: Vector2 = incoming.normalized().rotated(sim.gauss(0.35))
+		var way: Vector2 = _keep_dir(sim, p.pos, incoming.normalized().rotated(sim.gauss(0.35)), 6.0)
 		var keep: float = clampf(0.22 + 0.8 * (CLEAN_AT - score), 0.22, 0.5)
 		var flat: Vector2 = way * minf(incoming.length() * keep, 7.0) + p.vel * 0.5
 		sim.deflect(p, Vector3(flat.x, (1.6 + sim.rng.randf() * 1.2) if chest else 0.0, flat.y))
 	elif sim.rng.randf() < (0.3 if rival else 0.45):
 		recv_stats.scuff += 1
 		# Scuffed: it hits the wrong part of the boot and squirts off at an angle.
-		var way: Vector2 = incoming.normalized().rotated(sim.gauss(0.5) + signf(sim.gauss(1.0)) * 0.5)
+		var way: Vector2 = _keep_dir(sim, p.pos, incoming.normalized().rotated(sim.gauss(0.5) + signf(sim.gauss(1.0)) * 0.5), 5.0)
 		var flat: Vector2 = way * incoming.length() * sim.rng.randf_range(0.3, 0.55)
 		sim.deflect(p, Vector3(flat.x, sim.rng.randf() * 1.5, flat.y))
 	else:

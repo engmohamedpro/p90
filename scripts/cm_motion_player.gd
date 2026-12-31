@@ -224,7 +224,7 @@ func suspend() -> void:
 	if animation_player == null:
 		return
 	if animation_player.is_playing() or _current != "":
-		animation_player.stop()
+		animation_player.stop(true)     # keep the pose: a plain stop snaps to rest (T pose)
 	animation_player.speed_scale = 1.0
 	_current = ""
 	_one_shot = false

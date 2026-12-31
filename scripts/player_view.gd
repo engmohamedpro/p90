@@ -173,6 +173,7 @@ var _cm_own := false
 var _cm_serial := -1
 var _cm_action_clip := ""
 var _cm_handoff := false
+var _cm_spent_serial := -1     # action whose clip has already ended
 
 func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictionary, keeper: bool, start_phase: float) -> void:
 		_c = config
@@ -1395,6 +1396,8 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 		if _cm == null:
 				return false
 		var clip := _cm_pick(s, action, speed, backwards)
+		if clip != "" and _cm_kind == "action" and action != "" and int(s.serial) == _cm_spent_serial:
+				clip = ""
 		var own := clip != ""
 		if own:
 				var serial := int(s.serial)
@@ -1419,6 +1422,7 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 								elif not _cm.is_action() and action != "":
 										# The clip ran out before the simulation's action did: hold the rig for the tail.
 										own = false
+										_cm_spent_serial = int(s.serial)
 						"hold":
 								_cm.play_loop(clip)
 						"carry":
@@ -1431,13 +1435,14 @@ func _cm_decide(dt: float, s: Dictionary, action: String, speed: float, backward
 						_fade = maxf(0.0, _fade - dt / 0.3)
 						_ragdoll.blend(smoothstep(0.0, 1.0, _fade))
 		elif _cm_own:
-				_cm.suspend()
-				_cm_action_clip = ""
+				# Capture BEFORE stopping the clip: stopping an AnimationPlayer can put the skeleton back on its
+				# rest (T) pose, and a dissolve started from that showed players with their arms straight out.
 				if _ragdoll != null:
-						# Handing the body back: capture the clip pose for the rig's fade.
-						_ragdoll.capture()
+						_ragdoll.capture()          # handing the body back: the clip pose feeds the rig fade
 						_fade = 1.0
 						_cm_handoff = true
+				_cm.suspend()
+				_cm_action_clip = ""
 		_cm_own = own
 		return own
 

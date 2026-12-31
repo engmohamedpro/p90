@@ -679,7 +679,12 @@ func foul(offender: SimPlayer, victim: SimPlayer, severity: float = 0.25) -> voi
 	else:
 		_award_foul(offender, victim, spot, severity)
 	var way := victim.pos - offender.pos
-	knock_down(victim, way.normalized() * 1.5 if way.length() > 0.01 else victim.face)
+	var shove: Vector2 = way.normalized() * 1.5 if way.length() > 0.01 else victim.face
+	# Only a sliding challenge puts a man on the grass; other fouls just unbalance him.
+	if offender.action == "slide":
+		knock_down(victim, shove)
+	else:
+		stagger(victim, shove)
 
 func _award_foul(offender: SimPlayer, victim: SimPlayer, spot: Vector2, severity: float) -> void:
 	events.append(["foul", "FOUL"])

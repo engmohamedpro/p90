@@ -9,8 +9,8 @@ extends RefCounted
 const R := 0.11              # size 5: 68-70 cm round
 const G := 9.81
 const AIR := 0.053           # 0.5 * air density * cross-section / 0.43 kg
-const SKID := 0.35           # sliding friction on grass
-const GRIP := 0.45           # friction during a bounce
+const SKID := 0.55           # sliding friction on grass
+const GRIP := 0.55           # friction during a bounce
 const POST := 0.06           # radius of the goal frame
 const POST_Z := 3.72         # centres of the posts: 7.32 m between them
 const BAR_Y := 2.50          # centre of the bar: 2.44 m under it
@@ -124,14 +124,16 @@ func advance(p: Vector3, v: Vector3, w: Vector3, dt: float) -> Array:
 		w = s[2]
 		if p.y <= R:
 			p.y = R
-			if v.y < -0.65:
+			if v.y < -0.55:
 				var down := -v.y
 				var slip := Vector2(v.x + w.z * R, v.z - w.x * R)
 				var grip := minf(GRIP * surface_grip * 1.6 * down, 0.4 * slip.length())
+				# Turf gives under the ball: the harder it lands, the more pace it loses.
+				var keep := clampf(0.965 - 0.011 * down, 0.82, 0.96)
 				var j := -slip.normalized() * grip
-				v = Vector3((v.x + j.x) * 0.93, down * clampf((0.7 - 0.012 * down) * surface_bounce, 0.4, 0.72), (v.z + j.y) * 0.93)
+				v = Vector3((v.x + j.x) * keep, down * clampf((0.74 - 0.009 * down) * surface_bounce, 0.45, 0.76), (v.z + j.y) * keep)
 				w = Vector3(w.x - j.y * 1.5 / R, w.y * 0.7, w.z + j.x * 1.5 / R)
-				if v.y < 0.32:
+				if v.y < 0.30:
 					v.y = 0.0
 			else:
 				v.y = 0.0
