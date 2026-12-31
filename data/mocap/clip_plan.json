@@ -5,19 +5,43 @@
   "source": "cmu",
   "heading": "none",
   "loop": false,
-  "skip_arms": true
+  "skip_arms": true,
+  "pitch": {
+   "Pelvis": 2,
+   "Spine": 1,
+   "Spine1": -6,
+   "Spine2": -6,
+   "Neck": -5,
+   "Head": -6
+  }
  },
  "cm_jog": {
   "src": "cm_jog",
   "source": "cmu",
   "heading": "none",
-  "skip_arms": true
+  "skip_arms": true,
+  "pitch": {
+   "Pelvis": 4,
+   "Spine": 4,
+   "Spine1": -1,
+   "Spine2": -2,
+   "Neck": -3,
+   "Head": -5
+  }
  },
  "cm_run": {
   "src": "cm_run",
   "source": "cmu",
   "heading": "none",
-  "skip_arms": true
+  "skip_arms": true,
+  "pitch": {
+   "Pelvis": 7,
+   "Spine": 8,
+   "Spine1": 4,
+   "Spine2": 4,
+   "Neck": -1,
+   "Head": -5
+  }
  },
  "soc_dribble_a": {
   "src": "soc_dribble_walk",

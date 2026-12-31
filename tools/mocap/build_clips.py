@@ -67,7 +67,28 @@ def slerp(a, b, w):
     return (np.sin((1 - w) * th) * a + np.sin(w * th) * b) / np.sin(th)
 
 
-def cut(clip, p):
+def rx_quat(a):
+    return np.array([np.sin(a / 2), 0, 0, np.cos(a / 2)])
+
+
+def set_pitch(bones, targets, rest_rot):
+    """Shift each listed bone so its mean forward pitch (degrees, up axis tipping toward +Z; the T-pose standing
+    values are pelvis 0, spine 1/-8/-7, neck and head -7) equals the target. The cycle's own swing is kept."""
+    for name, target in targets.items():
+        key = "Bip01 " + name
+        if key not in bones:
+            continue
+        ps = []
+        for q in bones[key]:
+            up = quat_to_mat(q) @ rest_rot[key] @ np.array([0, 1.0, 0])
+            ps.append(np.arctan2(up[2], up[1]))
+        d = np.radians(target) - float(np.mean(ps))
+        r = rx_quat(d)
+        for f in range(len(bones[key])):
+            bones[key][f] = qmul(r, bones[key][f])
+
+
+def cut(clip, p, rest_rot=None):
     """Resample a take to the plan entry: heading removal, horizontal travel, loop closing."""
     t = np.array(clip["times"])
     i0 = int(np.searchsorted(t, p.get("t0", 0.0)))
@@ -101,6 +122,8 @@ def cut(clip, p):
     if not p.get("travel", False):
         off[:, 0] = 0.0
         off[:, 2] = 0.0
+    if p.get("pitch") and rest_rot is not None:
+        set_pitch(bones, p["pitch"], rest_rot)
     if p.get("skip_arms"):
         bones = {b: q for b, q in bones.items() if not any(a in b for a in ARMS)}
     if p.get("loop"):
@@ -183,12 +206,16 @@ def main():
         plan = {f"raw_{k}": {"src": k, "heading": "fixed"} for k in pack}
     else:
         plan = json.load(open(PLAN))
+    rdoc, _ = read_glb(BASE)
+    rg, _rp = fk_rest(rdoc["nodes"])
+    ridx = {n.get("name"): i for i, n in enumerate(rdoc["nodes"])}
+    rest_rot = {k: rg[i][:3, :3] for k, i in ridx.items() if k and k.startswith("Bip01")}
     cuts, meta = {}, {}
     for name, p in plan.items():
         if name.startswith("_"):
             continue
         take = (cmu if p.get("source") == "cmu" else pack)[p["src"]]
-        c = cut(take, p)
+        c = cut(take, p, rest_rot)
         c["pelvis_rest_height"] = take["pelvis_rest_height"]
         cuts[name] = c
         meta[name] = {"length": float(c["times"][-1]), "loop": bool(p.get("loop", False)), "speed": round(c["speed"], 3),

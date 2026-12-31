@@ -204,7 +204,7 @@
   "contact": 0.6,
   "src": "soc_defend_02",
   "next": "",
-  "foot": ""
+  "foot": "R"
  },
  "soc_tackle_m": {
   "length": 1.4666666666666666,
@@ -213,7 +213,7 @@
   "contact": 0.6,
   "src": "soc_defend_02",
   "next": "",
-  "foot": ""
+  "foot": "L"
  },
  "soc_celebrate_01": {
   "length": 1.4666666666666666,
