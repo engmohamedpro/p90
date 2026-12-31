@@ -84,9 +84,12 @@ func _run() -> void:
 	var p0: float = cm.animation_player.current_animation_position
 	_run_state(view, _state(2.6), 10)
 	check(cm.animation_player.current_animation_position != p0, "the captured pose advances")
-	_run_state(view, _state(4.6), 90)
-	check(cm.current_clip() == "cm_run", "run at 4.6 m/s (got '%s')" % cm.current_clip())
-	check(absf(cm.animation_player.speed_scale - 4.6 / 4.3855) < 0.02, "run cadence follows root speed (%.3f)" % cm.animation_player.speed_scale)
+	_run_state(view, _state(4.4), 90)
+	check(cm.current_clip() == "cm_run", "run at 4.4 m/s (got '%s')" % cm.current_clip())
+	check(absf(cm.animation_player.speed_scale - 4.4 / 4.3855) < 0.02, "run cadence follows root speed (%.3f)" % cm.animation_player.speed_scale)
+	_run_state(view, _state(5.84), 90)
+	check(cm.current_clip() == "cm_sprint", "sprint at 5.84 m/s (got '%s')" % cm.current_clip())
+	check(absf(cm.animation_player.speed_scale - 5.84 / 5.7) < 0.02, "sprint cadence follows root speed (%.3f)" % cm.animation_player.speed_scale)
 	_run_state(view, _state(1.3), 90)
 	check(cm.current_clip() == "cm_walk", "walk at 1.3 m/s (got '%s')" % cm.current_clip())
 

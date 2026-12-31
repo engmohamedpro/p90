@@ -3,7 +3,8 @@ extends Node
 ## Plays the motion-capture clips baked into models/player/player.glb.
 ##
 ## Where the clips come from (tools/mocap/build_clips.py, data/mocap/clip_plan.json, data/mocap/clip_meta.json):
-##   cm_walk / cm_jog / cm_run   CMU in-place loops, chosen by ground speed
+##   cm_walk / cm_jog / cm_run / cm_sprint   CMU in-place loops, chosen by ground speed (the sprint is the run with
+##                               a longer stride, higher knee drive and more lean, built in build_clips.py)
 ##   soc_*                       cut from Mocap_Pack_05_Soccer: ball-carry loops, strikes, throw-in, keeper saves,
 ##                               tackle, jockeying, celebrations, referee cards
 ##
@@ -28,10 +29,13 @@ static var _meta: Dictionary = {}
 ## walk/jog and jog/run boundaries, m/s
 @export var walk_max_speed: float = 1.9
 @export var jog_max_speed: float = 3.4
+## run/sprint boundary, m/s: above it the sprint clip (longer stride, knee drive, forward lean) takes over
+@export var run_max_speed: float = 5.0
 ## Ground speed of the baked in-place CMU loops; the clip is time-scaled so the feet do not skate.
 @export var walk_reference_speed_mps: float = 1.1134
 @export var jog_reference_speed_mps: float = 3.0086
 @export var run_reference_speed_mps: float = 4.3855
+@export var sprint_reference_speed_mps: float = 5.7
 
 var _current := ""
 var _one_shot := false
@@ -76,7 +80,7 @@ func has_clips() -> bool:
 	for anim_name in meta().keys():
 		if not animation_player.has_animation(String(anim_name)):
 			return false
-	return animation_player.has_animation("cm_walk") and animation_player.has_animation("cm_run")
+	return animation_player.has_animation("cm_walk") and animation_player.has_animation("cm_run") and animation_player.has_animation("cm_sprint")
 
 
 func has_clip(anim_name: String) -> bool:
@@ -114,14 +118,18 @@ func set_speed(speed_mps: float, phase := -1.0) -> void:
 	var hold := 0.18
 	var w_max := walk_max_speed + (hold if _current == "cm_walk" else -hold if _current == "cm_jog" else 0.0)
 	var j_max := jog_max_speed + (hold if _current == "cm_jog" else -hold if _current == "cm_run" else 0.0)
-	var target := "cm_run"
-	var reference := run_reference_speed_mps
+	var r_max := run_max_speed + (hold if _current == "cm_run" else -hold if _current == "cm_sprint" else 0.0)
+	var target := "cm_sprint"
+	var reference := sprint_reference_speed_mps
 	if speed_mps <= w_max:
 		target = "cm_walk"
 		reference = walk_reference_speed_mps
 	elif speed_mps <= j_max:
 		target = "cm_jog"
 		reference = jog_reference_speed_mps
+	elif speed_mps <= r_max:
+		target = "cm_run"
+		reference = run_reference_speed_mps
 	_loop(target, speed_mps / maxf(reference, 0.01), phase)
 
 

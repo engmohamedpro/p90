@@ -266,6 +266,8 @@ func setup(avatar_id: String, kit: Texture2D, config: Dictionary, meta: Dictiona
 				var cm := CMMotionPlayer.new()
 				cm.walk_max_speed = float(cm_mocap.get("walk_max_speed", 1.9))
 				cm.jog_max_speed = float(cm_mocap.get("jog_max_speed", 3.4))
+				cm.run_max_speed = float(cm_mocap.get("run_max_speed", 5.0))
+				cm.sprint_reference_speed_mps = float(cm_mocap.get("sprint_reference_speed_mps", 5.7))
 				cm.walk_reference_speed_mps = float(cm_mocap.get("walk_reference_speed_mps", 1.1134))
 				cm.jog_reference_speed_mps = float(cm_mocap.get("jog_reference_speed_mps", 3.0086))
 				cm.run_reference_speed_mps = float(cm_mocap.get("run_reference_speed_mps", 4.3855))
@@ -1561,8 +1563,10 @@ func _cm_arms(dt: float, s: Dictionary, action: String) -> void:
 		var sp := smoothstep(0.2, 4.5, _speed)
 		var amount: float = _rig.loco.arm_swing_amount
 		var swing_sp := smoothstep(0.2, 3.0, _speed)
+		# At sprint pace the arms pump harder and the elbows close up.
+		var sprint := smoothstep(4.6, 6.4, _speed)
 		var swing := []
 		for j in 2:
-				var a: float = -amount * swing_sp * float(n[j])
+				var a: float = -amount * swing_sp * float(n[j]) * (1.0 + 0.5 * sprint)
 				swing.append(a * 0.55 if a > 0.0 else a * 1.15)
-		_rig.solve_arms_only(dt, s.face, core, swing, lerpf(0.9, 1.6, sp))
+		_rig.solve_arms_only(dt, s.face, core, swing, lerpf(0.9, 1.6, sp) + 0.35 * sprint)

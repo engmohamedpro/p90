@@ -177,5 +177,28 @@
   "t0": 0.2,
   "t1": 4.6,
   "contact": 1.0
+ },
+ "cm_sprint": {
+  "src": "cm_run",
+  "source": "cmu",
+  "heading": "none",
+  "skip_arms": true,
+  "swing": {
+   "Thigh": 1.32,
+   "Calf": 1.25,
+   "Foot": 1.2,
+   "Spine": 1.15,
+   "Spine1": 1.15,
+   "Spine2": 1.15,
+   "Pelvis": 1.1
+  },
+  "pitch": {
+   "Pelvis": 10,
+   "Spine": 13,
+   "Spine1": 9,
+   "Spine2": 9,
+   "Neck": 3,
+   "Head": -8
+  }
  }
 }

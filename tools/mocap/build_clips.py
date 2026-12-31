@@ -88,6 +88,38 @@ def set_pitch(bones, targets, rest_rot):
             bones[key][f] = qmul(r, bones[key][f])
 
 
+def qconj(q):
+    return np.array([-q[0], -q[1], -q[2], q[3]])
+
+
+def mean_quat(qs):
+    ref = qs[0]
+    acc = sum(q if np.dot(q, ref) >= 0 else -q for q in qs)
+    return acc / np.linalg.norm(acc)
+
+
+def qpow(q, k):
+    if q[3] < 0:
+        q = -q
+    ang = 2 * np.arccos(np.clip(q[3], -1, 1))
+    sn = np.linalg.norm(q[:3])
+    if sn < 1e-9:
+        return np.array([0, 0, 0, 1.0])
+    ax = q[:3] / sn
+    return np.concatenate([ax * np.sin(ang * k / 2), [np.cos(ang * k / 2)]])
+
+
+def scale_swing(bones, factors):
+    """Exaggerate (or damp) each listed bone's motion around its own mean pose: swing' = mean * (mean^-1 * q)^k.
+    Keys match by suffix (\"Thigh\" covers both thighs)."""
+    for b in bones:
+        for suf, k in factors.items():
+            if b.endswith(suf):
+                m = mean_quat(bones[b])
+                for f in range(len(bones[b])):
+                    bones[b][f] = qmul(m, qpow(qmul(qconj(m), bones[b][f]), k))
+
+
 def cut(clip, p, rest_rot=None):
     """Resample a take to the plan entry: heading removal, horizontal travel, loop closing."""
     t = np.array(clip["times"])
@@ -122,6 +154,8 @@ def cut(clip, p, rest_rot=None):
     if not p.get("travel", False):
         off[:, 0] = 0.0
         off[:, 2] = 0.0
+    if p.get("swing"):
+        scale_swing(bones, p["swing"])
     if p.get("pitch") and rest_rot is not None:
         set_pitch(bones, p["pitch"], rest_rot)
     if p.get("skip_arms"):

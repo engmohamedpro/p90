@@ -277,5 +277,14 @@
   "src": "soc_red_card",
   "next": "",
   "foot": ""
+ },
+ "cm_sprint": {
+  "length": 0.6333333333333333,
+  "loop": false,
+  "speed": 0.008,
+  "contact": 0.0,
+  "src": "cm_run",
+  "next": "",
+  "foot": ""
  }
 }
