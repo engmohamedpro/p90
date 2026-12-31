@@ -289,11 +289,12 @@ func _update_user_marker() -> void:
                 _user_arrow.text = "▼"
                 _user_arrow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
                 _user_arrow.fixed_size = true
-                _user_arrow.pixel_size = 0.0009
+                _user_arrow.pixel_size = 0.00048
                 _user_arrow.font_size = 40
-                _user_arrow.outline_size = 8
+                _user_arrow.outline_size = 14
+                _user_arrow.outline_modulate = Color(0.05, 0.05, 0.05, 0.95)
                 _user_arrow.no_depth_test = true
-                _user_arrow.modulate = Color(1.0, 0.92, 0.2)
+                _user_arrow.modulate = Color(1.0, 0.95, 0.15)
                 add_child(_user_arrow)
         var id: int = sim.user.active_id if (sim.user != null and sim.user.enabled) else -1
         _user_ring.visible = id >= 0
@@ -301,7 +302,7 @@ func _update_user_marker() -> void:
         if id >= 0:
                 var at: Vector3 = views[id].position
                 _user_ring.position = Vector3(at.x, 0.05, at.z)
-                _user_arrow.position = Vector3(at.x, 2.35, at.z)
+                _user_arrow.position = Vector3(at.x, 2.2, at.z)
 
 func restart_match() -> void:
         match_seed += 1

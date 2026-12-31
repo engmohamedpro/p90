@@ -8,7 +8,8 @@
 #   sprint  held
 #   press   held, no ball: close down the ball / carrier on his own
 #   shoot_held  held while the ball is at his feet: charges the shot
-#   queue("pass" | "through" | "lob" | "shoot" | "tackle" | "slide" | "switch")
+#   queue("pass" | "through" | "lob" | "shoot" | "tackle" | "slide" | "switch" | "switch_nearest")
+#   queue_data("tap_pass" | "swipe_shot", payload)   (swipe gestures, see touch_controls.gd)
 #
 # Hooks in the sim: update() before decisions, apply() before movement, and
 # drive_carrier() from Decisions.update when the active player owns the ball.
@@ -29,9 +30,18 @@ var _queue: Array = []              # [action, time left]
 var _auto_cd := 0.0                 # no automatic switch before this runs out
 var stats := {"passes": 0, "shots": 0, "tackles": 0, "switches": 0}
 
+var _data: Dictionary = {}          # payload of the action last taken by _pop
+
 func queue(action: String) -> void:
 	if enabled:
-		_queue.append([action, BUFFER])
+		_queue.append([action, BUFFER, {}])
+
+# Same, with a payload (touch gestures):
+#   "tap_pass"   {point: Vector2 pitch space, lofted: bool}
+#   "swipe_shot" {shot_type, aim: -1..1 or null, power: 0..1}
+func queue_data(action: String, data: Dictionary) -> void:
+	if enabled:
+		_queue.append([action, BUFFER, data])
 
 func controls(p) -> bool:
 	return enabled and p.id == active_id and not p.is_gk
@@ -44,6 +54,7 @@ func _pop(names: Array) -> String:
 	for i in _queue.size():
 		if String(_queue[i][0]) in names:
 			var name: String = _queue[i][0]
+			_data = _queue[i][2] if _queue[i].size() > 2 else {}
 			_queue.remove_at(i)
 			return name
 	return ""
@@ -131,7 +142,7 @@ func drive_carrier(sim, p, dt: float) -> void:
 	if not p.pending.is_empty():
 		d._run_pending(sim, p, dt)
 		return
-	var act := _pop(["pass", "through", "lob", "shoot"])
+	var act := _pop(["pass", "through", "lob", "shoot", "tap_pass", "swipe_shot"])
 	if act != "" and _ball_action(sim, p, act):
 		return
 	var sp: float = stick.length()
@@ -157,6 +168,23 @@ func drive_carrier(sim, p, dt: float) -> void:
 func _ball_action(sim, p, act: String) -> bool:
 	var d = sim.decisions
 	match act:
+		"tap_pass":
+			var tp: Dictionary = _tap_pass_data(sim, p, _data)
+			if tp.is_empty():
+				return false
+			d._execute(sim, p, "pass", tp)
+			stats["passes"] += 1
+			return true
+		"swipe_shot":
+			var sd: Dictionary = _data
+			var chance2: float = d.xg(sim, p, p.pos)
+			var shot := {"xg": chance2, "shot_type": String(sd.get("shot_type", "driven")),
+				"power": clampf(float(sd.get("power", 0.7)), 0.3, 1.0)}
+			if sd.get("aim") != null:
+				shot["user_aim"] = clampf(float(sd["aim"]), -1.0, 1.0)
+			d._execute(sim, p, "shot", shot)
+			stats["shots"] += 1
+			return true
 		"pass", "through", "lob":
 			var data: Dictionary = _pass_data(sim, p, act)
 			if data.is_empty():
@@ -178,6 +206,35 @@ func _ball_action(sim, p, act: String) -> bool:
 			stats["shots"] += 1
 			return true
 	return false
+
+# A tap on the pitch: on (or beside) a team-mate it is a pass to him; in open space it is a
+# through ball into that space for the team-mate nearest to it. data.lofted = double tap.
+func _tap_pass_data(sim, p, data: Dictionary) -> Dictionary:
+	var at: Vector2 = data.get("point", p.pos + p.face * 10.0)
+	var lofted: bool = bool(data.get("lofted", false))
+	var best = null
+	var best_d := 1e9
+	for q in sim.team_players(p.team):
+		if q == p or q.down() or q.dismissed:
+			continue
+		var dq: float = q.pos.distance_to(at)
+		if dq < best_d:
+			best_d = dq
+			best = q
+	if best == null:
+		return {}
+	var out: Dictionary
+	if best_d <= 4.5:
+		var dist: float = best.pos.distance_to(p.pos)
+		out = {"receiver": best.id, "point": best.pos + best.vel * clampf(dist / 16.0, 0.2, 1.4),
+			"lofted": lofted or dist > 30.0, "arrive": 6.0}
+	else:
+		var spot: Vector2 = sim.decisions._inside(sim, at)
+		out = {"receiver": best.id, "point": spot, "lofted": lofted or best.pos.distance_to(p.pos) > 28.0,
+			"arrive": 3.5, "through": true}
+	if lofted:
+		out["arrive"] = 4.5
+	return out
 
 # The team-mate the stick points at (or the one he is facing), by angle, distance,
 # space and an open lane. Returns the pass for Decisions._execute, or {}.
@@ -236,6 +293,16 @@ func apply(sim, dt: float) -> void:
 	if _pop(["switch"]) != "":
 		_switch(sim)
 		return
+	if _pop(["switch_nearest"]) != "":
+		if ball.owner < 0 or sim.players[ball.owner].team != team:
+			var pick := _nearest_to_ball(sim, -1)
+			if pick == active_id:
+				pick = _nearest_to_ball(sim, active_id)
+			if pick >= 0:
+				active_id = pick
+				_auto_cd = 2.5
+				stats["switches"] += 1
+		return
 	if p.busy() or p.down() or ball.owner == p.id or p.dismissed:
 		return
 	var act := _pop(["tackle", "slide"])
@@ -244,9 +311,10 @@ func apply(sim, dt: float) -> void:
 	var sp: float = stick.length()
 	if sp > 0.15:
 		p.target = p.pos + (stick / sp) * 10.0
-		p.sprint = sprint
+		p.sprint = sprint or press
 		p.pace = 1.0
 		p.hurry = lerpf(1.5, 4.4, sp)
+		_press_tackle(sim, p)
 		return
 	# No stick: help him get to a ball that is coming to him or is his to chase.
 	if ball.owner < 0 and (ball.target_id == p.id or sim.shape.chaser[team] == p.id):
@@ -261,10 +329,18 @@ func apply(sim, dt: float) -> void:
 		p.sprint = p.pos.distance_to(at) > 5.0
 		p.pace = 1.2
 		p.hurry = 4.5
+		_press_tackle(sim, p)
 		return
 	p.target = p.pos
 	p.sprint = false
 	p.hurry = 0.0
+
+# Holding the press: when he is right on the carrier the tackle goes in on its own.
+func _press_tackle(sim, p) -> void:
+	var ball = sim.ball
+	if press and ball.owner >= 0 and sim.players[ball.owner].team != team and p.tackle_cd <= 0.0 \
+			and p.pos.distance_to(sim.players[ball.owner].pos) < 2.0:
+		_tackle(sim, p, false)
 
 func _tackle(sim, p, slide: bool) -> bool:
 	var ball = sim.ball
