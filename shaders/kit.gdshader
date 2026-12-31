@@ -206,7 +206,7 @@ void fragment() {
 		float panel = aa_step(0.145, abs(x), px * 1.5) * (1.0 - aa_step(0.215, abs(x), px * 1.5)) * (1.0 - aa_step(1.285, y, px * 1.5));
 		vec2 dots = fract(vec2(x, y) * 135.0) - 0.5;
 		float hole = 1.0 - smoothstep(0.20, 0.30, length(dots));
-		float dots_vis = 1.0 - smoothstep(0.0018, 0.006, fwidth(x));
+		float dots_vis = 1.0 - smoothstep(0.0012, 0.004, max(fwidth(x), fwidth(y)));
 		col *= 1.0 - panel * (0.07 + 0.30 * hole * dots_vis) * torso;
 		float seam = (1.0 - smoothstep(0.0, 0.003 + px, abs(abs(x) - 0.145))) + (1.0 - smoothstep(0.0, 0.003 + px, abs(abs(x) - 0.215)));
 		col *= 1.0 - 0.12 * seam * torso * (1.0 - aa_step(1.285, y, px));

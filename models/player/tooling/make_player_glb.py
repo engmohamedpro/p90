@@ -98,7 +98,7 @@ def kit_attributes(doc, buf):
         c = np.array([sgn * 0.105, 0.0])
         r = p[leg][:, [0, 2]] - c
         d = np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-6)
-        k = 0.020 + 0.030 * smooth((0.93 - p[leg][:, 1]) / 0.30)
+        k = 0.016 + 0.014 * smooth((0.93 - p[leg][:, 1]) / 0.30)
         q = p[leg].copy()
         q[:, [0, 2]] += r / d * k[:, None]
         p[leg] = q
@@ -108,7 +108,7 @@ def kit_attributes(doc, buf):
     r = p[torso][:, [0, 2]] - np.array([0.0, 0.0])
     d = np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-6)
     q = p[torso].copy()
-    q[:, [0, 2]] += r / d * (0.012 + 0.020 * smooth((1.36 - p[torso][:, 1]) / 0.40))[:, None]
+    q[:, [0, 2]] += r / d * (0.003 + 0.007 * smooth((1.36 - p[torso][:, 1]) / 0.40))[:, None]
     p[torso] = q
 
     # --- shirt: r = sleeve (outside the shoulder), g = collar (round the neck)
