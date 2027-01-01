@@ -157,7 +157,10 @@ func _run() -> void:
 	check(ref2._cm.current_clip() == "soc_red_card", "red card clip (got '%s')" % ref2._cm.current_clip())
 	var ref3 = _view(false, true)
 	_run_state(ref3, _state(4.0), 10)
-	check(not ref3._cm_own, "the referee keeps the procedural run")
+	check(ref3._cm_own and ref3._cm.current_clip().begins_with("cm_"), "the referee runs with the captured loops (got '%s')" % ref3._cm.current_clip())
+	var ref4 = _view(false, true)
+	_run_state(ref4, _state(3.0, {"action": "ref_signal", "serial": 7, "act_variant": "advantage"}), 10)
+	check(not ref4._cm_own, "other referee signals stay procedural")
 
 	# Everything without a clip stays procedural.
 	for a in ["header", "slide", "stumble_l", "stepover_r", "feint_l", "dragback", "chest", "control", "fall", "getup", "gk_dive_low_l", "cut_l", "stop"]:

@@ -1497,7 +1497,10 @@ func _cm_pick(s: Dictionary, action: String, speed: float, backwards: bool) -> S
 				if action == "ref_signal" and variant in ["yellow", "red"]:
 						_cm_kind = "action"
 						return "soc_yellow_card" if variant == "yellow" else "soc_red_card"
-				return ""
+				if action != "":
+						return ""          # other signals and the linesmen's flag arm are posed procedurally
+				# Walking, jogging and running forward use the same captured loops as the players.
+				return _cm_locomotion(s, speed, backwards)
 		if action != "":
 				var clip := ""
 				match action:
@@ -1534,7 +1537,14 @@ func _cm_pick(s: Dictionary, action: String, speed: float, backwards: bool) -> S
 		if bool(s.get("throw_hold", false)):
 				_cm_kind = "hold"
 				return "soc_throw_hold"
-		if bool(s.get("holding", false)) or backwards:
+		if bool(s.get("holding", false)):
+				return ""
+		return _cm_locomotion(s, speed, backwards)
+
+# The forward walk / jog / run / sprint loops (plus jockeying and slow carry for players). Backward and
+# sideways movement, and standing, stay with the procedural rig: the captured loops only face forward.
+func _cm_locomotion(s: Dictionary, speed: float, backwards: bool) -> String:
+		if backwards:
 				return ""
 		var min_speed := float(cm_mocap.get("min_speed", 0.35))
 		if _cm_own:
