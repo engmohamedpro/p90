@@ -68,7 +68,6 @@ var _speed_acc := 0.0               # fractional-step accumulator for slow motio
 var paused := false
 var play_mode := false               # a person plays team 0 (on-screen controls)
 var touch: TouchControls
-var _user_ring: MeshInstance3D
 var _user_arrow: Label3D
 var close_camera := false
 
@@ -280,38 +279,24 @@ func set_play_mode(on: bool) -> void:
         if on and hud != null and speed != 1:
                 hud.set_speed(0)           # nobody plays at 8x
 
-# A ring under, and an arrow over, the player being controlled.
+# A tiny arrow over the player being controlled.
 func _update_user_marker() -> void:
-        if _user_ring == null:
-                var ring := TorusMesh.new()
-                ring.inner_radius = 0.62
-                ring.outer_radius = 0.82
-                var mat := StandardMaterial3D.new()
-                mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-                mat.albedo_color = Color(1.0, 0.92, 0.2)
-                mat.no_depth_test = true
-                ring.material = mat
-                _user_ring = MeshInstance3D.new()
-                _user_ring.mesh = ring
-                _user_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-                add_child(_user_ring)
+        if _user_arrow == null:
                 _user_arrow = Label3D.new()
                 _user_arrow.text = "▼"
                 _user_arrow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
                 _user_arrow.fixed_size = true
                 _user_arrow.pixel_size = 0.00048
-                _user_arrow.font_size = 40
-                _user_arrow.outline_size = 14
+                _user_arrow.font_size = 16
+                _user_arrow.outline_size = 5
                 _user_arrow.outline_modulate = Color(0.05, 0.05, 0.05, 0.95)
                 _user_arrow.no_depth_test = true
                 _user_arrow.modulate = Color(1.0, 0.95, 0.15)
                 add_child(_user_arrow)
         var id: int = sim.user.active_id if (sim.user != null and sim.user.enabled) else -1
-        _user_ring.visible = id >= 0
         _user_arrow.visible = id >= 0
         if id >= 0:
                 var at: Vector3 = views[id].position
-                _user_ring.position = Vector3(at.x, 0.05, at.z)
                 _user_arrow.position = Vector3(at.x, 2.2, at.z)
 
 func restart_match() -> void:
