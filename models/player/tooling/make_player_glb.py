@@ -98,17 +98,28 @@ def kit_attributes(doc, buf):
         c = np.array([sgn * 0.105, 0.0])
         r = p[leg][:, [0, 2]] - c
         d = np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-6)
-        k = 0.016 + 0.014 * smooth((0.93 - p[leg][:, 1]) / 0.30)
+        k = 0.010 + 0.008 * smooth((0.93 - p[leg][:, 1]) / 0.30)
         q = p[leg].copy()
         q[:, [0, 2]] += r / d * k[:, None]
         p[leg] = q
+    # waistband a touch slimmer so the shorts do not push through the shirt hem at the hips
+    top = p[:, 1] > 0.88
+    rt = p[top][:, [0, 2]]
+    dt = np.maximum(np.linalg.norm(rt, axis=1, keepdims=True), 1e-6)
+    qt = p[top].copy()
+    qt[:, [0, 2]] -= rt / dt * (0.010 * smooth((p[top][:, 1] - 0.88) / 0.08))[:, None]
+    p[top] = qt
     smooth_skin_weights(shorts, np.ones(len(shorts.pos), bool), iters=10, keep=0.3)
     p = shirt.pos
     torso = (np.abs(p[:, 0]) < 0.24) & (p[:, 1] < 1.36)
     r = p[torso][:, [0, 2]] - np.array([0.0, 0.0])
     d = np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-6)
     q = p[torso].copy()
-    q[:, [0, 2]] += r / d * (0.003 + 0.007 * smooth((1.36 - p[torso][:, 1]) / 0.40))[:, None]
+    # loose at the chest only; the hem is pulled in a little so the bottom does not flare out
+    hem_y = float(p[torso][:, 1].min())
+    flare = 0.003 + 0.003 * smooth((1.36 - p[torso][:, 1]) / 0.25) * (1.0 - smooth((1.10 - p[torso][:, 1]) / 0.18))
+    tuck = 0.002 * (1.0 - smooth((p[torso][:, 1] - hem_y) / 0.12))
+    q[:, [0, 2]] += r / d * (flare - tuck)[:, None]
     p[torso] = q
 
     # --- shirt: r = sleeve (outside the shoulder), g = collar (round the neck)
