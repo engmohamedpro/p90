@@ -27,8 +27,6 @@ var picks := {
 var _content: VBoxContainer
 var _step_row: HBoxContainer
 var _items_grid: GridContainer
-var _home_choices: VBoxContainer
-var _away_choices: VBoxContainer
 var _home_button: Button
 var _away_button: Button
 var _home_summary: Label
@@ -121,24 +119,6 @@ func _build_ui() -> void:
 	center_box.add_child(live)
 	_build_team_face(stage, "away")
 
-	# Two independent vertical club lists: one for Home and one for Away.
-	var dock := PanelContainer.new()
-	dock.custom_minimum_size.y = 166
-	dock.size_flags_vertical = Control.SIZE_SHRINK_END
-	dock.add_theme_stylebox_override("panel", ThemeScript.glass_style(0.95, 14, 12))
-	var dock_margin := MarginContainer.new()
-	dock_margin.add_theme_constant_override("margin_left", 10)
-	dock_margin.add_theme_constant_override("margin_right", 10)
-	dock_margin.add_theme_constant_override("margin_top", 7)
-	dock_margin.add_theme_constant_override("margin_bottom", 7)
-	dock.add_child(dock_margin)
-	root.add_child(dock)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 12)
-	dock_margin.add_child(columns)
-	_home_choices = _build_choice_column(columns, "HOME TEAM" if locale == "en" else "فريقك")
-	_away_choices = _build_choice_column(columns, "AWAY TEAM" if locale == "en" else "الخصم")
-
 	_start_button = Button.new()
 	_start_button.text = "ابدأ المباراة  →" if locale == "ar" else "KICK OFF  →"
 	_start_button.custom_minimum_size = Vector2(160, 40)
@@ -156,8 +136,6 @@ func _build_ui() -> void:
 func _refresh() -> void:
 	_update_team_face("home")
 	_update_team_face("away")
-	_populate_team_choices("home")
-	_populate_team_choices("away")
 	var both_ready: bool = not picks.home.team.is_empty() and not picks.away.team.is_empty()
 	_start_button.disabled = not both_ready
 	_start_button.modulate = Color.WHITE if both_ready else Color(1, 1, 1, 0.45)
@@ -219,66 +197,6 @@ func _team_name_matches(team: Dictionary, needle: String) -> bool:
 	return str(raw_name).strip_edges().to_lower() == needle
 
 
-func _build_choice_column(parent: HBoxContainer, heading_text: String) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 4)
-	parent.add_child(column)
-	var heading := _label(heading_text, 10, GOLD_LIGHT)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(heading)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	column.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 3)
-	scroll.add_child(list)
-	return list
-
-
-func _populate_team_choices(side: String) -> void:
-	var list: VBoxContainer = _home_choices if side == "home" else _away_choices
-	if list == null:
-		return
-	for child in list.get_children():
-		child.queue_free()
-	var selected: Dictionary = picks[side]
-	if selected.league.is_empty():
-		return
-	var teams := DataManager.get_teams_for_competition(str(selected.league.get("id", "")))
-	for team_value in teams:
-		if not team_value is Dictionary:
-			continue
-		var team: Dictionary = team_value
-		var chosen := str(selected.team.get("id", "")) == str(team.get("id", ""))
-		var option := Button.new()
-		option.custom_minimum_size.y = 30
-		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		option.text = ("✓  " if chosen else "     ") + _localized(team.get("name", {}))
-		option.add_theme_font_size_override("font_size", 11)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#3A301B") if chosen else Color("#101920")
-		style.border_color = GOLD if chosen else BORDER
-		style.set_border_width_all(1 if chosen else 0)
-		style.set_corner_radius_all(6)
-		option.add_theme_stylebox_override("normal", style)
-		option.add_theme_stylebox_override("hover", style)
-		option.add_theme_stylebox_override("pressed", style)
-		option.pressed.connect(_choose_club.bind(side, team))
-		list.add_child(option)
-
-
-func _choose_club(side: String, team: Dictionary) -> void:
-	picks[side].team = team.duplicate(true)
-	_refresh()
-
-
-
 func _build_team_face(parent: HBoxContainer, side: String) -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -297,7 +215,9 @@ func _build_team_face(parent: HBoxContainer, side: String) -> void:
 	var club := _label("SELECT YOUR TEAM" if side == "home" else "SELECT OPPONENT", 22, TEXT)
 	club.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	club.add_theme_font_override("font", ThemeScript.font_display())
-	club.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# One line, centred between the arrows; a very long name is trimmed with an ellipsis.
+	club.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	club.custom_minimum_size.y = 36
 	if side == "home":
 		_home_summary = club
 	else:
