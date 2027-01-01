@@ -195,7 +195,15 @@ func _frame() -> void:
 
 func _rebound(n: Vector3, centre: Vector3) -> void:
 	pos = centre + n * (R + POST + 0.002)
-	var hit := rebound(n, 0.65, 0.88)
+	var spin_before := spin
+	var hit := rebound(n, 0.72, 0.93)
+	if hit > 0.5:
+		# Friction at the contact point: a spinning ball kicks off the post or bar.
+		var surface_v := spin_before.cross(-n * R)
+		var slip := surface_v + vel - n * vel.dot(n)
+		var grip := slip.limit_length(0.35 * hit)
+		vel -= grip * 0.3
+		spin += n.cross(grip) * (0.45 / R)
 	if hit > 2.0:
 		woodwork = hit
 

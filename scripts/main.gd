@@ -789,6 +789,8 @@ func tick(dt: float, steps: int) -> void:
                                 stadium.cheer(1.0)
                         elif e[0] in ["post", "save"]:
                                 stadium.cheer(0.45)
+                                if e[0] == "post":
+                                    stadium.ripple(ball_view.global_position, 9.0)     # the frame shakes the cords
                         elif e[0] == "half":
                                 stadium.cheer(0.25)
                 sim.events.clear()
@@ -926,6 +928,7 @@ func _advance_goal_replay(delta: float) -> void:
         ball_shadow.position = Vector3(shown.x, 0.018, shown.z)
         ball_shadow.scale = Vector3.ONE * 0.36 * fade
         stadium.advance(delta * playback_speed)
+        stadium.net_contact(ball_view.global_position, delta * playback_speed)
         var cam_xf: Transform3D = (frame0.camera as Transform3D).interpolate_with(frame1.camera as Transform3D, frac)
         camera.global_transform = cam_xf
         camera.fov = lerpf(float(frame0.fov), float(frame1.fov), frac)
@@ -1257,6 +1260,7 @@ func render(delta: float, a: float) -> void:
                 if _net_seen > 0:
                         stadium.ripple(world(sim.net_hit.at), sim.net_hit.speed)
         stadium.advance(delta)
+        stadium.net_contact(ball_view.global_position, delta)
 
         var size := get_viewport().get_visible_rect().size
         var focus := Vector3(shown.x, shown.y, -shown.z)

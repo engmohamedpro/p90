@@ -1038,9 +1038,9 @@ func start_restart(type: String, team: int, spot: Vector2, indirect: bool = fals
 
 func check_lines(before: Vector3) -> void:
 	var p := ball.pos
-	if absf(p.x) > HL:
+	if absf(p.x) > HL + Ball.R:
 		var end := signf(p.x)
-		var t := clampf((HL - absf(before.x)) / maxf(0.001, absf(p.x) - absf(before.x)), 0.0, 1.0)
+		var t := clampf((HL + Ball.R - absf(before.x)) / maxf(0.001, absf(p.x) - absf(before.x)), 0.0, 1.0)
 		var cross := before.lerp(p, t)
 		var scoring := 0 if dir(0) == end else 1
 		if absf(cross.z) < 3.66 and cross.y < 2.44:
@@ -1071,41 +1071,59 @@ func check_lines(before: Vector3) -> void:
 			return
 		start_restart("throwin", 1 - ball.last_team, Vector2(p.x, signf(p.z) * HW))
 
-# The net gives, takes the pace off the ball and lets it drop.
-func _net() -> void:
+# The goal net is soft: the ball stretches it, is slowed like by a loose spring that
+# swallows most of the energy, slides down the cords and drops. It never pulls.
+const NET_DEPTH := 2.2        # behind the line, the same as the drawn net
+const NET_BACK_H := 2.28
+const NET_STIFF := 46.0       # rad/s of the ball against the cords
+const NET_DAMP := 0.6        # damping ratio
+
+var _net_touching := false
+
+# A dead ball in or around the goal: fine steps so the net contact is smooth.
+func _ball_in_net(dt: float) -> void:
+	var steps := 10
+	for i in steps:
+		ball.integrate(dt / steps)
+		_net(dt / steps)
+
+func _net(h: float) -> void:
 	var depth := absf(ball.pos.x) - HL
-	if depth <= 0.0:
+	var half := Ball.POST_Z
+	# Only a ball that is inside the goal mouth meets the inside of the net.
+	if depth <= 0.0 or absf(ball.pos.z) > half + 0.7 or ball.pos.y > Ball.BAR_Y + 0.6:
+		_net_touching = false
 		return
 	var side := signf(ball.pos.x)
+	var roof := lerpf(Ball.BAR_Y, NET_BACK_H, clampf(depth / NET_DEPTH, 0.0, 1.0))
+	var panels := [
+		[Vector3(side, 0, 0), depth - (NET_DEPTH - Ball.R)],
+		[Vector3(0, 0, signf(ball.pos.z)), absf(ball.pos.z) - (half - Ball.R)],
+		[Vector3(0, 1, 0), ball.pos.y - (roof - Ball.R)],
+	]
+	var touching := false
 	var hit := 0.0
-	# The back panel yields and absorbs most of the shot energy instead of acting
-	# like a rigid wall; the small rebound lets the ball settle inside the goal.
-	if depth > 2.0 - Ball.R:
-		ball.pos.x = side * (HL + 2.0 - Ball.R)
-		var into_back := ball.vel.x * side
-		if into_back > 0.0:
-			hit = maxf(hit, into_back)
-			ball.vel = Vector3(-into_back * 0.12 * side, ball.vel.y * 0.82, ball.vel.z * 0.78)
-			ball.spin *= 0.72
-	# Side panels damp lateral speed while preserving enough vertical motion for
-	# a rising ball to drop naturally after it is caught by the net.
-	if absf(ball.pos.z) > 3.7 - Ball.R:
-		var into_side := absf(ball.vel.z)
-		ball.pos.z = signf(ball.pos.z) * (3.7 - Ball.R)
-		if ball.vel.z * signf(ball.pos.z) > 0.0:
-			hit = maxf(hit, into_side)
-			ball.vel = Vector3(ball.vel.x * 0.82, ball.vel.y * 0.88, -ball.vel.z * 0.12)
-			ball.spin *= 0.82
-	var roof := 2.44 - 0.27 * clampf(depth, 0.0, 2.0)
-	if ball.pos.y > roof - Ball.R:
-		var into_roof := maxf(0.0, ball.vel.y)
-		ball.pos.y = roof - Ball.R
-		if into_roof > 0.0:
-			hit = maxf(hit, into_roof)
-			ball.vel = Vector3(ball.vel.x * 0.82, -into_roof * 0.10, ball.vel.z * 0.82)
-			ball.spin *= 0.8
-	if hit > 1.5:
+	for panel in panels:
+		var n: Vector3 = panel[0]
+		var pen: float = panel[1]
+		if pen <= 0.0:
+			continue
+		touching = true
+		var into := ball.vel.dot(n)
+		hit = maxf(hit, into)
+		# Loose cord gives back far less than it took: the spring is weak on the way out.
+		var spring: float = NET_STIFF * NET_STIFF * pen * (1.0 if into > 0.0 else 0.05)
+		var push := maxf(0.0, spring + 2.0 * NET_DAMP * NET_STIFF * maxf(into, 0.0))
+		ball.vel -= n * push * h
+		# The cords grip: the ball loses its slide and spin and runs down them.
+		var along := ball.vel - n * ball.vel.dot(n)
+		ball.vel -= along * minf(1.0, 4.0 * h)
+		ball.spin *= maxf(0.0, 1.0 - 9.0 * h)
+		if pen > 0.6:
+			ball.pos -= n * (pen - 0.6)
+	if touching and not _net_touching and hit > 1.5:
 		net_hit = {"at": ball.pos, "speed": hit, "serial": int(net_hit.get("serial", 0)) + 1}
+	_net_touching = touching
 
 const CELEBRATE_END := 7.0
 
@@ -1275,8 +1293,7 @@ func _step_inner(dt: float) -> void:
 			else:
 				_move(dt)
 		"goal":
-			ball.integrate(dt)
-			_net()
+			_ball_in_net(dt)
 			ball.woodwork = 0.0
 			keeper.update_motion_only(self, dt)
 			_update_actions(dt)
@@ -1348,8 +1365,7 @@ func _shootout_taker(team: int) -> SimPlayer:
 
 func _step_shootout(dt: float) -> void:
 	# Between kicks: the ball settles in the net, everyone else waits in the centre circle.
-	ball.integrate(dt)
-	_net()
+	_ball_in_net(dt)
 	ball.woodwork = 0.0
 	keeper.update_motion_only(self, dt)
 	_update_actions(dt)
@@ -1473,7 +1489,7 @@ func _update_ball(dt: float) -> void:
 		var p: SimPlayer = players[ball.owner]
 		decisions.carry_ball(self, p, dt)
 		var q := ball.pos
-		if absf(q.x) > HL or absf(q.z) > HW:
+		if absf(q.x) > HL + Ball.R or absf(q.z) > HW:
 			ball.owner = -1
 			ball.held = false
 			check_lines(Vector3(clampf(q.x, -HL, HL), q.y, clampf(q.z, -HW, HW)))

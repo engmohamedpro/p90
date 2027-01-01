@@ -9,6 +9,8 @@ const GrassQuality := preload("res://scripts/grass/grass_quality.gd")
 
 var _nets: Array = []
 var _hit_net := -1
+var _bulge := [0.0, 0.0]          # how far the ball is stretching each net now
+var _bulge_v := [0.0, 0.0]        # its swing once the ball lets go
 var _hit_time := 0.0
 var _hit_push := 0.0
 var _stand_index := 0
@@ -535,10 +537,10 @@ func _goal(side: float) -> void:
 	var top := Ball.BAR_Y
 	var low := net_back_h
 	var u := Vector3(side, 0, 0)
-	_net_panel(st, [Vector3(back, 0, -w), Vector3(back, 0, w), Vector3(back, low, -w), Vector3(back, low, w)], u, 20, 8)
-	_net_panel(st, [Vector3(x, top, -w), Vector3(x, top, w), Vector3(back, low, -w), Vector3(back, low, w)], Vector3.UP, 20, 8)
+	_net_panel(st, [Vector3(back, 0, -w), Vector3(back, 0, w), Vector3(back, low, -w), Vector3(back, low, w)], u, 48, 18)
+	_net_panel(st, [Vector3(x, top, -w), Vector3(x, top, w), Vector3(back, low, -w), Vector3(back, low, w)], Vector3.UP, 48, 14)
 	for z in [-w, w]:
-		_net_panel(st, [Vector3(x, 0, z), Vector3(back, 0, z), Vector3(x, top, z), Vector3(back, low, z)], Vector3(0, 0, signf(z)), 8, 8)
+		_net_panel(st, [Vector3(x, 0, z), Vector3(back, 0, z), Vector3(x, top, z), Vector3(back, low, z)], Vector3(0, 0, signf(z)), 16, 18)
 	var net := st.commit()
 	_mesh(net, material, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_nets.append(material)
@@ -639,9 +641,44 @@ func _fascia_material() -> StandardMaterial3D:
 func ripple(at: Vector3, speed: float) -> void:
 	_hit_net = 0 if at.x < 0.0 else 1
 	_hit_time = 0.0
-	_hit_push = clampf(speed * 0.026, 0.05, 0.58)
+	_hit_push = clampf(speed * 0.012, 0.03, 0.28)
 	_nets[_hit_net].set_shader_parameter("hit_at", at)
 	_nets[_hit_net].set_shader_parameter("hit_time", 0.0)
+
+# Called every frame with the drawn ball, live or in a replay: where the ball is
+# past a net panel the cords are stretched round it, and they swing when it leaves.
+func net_contact(ball_at: Vector3, delta: float) -> void:
+	if _nets.size() < 2 or delta <= 0.0:
+		return
+	for i in _nets.size():
+		var side := -1.0 if i == 0 else 1.0
+		var depth := ball_at.x * side - Ball.GOAL_X
+		var pen := 0.0
+		var normal := Vector3.ZERO
+		if depth > 0.0 and depth < 3.2 and absf(ball_at.z) < Ball.POST_Z + 0.7 and ball_at.y < Ball.BAR_Y + 0.6:
+			var roof := lerpf(Ball.BAR_Y, 2.28, clampf(depth / 2.2, 0.0, 1.0))
+			for panel in [[Vector3(side, 0, 0), depth - (2.2 - Ball.R)],
+					[Vector3(0, 0, signf(ball_at.z)), absf(ball_at.z) - (Ball.POST_Z - Ball.R)],
+					[Vector3(0, 1, 0), ball_at.y - (roof - Ball.R)]]:
+				if float(panel[1]) > pen:
+					pen = float(panel[1])
+					normal = panel[0]
+		var shown: float = _bulge[i]
+		if pen > 0.0 and pen >= shown * 0.6:
+			_bulge_v[i] = 0.0
+			shown = lerpf(shown, pen * 1.25, 1.0 - exp(-delta * 45.0))
+			_nets[i].set_shader_parameter("contact_at", ball_at)
+			_nets[i].set_shader_parameter("contact_normal", normal)
+		else:
+			# Released: a damped swing back through rest.
+			var left := minf(delta, 0.1)
+			while left > 0.0001:
+				var h := minf(left, 1.0 / 120.0)
+				left -= h
+				_bulge_v[i] += (-shown * 190.0 - float(_bulge_v[i]) * 5.0) * h
+				shown += float(_bulge_v[i]) * h
+		_bulge[i] = shown
+		_nets[i].set_shader_parameter("contact_push", shown)
 
 # Kept as a compatibility no-op for match setup code; static crowd has no instance budget.
 func set_crowd_budget(_budget: int) -> void:

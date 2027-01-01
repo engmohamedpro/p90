@@ -8,6 +8,9 @@ uniform vec4 cord : source_color = vec4(0.95, 0.96, 0.97, 0.78);
 uniform vec3 hit_at = vec3(0.0);
 uniform float push = 0.0;       // metres of displacement at the point of impact
 uniform float hit_time = 0.0;   // seconds since impact; drives the travelling net wave
+uniform vec3 contact_at = vec3(0.0);       // the ball pressing into the net
+uniform vec3 contact_normal = vec3(1.0, 0.0, 0.0);
+uniform float contact_push = 0.0;         // metres the cords are stretched
 uniform float mesh_scale = 10.5; // square cells per metre
 
 void vertex() {
@@ -18,7 +21,14 @@ void vertex() {
 	float travelling_wave = exp(-abs(wave_front) * 2.8) * sin(wave_front * 8.0 - hit_time * 7.5);
 	float settling_wave = exp(-d * 1.15) * sin(hit_time * 10.5 - d * 3.2);
 	float displacement = push * (local_cup * exp(-hit_time * 2.0) + travelling_wave * 0.22 + settling_wave * 0.08);
-	VERTEX += NORMAL * displacement * free_edge;
+	float cd = distance(VERTEX, contact_at);
+	// A deep pocket round the ball that drags the cords about it, only on the panel it hits.
+	float facing = max(0.0, dot(NORMAL, contact_normal));
+	float pocket = contact_push * (0.7 * exp(-cd * cd / 0.12) + 0.3 * exp(-cd * cd / 1.4));
+	// A hanging net sags a little under its own weight.
+	float sag = 0.05 * free_edge;
+	VERTEX += NORMAL * (displacement + pocket * facing) * min(1.0, free_edge * 1.6);
+	VERTEX.y -= sag * max(0.0, NORMAL.y);
 }
 
 void fragment() {
