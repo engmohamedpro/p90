@@ -16,7 +16,7 @@
 extends CanvasLayer
 
 const Gesture := preload("res://scripts/gesture_classifier.gd")
-const DOUBLE_WINDOW := 0.26
+const DOUBLE_WINDOW := 0.20      # short: a single tap waits only this long to see if a second follows
 const STICK_R := 90.0
 
 var _main

@@ -15,7 +15,35 @@
 # drive_carrier() from Decisions.update when the active player owns the ball.
 extends RefCounted
 
-const BUFFER := 0.3                 # seconds an action waits for the player to be free
+# ---- input buffer (command pattern) -------------------------------------------------------------
+# Every press becomes a Command: what to do, its payload and how long it stays valid. The player may be
+# busy (kick recovery, tackle, falling), not yet on the ball (it is still arriving) or a tackle may be a
+# step out of reach; the command waits and runs the first frame it CAN, and is dropped when it expires.
+# A command that cannot run is kept, not lost. Ground rules:
+#   - each action type has its own window (a stale tackle is worse than a late pass)
+#   - at most MAX_QUEUE waiting; the oldest goes first
+#   - the same action pressed again within DUPLICATE_GAP replaces the first (no double-fire from a shaky tap)
+#   - ball commands do not age while the ball is on its way to the active player (early passes/shots
+#     queue up for the first touch), up to ARRIVAL_HOLD seconds
+#   - when one ball command runs, the other ball commands waiting are cleared (one intention, one kick)
+const BUFFER := 0.3
+const MAX_QUEUE := 3
+const DUPLICATE_GAP := 0.08
+const ARRIVAL_HOLD := 0.9
+const WINDOWS := {"pass": 0.4, "through": 0.4, "lob": 0.4, "shoot": 0.45, "tap_pass": 0.45, "swipe_shot": 0.45,
+	"tackle": 0.25, "slide": 0.2, "switch": 0.15, "switch_nearest": 0.15}
+const BALL_CMDS := ["pass", "through", "lob", "shoot", "tap_pass", "swipe_shot"]
+
+class Command:
+	var action: String
+	var data: Dictionary
+	var ttl: float
+	var age := 0.0
+	var waited := 0.0          # time spent frozen while the ball was coming
+	func _init(a: String, d: Dictionary, t: float) -> void:
+		action = a
+		data = d
+		ttl = t
 
 var enabled := false
 var team := 0
@@ -26,22 +54,35 @@ var press := false
 var shoot_held := false
 var shoot_charge := 0.0
 
-var _queue: Array = []              # [action, time left]
+var _queue: Array = []              # Command, oldest first
 var _auto_cd := 0.0                 # no automatic switch before this runs out
 var stats := {"passes": 0, "shots": 0, "tackles": 0, "switches": 0}
 
 var _data: Dictionary = {}          # payload of the action last taken by _pop
 
 func queue(action: String) -> void:
-	if enabled:
-		_queue.append([action, BUFFER, {}])
+	_push(action, {})
 
 # Same, with a payload (touch gestures):
 #   "tap_pass"   {point: Vector2 pitch space, lofted: bool}
 #   "swipe_shot" {shot_type, aim: -1..1 or null, power: 0..1}
 func queue_data(action: String, data: Dictionary) -> void:
-	if enabled:
-		_queue.append([action, BUFFER, data])
+	_push(action, data)
+
+func _push(action: String, data: Dictionary) -> void:
+	if not enabled:
+		return
+	for c in _queue:
+		if c.action == action and c.age < DUPLICATE_GAP:
+			c.data = data
+			c.age = 0.0
+			return
+	_queue.append(Command.new(action, data, float(WINDOWS.get(action, BUFFER))))
+	while _queue.size() > MAX_QUEUE:
+		_queue.pop_front()
+
+func pending_commands() -> int:
+	return _queue.size()
 
 func controls(p) -> bool:
 	return enabled and p.id == active_id and not p.is_gk
@@ -50,23 +91,34 @@ func controls(p) -> bool:
 func mode(sim) -> String:
 	return "ball" if enabled and sim.ball.owner == active_id and active_id >= 0 and not sim.ball.held else "chase"
 
-func _pop(names: Array) -> String:
-	for i in _queue.size():
-		if String(_queue[i][0]) in names:
-			var name: String = _queue[i][0]
-			_data = _queue[i][2] if _queue[i].size() > 2 else {}
-			_queue.remove_at(i)
-			return name
-	return ""
+# The oldest waiting command among `names`, or null. It stays queued until _done().
+func _peek(names: Array):
+	for c in _queue:
+		if c.action in names:
+			return c
+	return null
+
+func _done(cmd) -> void:
+	_queue.erase(cmd)
+	if cmd.action in BALL_CMDS:
+		for i in range(_queue.size() - 1, -1, -1):
+			if _queue[i].action in BALL_CMDS:
+				_queue.remove_at(i)
 
 # ------------------------------------------------------------------ who is active
 func update(sim, dt: float) -> void:
 	if not enabled:
 		active_id = -1
 		return
+	var incoming: bool = active_id >= 0 and sim.ball.owner < 0 and sim.ball.target_id == active_id \
+			and sim.ball.kind == "pass"
 	for i in range(_queue.size() - 1, -1, -1):
-		_queue[i][1] -= dt
-		if float(_queue[i][1]) <= 0.0:
+		var c = _queue[i]
+		if incoming and c.action in BALL_CMDS and c.waited < ARRIVAL_HOLD:
+			c.waited += dt                  # the ball is coming: this press is for his first touch
+			continue
+		c.age += dt
+		if c.age >= c.ttl:
 			_queue.remove_at(i)
 	_auto_cd = maxf(0.0, _auto_cd - dt)
 	shoot_charge = minf(1.0, shoot_charge + dt / 0.9) if shoot_held else 0.0
@@ -142,9 +194,12 @@ func drive_carrier(sim, p, dt: float) -> void:
 	if not p.pending.is_empty():
 		d._run_pending(sim, p, dt)
 		return
-	var act := _pop(["pass", "through", "lob", "shoot", "tap_pass", "swipe_shot"])
-	if act != "" and _ball_action(sim, p, act):
-		return
+	var cmd = _peek(BALL_CMDS)
+	if cmd != null:
+		_data = cmd.data
+		if _ball_action(sim, p, cmd.action):
+			_done(cmd)
+			return
 	var sp: float = stick.length()
 	if sp > 0.15:
 		var way: Vector2 = stick / sp
@@ -290,10 +345,14 @@ func apply(sim, dt: float) -> void:
 		return
 	var p = sim.players[active_id]
 	var ball = sim.ball
-	if _pop(["switch"]) != "":
+	var sw = _peek(["switch"])
+	if sw != null:
+		_done(sw)
 		_switch(sim)
 		return
-	if _pop(["switch_nearest"]) != "":
+	sw = _peek(["switch_nearest"])
+	if sw != null:
+		_done(sw)
 		if ball.owner < 0 or sim.players[ball.owner].team != team:
 			var pick := _nearest_to_ball(sim, -1)
 			if pick == active_id:
@@ -305,8 +364,9 @@ func apply(sim, dt: float) -> void:
 		return
 	if p.busy() or p.down() or ball.owner == p.id or p.dismissed:
 		return
-	var act := _pop(["tackle", "slide"])
-	if act != "" and _tackle(sim, p, act == "slide"):
+	var tk = _peek(["tackle", "slide"])
+	if tk != null and _tackle(sim, p, tk.action == "slide"):
+		_done(tk)
 		return
 	var sp: float = stick.length()
 	if sp > 0.15:
