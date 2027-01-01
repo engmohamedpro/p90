@@ -105,6 +105,7 @@ func _ready() -> void:
         if session != null and session.active:
                 cfg = session.consume_cfg(cfg)
                 roster = session.consume_roster(roster)
+                play_mode = true           # Quick Match is player vs computer: the user plays the home side (team 0)
                 DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
         football_world = CompetitionManager.new()
         var world_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/football_world.json"))
