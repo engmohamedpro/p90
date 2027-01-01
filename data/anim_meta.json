@@ -614,6 +614,11 @@
   "contact": 0,
   "loop": false
  },
+ "flag_signal": {
+  "length": 1.0,
+  "contact": 0,
+  "loop": false
+ },
  "ref_signal": {
   "length": 0.95,
   "contact": 0.12,

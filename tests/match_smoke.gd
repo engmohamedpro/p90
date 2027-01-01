@@ -37,14 +37,14 @@ func _run() -> void:
 		else:
 			legacy += 1
 	print("skeletons on the pitch: P90=%d non-P90=%d total=%d" % [p90, legacy, skels.size()])
-	if p90 != 23:
-		print("  expected 23 P90 skeletons (both teams, keepers and referee), got %d" % p90)
+	if p90 != 25:
+		print("  expected 25 P90 skeletons (both teams, keepers and referee), got %d" % p90)
 		fails += 1
 	if legacy != 0:
 		print("  expected 0 legacy skeletons, got %d" % legacy)
 		fails += 1
-	if skels.size() != 23:
-		print("  expected 23 skeletons total, got %d" % skels.size())
+	if skels.size() != 25:
+		print("  expected 25 skeletons total, got %d" % skels.size())
 		fails += 1
 	if fails == 0:
 		print("MATCH-SMOKE-PASS")

@@ -464,8 +464,8 @@ func roster_key(p) -> String:
 func _spawn() -> void:
         var blob := _player_contact_shadow()
         var kits := Kits.build(cfg.teams[0], cfg.teams[1])
-        for i in 23:
-                var p = sim.players[i] if i < 22 else sim.referee
+        for i in 25:
+                var p = sim.person(i)
                 var key := roster_key(p) if i < 22 else "referee"
                 var entry: Dictionary = roster[key]
                 var view := PlayerView.new()
@@ -473,7 +473,7 @@ func _spawn() -> void:
                 # Real CMU locomotion: data/match.json > cm_mocap must be assigned
                 # before setup() picks the model variant.
                 view.cm_mocap = cfg.get("cm_mocap", {})
-                view.is_referee = i == 22
+                view.is_referee = i >= 22
                 view.setup(entry.avatar, load("res://textures/%s.png" % key), cfg.locomotion, meta, p.is_gk, i * 0.381966)
                 var kit_key := "referee"
                 if i < 22:
@@ -484,6 +484,8 @@ func _spawn() -> void:
                 view.set_kit(kit)
                 _apply_identity(view, p, key, entry, 0)
                 view.set_procedural(cfg.get("procedural_locomotion", {}))
+                if i >= 23:
+                        view.attach_flag()
                 views.append(view)
                 _sub_seen.append(0)
                 var contact := MeshInstance3D.new()
@@ -743,10 +745,10 @@ func _ball() -> void:
         add_child(ball_shadow)
 
 func _remember() -> void:
-        _prev.resize(23)
-        _prev_face.resize(23)
-        for i in 23:
-                var p = sim.players[i] if i < 22 else sim.referee
+        _prev.resize(25)
+        _prev_face.resize(25)
+        for i in 25:
+                var p = sim.person(i)
                 _prev[i] = p.pos
                 _prev_face[i] = p.face
         _ball_prev = sim.ball.pos
@@ -849,8 +851,8 @@ func _capture_replay_frame(delta: float) -> void:
         var transforms: Array[Transform3D] = []
         var states: Array[Dictionary] = []
         var shown_ball := ball_view.global_position
-        for i in 23:
-                var p = sim.players[i] if i < 22 else sim.referee
+        for i in 25:
+                var p = sim.person(i)
                 transforms.append(views[i].global_transform)
                 var holding: bool = i < 22 and sim.ball.held and sim.ball.owner == p.id
                 states.append({
@@ -864,6 +866,7 @@ func _capture_replay_frame(delta: float) -> void:
                         "action_rate": p.act_rate,
                         "act_variant": String(p.act.get("variant", "")),
                         "act_foot": float(p.act.get("foot", 1.0)),
+                        "act_lat": float(p.act.get("lat", 0.0)),
                         "act_jump": float(p.act.get("jump", 0.0)),
                         "act_exit": float(p.act.get("exit_yaw", 0.0)),
                         "throw_hold": holding and sim.restart.get("type", "") == "throwin" and sim.phase == "restart",
@@ -915,7 +918,7 @@ func _advance_goal_replay(delta: float) -> void:
         var t0: Array = frame0.players
         var t1: Array = frame1.players
         var states: Array = frame0.states
-        for i in mini(23, t0.size()):
+        for i in mini(25, t0.size()):
                 var xf: Transform3D = (t0[i] as Transform3D).interpolate_with(t1[i] as Transform3D, frac)
                 views[i].global_transform = xf
                 views[i].advance(delta * playback_speed, states[i])
@@ -968,7 +971,7 @@ func cycle_body_debug() -> void:
                 toggle_body_debug()
                 _body_debug_i = -1
                 return
-        _body_debug_i = (_body_debug_target() + 1) % 23
+        _body_debug_i = (_body_debug_target() + 1) % 25
 
 func _body_debug_target() -> int:
         if _body_debug_i >= 0:
@@ -1162,14 +1165,14 @@ func render(delta: float, a: float) -> void:
         var ball = sim.ball
         _tracked.resize(22)
         _prepare_lod()
-        while _states.size() < 23:
+        while _states.size() < 25:
                 _states.append({})
         var ball_at: Vector3 = _ball_prev.lerp(ball.pos, a)
         if _ball_prev.distance_squared_to(ball.pos) > 16.0:
                 ball_at = ball.pos
         var ball_at_world := world(ball_at)
-        for i in 23:
-                var p = sim.players[i] if i < 22 else sim.referee
+        for i in 25:
+                var p = sim.person(i)
                 var at := _prev[i].lerp(p.pos, a)
                 # Teleports at half time are not interpolated.
                 if _prev[i].distance_squared_to(p.pos) > 9.0:
@@ -1202,6 +1205,7 @@ func render(delta: float, a: float) -> void:
                 st["serial"] = p.act_serial
                 st["act_variant"] = String(p.act.get("variant", ""))
                 st["act_foot"] = float(p.act.get("foot", 1.0))
+                st["act_lat"] = float(p.act.get("lat", 0.0))
                 st["act_jump"] = float(p.act.get("jump", 0.0))
                 st["act_exit"] = float(p.act.get("exit_yaw", 0.0))
                 st["celebrate"] = p.celebrate

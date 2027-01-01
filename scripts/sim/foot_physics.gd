@@ -42,7 +42,7 @@ func setup(sim, cfg: Dictionary) -> void:
 	var reference := float(cfg.get("anthropometry", {}).get("reference_height_m", 1.82))
 	var style: Dictionary = cfg.get("movement_style", {})
 	_style_enabled = bool(style.get("enabled", true)) and enabled
-	for i in 23:
+	for i in 25:
 		var c := Core.new()
 		apply_tuning(c, _tuning)
 		cores.append(c)
@@ -124,7 +124,7 @@ static func apply_tuning(core, tuning: Dictionary) -> void:
 			core.set(key, tuning[key])
 
 func core_for(id: int):
-	return cores[id if id >= 0 else REFEREE]
+	return cores[id if id >= 0 else (REFEREE if id == -9 else 23 + (-10 - id))]
 
 # One match step, after players have moved and the ball has been integrated.
 func step(sim, dt: float, ball_before: Vector3) -> void:
@@ -138,8 +138,8 @@ func step(sim, dt: float, ball_before: Vector3) -> void:
 		_prev[o + 1] = c.sphere_centre(0, 1)
 		_prev[o + 2] = c.sphere_centre(1, 0)
 		_prev[o + 3] = c.sphere_centre(1, 1)
-	for i in 23:
-		var p = sim.players[i] if i < 22 else sim.referee
+	for i in 25:
+		var p = sim.person(i)
 		var c = cores[i]
 		c.set_ball(ball.pos, ball.vel)
 		c.dribbling = i < 22 and ball.owner == p.id and not ball.held and p.action == ""

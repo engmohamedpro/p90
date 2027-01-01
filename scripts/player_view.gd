@@ -946,6 +946,67 @@ const KIT_PARTS := {
 }
 
 # Dresses the avatar in a kit from Kits (patterns, trim and boots are drawn by shaders/kit.gdshader).
+# An assistant referee's flag: a thin pole in the right hand along the forearm line, with a
+# yellow and red cloth at its tip. Sizes are metres whatever the skeleton's own scale is.
+func attach_flag() -> void:
+	if _skel == null:
+		return
+	var hand := _skel.find_bone("Bip01 R Hand")
+	var fore := _skel.find_bone("Bip01 R Forearm")
+	if hand < 0 or fore < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = "Bip01 R Hand"
+	_skel.add_child(att)
+	var hr: Transform3D = _skel.get_bone_global_rest(hand)
+	var fr: Transform3D = _skel.get_bone_global_rest(fore)
+	var along: Vector3 = (hr.basis.inverse() * (hr.origin - fr.origin)).normalized()
+	var side: Vector3 = along.cross(Vector3(0, 0, 1))
+	if side.length() < 0.2:
+		side = along.cross(Vector3(1, 0, 0))
+	side = side.normalized()
+	var holder := Node3D.new()
+	att.add_child(holder)
+	var gs: Vector3 = att.global_transform.basis.get_scale()
+	holder.scale = Vector3(1.0 / maxf(gs.x, 0.0001), 1.0 / maxf(gs.y, 0.0001), 1.0 / maxf(gs.z, 0.0001))
+	var up_axis: Vector3 = along
+	var fwd: Vector3 = side
+	var third: Vector3 = up_axis.cross(fwd).normalized()
+	var basis := Basis(fwd, up_axis, third)              # local Y runs along the arm, X across the cloth
+	var pole := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.007
+	cyl.bottom_radius = 0.007
+	cyl.height = 0.5
+	cyl.radial_segments = 6
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color(0.08, 0.08, 0.08)
+	cyl.material = pm
+	pole.mesh = cyl
+	pole.transform = Transform3D(basis, along * 0.17)
+	holder.add_child(pole)
+	var cloth := MeshInstance3D.new()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	var w := 0.40
+	var h := 0.30
+	arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, -h / 2, 0), Vector3(w, -h / 2, 0), Vector3(w, h / 2, 0),
+		Vector3(0, -h / 2, 0), Vector3(w, h / 2, 0), Vector3(0, h / 2, 0)])
+	var yel := Color(1.0, 0.85, 0.05)
+	var red := Color(0.9, 0.08, 0.05)
+	arr[Mesh.ARRAY_COLOR] = PackedColorArray([yel, yel, yel, red, red, red])
+	arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1)])
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var cm := StandardMaterial3D.new()
+	cm.vertex_color_use_as_albedo = true
+	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	am.surface_set_material(0, cm)
+	cloth.mesh = am
+	# at the tip of the pole, hanging out to one side of it (cloth plane contains the pole line)
+	cloth.transform = Transform3D(basis, along * 0.40 - basis.y * (h / 2.0) + Vector3.ZERO)
+	holder.add_child(cloth)
+
 func set_kit(kit: Dictionary) -> void:
 		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 				for i in mesh.mesh.get_surface_count():

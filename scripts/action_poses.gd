@@ -40,6 +40,8 @@ func generate(s: Dictionary, action: String, t: float, length: float, contact: f
 			_corner_runup(t, length)
 		"ref_signal":
 			_referee_signal(variant, t, length)
+		"flag_signal":
+			_flag_signal(variant, float(s.get("act_lat", 0.0)), t)
 		"punt":
 			_punt(t, contact, length)
 		"header":
@@ -387,6 +389,31 @@ func _stumble(action: String, t: float, length: float) -> void:
 	rig.trunk(0.15 * dir * lurch, 0.0, 0.0, 0.0)
 	rig.hand(0, (0.10 + flail) * k, (1.25 + 0.2 * lurch) * k, 0.75 * k, lurch)
 	rig.hand(1, (0.10 - flail) * k, (1.25 + 0.2 * lurch) * k, -0.75 * k, lurch)
+
+# ---- assistant referee: the flag arm (right hand holds the flag). t = seconds since the signal began ---------------
+func _flag_signal(variant: String, lat: float, t: float) -> void:
+	var w := smoothstep(0.0, 0.3, t)
+	rig.body(0.0, 0.0, 0.0, 0.01 * w, 0.0, 0.0)
+	rig.trunk(0.01 * w, 0.0, 0.0, 0.0)
+	rig.hand(0, 0.0, 1.0 * k, 0.17 * k, 0.0)                    # left hand rests at the side
+	match variant:
+		"flag_up":                                               # straight overhead
+			rig.hand(1, 0.03 * k, 2.10 * k, -0.14 * k, w)
+		"off_far":                                               # offside far from him: up and out, 45 degrees
+			rig.hand(1, 0.55 * k, 1.95 * k, -0.18 * k, w)
+		"off_mid":                                               # level: horizontal, straight at the pitch
+			rig.hand(1, 0.78 * k, 1.42 * k, -0.15 * k, w)
+		"off_near":                                              # near him: down 45 degrees
+			rig.hand(1, 0.62 * k, 0.95 * k, -0.15 * k, w)
+		"flag_goalkick":                                         # horizontal, at the six-yard box
+			rig.hand(1, 0.80 * k, 1.40 * k, -0.12 * k, w)
+		"flag_corner":                                           # 45 degrees down toward the corner arc
+			rig.hand(1, 0.60 * k, 0.98 * k, -0.10 * k, w)
+		"flag_throw":                                            # along the touchline the way the attack goes
+			var side := signf(lat) if lat != 0.0 else 1.0
+			rig.hand(1, 0.22 * k, 1.50 * k, 0.72 * k * side, w)
+		_:
+			rig.hand(1, 0.0, 1.0 * k, -0.17 * k, 0.0)
 
 # ---- referee: compact, recognisable signals (not exaggerated theatrical gestures) -----------------------------
 func _referee_signal(variant: String, t: float, length: float) -> void:

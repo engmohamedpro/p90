@@ -32,6 +32,8 @@ var players: Array = []
 var ball := Ball.new()
 var net_hit := {}
 var referee := SimPlayer.new()
+var linesmen: Array = [SimPlayer.new(), SimPlayer.new()]   # assistant referees: [0] on the +z touchline, [1] on -z
+var _ar_job: Array = [{}, {}]       # flag signal in progress per assistant
 var referee_side := 1.0             # preferred side of the central referee diagonal
 var shape := Shape.new()
 var decisions := Decisions.new()
@@ -121,6 +123,13 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 	referee.role = "REF"
 	referee.id = -9
 	referee.pos = Vector2(-6, 8)
+	for i in 2:
+		var ar: SimPlayer = linesmen[i]
+		ar.role = "REF"
+		ar.id = -10 - i
+		ar.pos = Vector2(0.0, (HW + 1.4) * (1.0 if i == 0 else -1.0))
+		ar.target = ar.pos
+		ar.face = Vector2(0.0, -1.0 if i == 0 else 1.0)
 	shape.setup(self)
 	for p in players:
 		p.pos = shape.kickoff_position(self, p, 0)
@@ -659,6 +668,7 @@ func _after_touch(p: SimPlayer) -> void:
 
 # ------------------------------------------------------------------ rules
 func call_offside(p: SimPlayer) -> void:
+	_flag_offside(p.pos)
 	offside_ids = []
 	stats[p.team].offsides += 1
 	events.append(["offside", "OFFSIDE - INDIRECT FREE KICK"])
@@ -1035,6 +1045,7 @@ func start_restart(type: String, team: int, spot: Vector2, indirect: bool = fals
 	restart["taker"] = shape.choose_taker(self, type, team, spot)
 	attack_team = team
 	shape.invalidate()
+	_flag_restart(type, team, spot)
 
 func check_lines(before: Vector3) -> void:
 	var p := ball.pos
@@ -1544,6 +1555,7 @@ func _move(dt: float) -> void:
 		_move_player(p, dt)
 	_update_referee_position()
 	_move_player(referee, dt)
+	_update_linesmen(dt)
 	var referee_look := ball.ground() - referee.pos
 	if referee.action == "" and referee_look.length_squared() > 0.25:
 		_turn(referee, referee_look.normalized(), 5.0 * dt)
@@ -1551,6 +1563,97 @@ func _move(dt: float) -> void:
 
 # The referee works on a diagonal behind play, adjusting to the ball's direction and
 # touchline without running through the passing lane or standing on top of the action.
+# ------------------------------------------------------------------ assistant referees
+# Each assistant works one touchline and one half (diagonal system): he runs along the line level with
+# the second-last defender of the goal in his half, facing the pitch. Flag: up when the ball is out or
+# a man is offside, then it points the way the game goes. Held until play restarts.
+func person(i: int) -> SimPlayer:
+	if i < 22:
+		return players[i]
+	return referee if i == 22 else linesmen[i - 23]
+
+func _ar_half(i: int) -> float:
+	return 1.0 if i == 0 else -1.0
+
+func _ar_line_x(i: int) -> float:
+	var h := _ar_half(i)
+	# second-last man of the side defending the goal at x = h * HL
+	var best := -1e9
+	var second := -1e9
+	for q in players:
+		if q.dismissed or (dir(q.team) == h):        # q attacks that goal: he is not a defender there
+			continue
+		var u: float = q.pos.x * h
+		if u > best:
+			second = best
+			best = u
+		elif u > second:
+			second = u
+	return clampf(second, 0.0, HL) * h if second > -1e8 else 0.0
+
+func _flag_job(i: int, final: String, lat: float, up_time: float) -> void:
+	_ar_job[i] = {"final": final, "lat": lat, "t": 0.0, "up": up_time, "free": 0.0, "shown": ""}
+
+func _flag_offside(at: Vector2) -> void:
+	var i := 0 if at.x >= 0.0 else 1
+	var ar: SimPlayer = linesmen[i]
+	# Which part of the pitch the man is in, seen from the assistant: near = flag down, level = across, far = up.
+	var gap := absf(at.y - ar.pos.y)
+	var final := "off_near" if gap < 23.0 else ("off_mid" if gap < 46.0 else "off_far")
+	_flag_job(i, final, 0.0, 1.2)
+
+func _flag_restart(type: String, team: int, spot: Vector2) -> void:
+	if type not in ["throwin", "goalkick", "corner"]:
+		return
+	var atk: float = float(dir(team))
+	if type == "throwin":
+		var i := 0 if spot.y >= 0.0 else 1
+		var ar: SimPlayer = linesmen[i]
+		# Points along the touchline the way the throwing team attacks.
+		var left := Vector2(-ar.face.y, ar.face.x)
+		_flag_job(i, "flag_throw", signf(left.dot(Vector2(atk, 0.0))), 0.7)
+	elif type == "goalkick":
+		_flag_job(0 if spot.x >= 0.0 else 1, "flag_goalkick", 0.0, 0.7)
+	else:
+		_flag_job(0 if spot.x >= 0.0 else 1, "flag_corner", 0.0, 0.5)
+
+func _update_linesmen(dt: float) -> void:
+	for i in 2:
+		var ar: SimPlayer = linesmen[i]
+		var side := 1.0 if i == 0 else -1.0
+		var y: float = (HW + 1.4) * side
+		var x: float = _ar_line_x(i)
+		var job: Dictionary = _ar_job[i]
+		if phase == "goal":
+			x = 0.0                                   # to the halfway line
+		elif not job.is_empty() and job.final == "flag_corner":
+			x = HL * _ar_half(i)                      # to the corner flag
+		elif not job.is_empty() and job.final in ["off_near", "off_mid", "off_far", "flag_throw", "flag_goalkick"]:
+			x = ar.pos.x                              # stays put while signalling
+		ar.target = Vector2(clampf(x, -HL, HL), y)
+		var dist := ar.pos.distance_to(ar.target)
+		ar.sprint = dist > 7.0
+		ar.hurry = 1.5 if dist > 2.0 else 0.0
+		if not job.is_empty():
+			job["t"] += dt
+			var want: String = "flag_up" if float(job.t) < float(job.up) else String(job.final)
+			if job.shown != want:
+				job["shown"] = want
+				start_action(ar, "flag_signal", 1.0, {"variant": want, "lat": job.lat})
+				ar.act_len = 1e9
+			if phase == "play":
+				job["free"] += dt
+				if float(job.free) > 0.6 and float(job.t) > float(job.up):
+					end_action(ar)
+					_ar_job[i] = {}
+			else:
+				job["free"] = 0.0
+		if ar.action != "":
+			ar.act_t += dt
+		_move_player(ar, dt)
+		if dist < 1.2 and ar.vel.length() < 0.6:
+			_turn(ar, Vector2(0.0, -side), 6.0 * dt)
+
 func _update_referee_position() -> void:
 	var ball_at := ball.ground() + Vector2(ball.vel.x, ball.vel.z) * 0.35
 	var travel_dir := signf(ball.vel.x) if absf(ball.vel.x) > 1.5 else float(dir(attack_team))
@@ -1569,7 +1672,7 @@ func _move_player(p: SimPlayer, dt: float) -> void:
 		p.vel = Vector2.ZERO
 		return
 	var has_ball := ball.owner == p.id
-	if p.action != "":
+	if p.action != "" and p.action != "flag_signal":
 		if p.is_gk and p.act.has("move_to"):
 			return        # the keeper module drives the dive
 		if p.action == "corner_runup":
