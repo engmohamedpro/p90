@@ -115,7 +115,7 @@ func _ready() -> void:
         add_child(stadium)
         stadium.build(int(cfg.tuning.seed), cfg.get("environment", {}), Quality.crowd_budget(quality_tier, int(cfg.graphics.get("crowd_instances", 0))))
         sun = _lighting()
-        match_seed = int(cfg.tuning.seed)
+        match_seed = _next_seed()
         _new_sim()
         career_manager = CareerManager.new()
         career_manager.setup(football_world, "falcons_fc")
@@ -246,6 +246,14 @@ func record_active_competition_result() -> bool:
         active_fixture_result_recorded = recorded
         return recorded
 
+# A new match every time. tuning.fixed_seed replays one match over and over, for debugging.
+func _next_seed() -> int:
+        if bool(cfg.tuning.get("fixed_seed", false)):
+                return int(cfg.tuning.seed)
+        var source := RandomNumberGenerator.new()
+        source.randomize()
+        return source.randi()
+
 func _new_sim() -> void:
         sim = MatchSim.new()
         sim.setup(cfg, meta, match_seed)
@@ -307,7 +315,7 @@ func _update_user_marker() -> void:
                 _user_arrow.position = Vector3(at.x, 2.2, at.z)
 
 func restart_match() -> void:
-        match_seed += 1
+        match_seed = _next_seed()
         replaying = false
         _replay_frames.clear()
         if director != null:

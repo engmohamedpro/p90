@@ -67,6 +67,8 @@ var last_shot: Dictionary = {}
 var pending_advantage: Dictionary = {}
 var added_time_seconds := 0.0
 var added_time_announced := false
+var _variety := 0.0        # tuning.match_variety: how much one match differs from the next
+var _opening_team := 0     # who kicked off; the other side starts the second half
 var stoppage_seconds := 0.0
 var substitutions_used := [0, 0]
 var substitution_windows := [0, 0]
@@ -86,6 +88,14 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 	knockout = bool(cfg.get("knockout", false))
 	meta = anim_meta
 	rng.seed = random_seed
+	_variety = float(tune.get("match_variety", 0.0))
+	_opening_team = 0
+	if _variety > 0.0:
+		_opening_team = rng.randi() % 2                  # coin toss
+		cfg = config.duplicate()
+		cfg.teams = config.teams.duplicate(true)
+		for team_cfg in cfg.teams:
+			_vary_game_plan(team_cfg)
 	ball.roll_resistance = tune.roll_resistance
 	ball.set_surface(_resolve_surface())
 	stats = []
@@ -112,6 +122,7 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 			p.base_r = cfg.roles[p.role].duplicate(true)
 			p.personality = String(cfg.teams[t].get("personalities", {}).get(slot, ""))
 			_build_individual_profile(p)
+			_vary_player(p)
 			p.r = p.base_r.duplicate(true)
 			p.is_gk = p.role == "GK"
 			p.number = int(cfg.teams[t].get("numbers", {}).get(slot, p.id % 11 + 1))
@@ -132,11 +143,11 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 		ar.face = Vector2(0.0, -1.0 if i == 0 else 1.0)
 	shape.setup(self)
 	for p in players:
-		p.pos = shape.kickoff_position(self, p, 0)
+		p.pos = shape.kickoff_position(self, p, _opening_team)
 		p.target = p.pos
 		p.face = Vector2(dir(p.team), 0)
 	feet.setup(self, cfg)
-	start_restart("kickoff", 0, Vector2.ZERO)
+	start_restart("kickoff", _opening_team, Vector2.ZERO)
 
 
 # Read-only calibration snapshot for batch-simulation tooling and debug overlays.
@@ -271,6 +282,35 @@ func _build_individual_profile(p, salt: int = 0) -> void:
 	}
 	p.base_r.height = float(p.individual.height)
 	p.base_r.mass = float(p.individual.weight)
+
+# No two matches alike: each side turns up with its own take on its game plan, and every
+# player has a day of his own. Drawn from the match RNG, so one seed still replays exactly.
+func _vary_game_plan(team_cfg: Dictionary) -> void:
+	var tactics: Dictionary = team_cfg.get("tactics", {})
+	for key in ["passing_directness", "tempo", "width", "line_height", "pressing_intensity",
+			"support_distance", "creative_freedom", "defensive_aggression", "attacking_runs"]:
+		tactics[key] = clampf(float(tactics.get(key, 0.55)) + rng.randf_range(-0.18, 0.18) * _variety, 0.1, 0.95)
+	if rng.randf() < 0.35 * _variety:
+		tactics["mentality"] = ["balanced", "positive", "attacking", "cautious"][rng.randi() % 4]
+	if rng.randf() < 0.3 * _variety:
+		tactics["attacking_style"] = ["balanced", "possession", "direct", "counter"][rng.randi() % 4]
+	team_cfg["tactics"] = tactics
+
+# What he likes to do (shoot, dribble, cross, take risks) swings a lot from day to day;
+# how well he does it only a little.
+func _vary_player(p) -> void:
+	if _variety <= 0.0:
+		return
+	for key in ["shoot_w", "dribble_w", "cross_w", "risk", "clear_w"]:
+		if p.base_r.has(key):
+			p.base_r[key] = float(p.base_r[key]) * (1.0 + rng.randf_range(-0.3, 0.3) * _variety)
+	for key in ["passing", "shooting", "dribbling", "control"]:
+		p.base_r[key] = clampf(float(p.base_r[key]) + rng.randf_range(-0.06, 0.06) * _variety, 0.05, 0.99)
+	for key in ["flair", "creativity", "risk_taking", "aggression"]:
+		if p.mental.has(key):
+			p.mental[key] = clampf(float(p.mental[key]) + rng.randf_range(-0.2, 0.2) * _variety, 0.05, 0.99)
+	p.form = clampf(p.form + rng.randf_range(-0.25, 0.25) * _variety, 0.2, 0.8)
+	p.confidence = clampf(p.confidence + rng.randf_range(-0.2, 0.2) * _variety, 0.35, 0.9)
 
 func _profile_variation(seed_id: int, channel: int) -> float:
 	return sin(float(seed_id * 7919 + channel * 104729) * 0.0174533) * 0.055
@@ -880,6 +920,8 @@ func make_substitution(team: int, outgoing_id: int, incoming_profile: Dictionary
 	p.form = 0.5
 	p.confidence = 0.62
 	p.morale = 0.65
+	_vary_player(p)
+	p.r = p.base_r.duplicate(true)
 	p.condition = 1.0
 	p.injured = false
 	p.injury_timer = 0.0
@@ -1205,7 +1247,7 @@ func _step_inner(dt: float) -> void:
 		if phase_t > 6.0:
 			period += 1
 			half = ((period - 1) % 2) + 1
-			var ko_team := 0 if period == 3 else 1
+			var ko_team := _opening_team if period == 3 else 1 - _opening_team
 			for p in players:
 				p.pos = shape.kickoff_position(self, p, ko_team)
 				p.vel = Vector2.ZERO

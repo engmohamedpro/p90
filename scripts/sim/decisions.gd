@@ -939,13 +939,24 @@ func take_restart(sim, p, type: String) -> void:
 		return
 	match type:
 		"kickoff":
-			var mate = null
-			var cost := 1e9
+			# Play it back to any of the midfielders, or now and then send it long to a runner.
+			var mids: Array = []
+			var wide: Array = []
 			for q in sim.team_players(p.team):
-				if q != p and q.role in ["CM", "DM", "AM"] and q.pos.distance_to(p.pos) < cost:
-					cost = q.pos.distance_to(p.pos)
-					mate = q
-			_kick(sim, p, "pass", 1.0, "pass", {"receiver": mate.id, "point": mate.pos, "lofted": false, "arrive": 5.0, "set": true})
+				if q == p or q.is_gk or q.down():
+					continue
+				if q.role in ["CM", "DM", "AM"]:
+					mids.append(q)
+				elif q.role in ["W", "FB"]:
+					wide.append(q)
+			if not wide.is_empty() and sim.rng.randf() < 0.18:
+				var far = wide[sim.rng.randi() % wide.size()]
+				_kick(sim, p, "cross", 1.0, "long", {"receiver": far.id, "point": far.pos, "set": true})
+			else:
+				if mids.is_empty():
+					mids = wide
+				var mate = mids[sim.rng.randi() % mids.size()]
+				_kick(sim, p, "pass", 1.0, "pass", {"receiver": mate.id, "point": mate.pos, "lofted": false, "arrive": 5.0, "set": true})
 		"throwin":
 			var best = null
 			var best_score := -1e9
