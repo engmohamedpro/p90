@@ -13,7 +13,7 @@ void fragment() {
 	vec2 dy = dFdy(UV) * crop.zw;
 	vec2 plain = fract(UV);
 	vec2 other = vec2(1.0) - abs(mod(UV + vec2(0.47, 0.41), vec2(2.0)) - vec2(1.0));
-	vec2 inside = smoothstep(vec2(0.0), vec2(0.12), min(plain, vec2(1.0) - plain));
+	vec2 inside = smoothstep(vec2(0.0), vec2(0.03), min(plain, vec2(1.0) - plain));
 	vec3 a = textureGrad(photo, crop.xy + plain * crop.zw, dx, dy).rgb;
 	vec3 b = textureGrad(photo, crop.xy + other * crop.zw, dx, dy).rgb;
 	ALBEDO = mix(b, a, inside.x * inside.y) * tint;

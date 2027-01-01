@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbh444q1b6tg6"
-path="res://.godot/imported/p90_crowd_broadcast.jpg-42a6e0c6aaeea109fc283abb1c9ec549.ctex"
+uid="uid://digeclflpgog5"
+path="res://.godot/imported/Packed Stadium Crowd Cheering.png-ef6a3fdef1e8b2f2a1a8116a7d5629f2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/crowd/p90_crowd_broadcast.jpg"
-dest_files=["res://.godot/imported/p90_crowd_broadcast.jpg-42a6e0c6aaeea109fc283abb1c9ec549.ctex"]
+source_file="res://assets/crowd/Packed Stadium Crowd Cheering.png"
+dest_files=["res://.godot/imported/Packed Stadium Crowd Cheering.png-ef6a3fdef1e8b2f2a1a8116a7d5629f2.ctex"]
 
 [params]
 
