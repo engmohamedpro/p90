@@ -210,6 +210,7 @@ func drive_carrier(sim, p, dt: float) -> void:
 		p.sprint = d.carry_sprint
 		p.pace = 1.0
 		p.hurry = lerpf(1.3, 4.4, sp)
+		p.drive = stick
 	else:
 		# Standing over it: the ball settles at his feet.
 		d.carry_point = p.pos + p.face * 0.7
@@ -374,6 +375,7 @@ func apply(sim, dt: float) -> void:
 		p.sprint = sprint or press
 		p.pace = 1.0
 		p.hurry = lerpf(1.5, 4.4, sp)
+		p.drive = stick
 		_press_tackle(sim, p)
 		return
 	# No stick: help him get to a ball that is coming to him or is his to chase.

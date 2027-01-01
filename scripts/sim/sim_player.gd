@@ -34,6 +34,7 @@ var face := Vector2(1, 0)
 var target := Vector2.ZERO
 var sprint := false
 var pace := 1.0            # urgency multiplier on the jogging speeds
+var drive := Vector2.ZERO  # user stick (length 0..1), consumed by the mover each step
 var hurry := 0.0           # minimum speed (m/s) while away from the target
 
 # Current one-shot action (kick, tackle, dive...). Empty = locomotion.

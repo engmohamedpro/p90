@@ -1847,6 +1847,9 @@ func _move_player(p: SimPlayer, dt: float) -> void:
 				rate = 6.0
 			_turn(p, p.act.face, rate * dt)
 		return
+	if p.drive != Vector2.ZERO:
+		_move_driven(p, dt, has_ball and not ball.held)
+		return
 	if has_ball and not ball.held:
 		_move_carrier(p, dt)
 		return
@@ -1911,6 +1914,39 @@ func _move_player(p: SimPlayer, dt: float) -> void:
 
 # The man on the ball runs where he faces: he turns in an arc that tightens as he
 # slows, and goes after the ball when a touch has taken it away from him.
+# A person steers him: velocity follows the stick almost directly, so he starts,
+# stops and turns quickly. Fatigue, injury and the ball still cost a little.
+const DRIVE_ACCEL := 13.0
+const DRIVE_BRAKE := 18.0
+const DRIVE_TURN := 13.0
+func _move_driven(p: SimPlayer, dt: float, carrying: bool) -> void:
+	var stick: Vector2 = p.drive
+	p.drive = Vector2.ZERO
+	var sp := minf(stick.length(), 1.0)
+	var top: float = p.r.get("top_speed", 6.0) * (0.72 if p.injured else 1.0) * (1.0 - p.fatigue)
+	var jog := minf(top, 4.9)
+	var speed := lerpf(1.4, jog, clampf((sp - 0.15) / 0.6, 0.0, 1.0))
+	if p.sprint and sp > 0.5 and not p.injured:
+		speed = top
+	if carrying:
+		var skill: float = p.r.dribbling
+		speed *= clampf(0.93 + 0.08 * skill, 0.9, 1.0)
+	var way := stick.normalized()
+	var want := way * speed
+	var back := clampf(-p.face.dot(way), 0.0, 1.0)
+	want *= 1.0 - 0.25 * back
+	var lim := DRIVE_ACCEL if want.length_squared() > p.vel.length_squared() else DRIVE_BRAKE
+	p.vel = p.vel.move_toward(want, lim * dt)
+	p.pos += p.vel * dt
+	p.pos.x = clampf(p.pos.x, -HL - 2.0, HL + 2.0)
+	p.pos.y = clampf(p.pos.y, -HW - 1.5, HW + 1.5)
+	var s := p.vel.length()
+	var look := p.vel
+	if not carrying and s < 1.5:
+		look = ball.ground() - p.pos
+	if look.length_squared() > 0.04:
+		_turn(p, look.normalized(), DRIVE_TURN * dt)
+
 func _move_carrier(p: SimPlayer, dt: float) -> void:
 	var rel := ball.ground() - p.pos
 	var bd := rel.length()
