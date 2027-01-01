@@ -444,6 +444,9 @@ func _mode_card(mode: Dictionary, locale: String) -> Control:
         stack.add_theme_constant_override("separation", 7)
         stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
         panel.add_child(stack)
+        if is_quick_match:
+                # A Button is not a container: the text has to be stretched over it by hand.
+                stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 
         var title := _label(title_text, 15, COLOR_TEXT, false)
         title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
