@@ -34,6 +34,16 @@ const WINDOWS := {"pass": 0.4, "through": 0.4, "lob": 0.4, "shoot": 0.45, "tap_p
 	"tackle": 0.25, "slide": 0.2, "switch": 0.15, "switch_nearest": 0.15}
 const BALL_CMDS := ["pass", "through", "lob", "shoot", "tap_pass", "swipe_shot"]
 
+# ---- automatic switching (without the ball) ------------------------------------------------------
+# Players are compared by how many seconds they need to reach the ball or the carrier. A new touch,
+# pass or turnover is a fresh picture and needs only a small gain; otherwise the gain must be larger,
+# larger still while the stick is held, so control does not hop about under the thumb.
+const SWITCH_GAIN_EVENT := 0.2
+const SWITCH_GAIN_IDLE := 0.45
+const SWITCH_GAIN_STEERING := 0.9
+const SWITCH_COOLDOWN := 0.5
+const MANUAL_HOLD := 1.5           # a hand-picked player stays this long
+
 class Command:
 	var action: String
 	var data: Dictionary
@@ -56,6 +66,8 @@ var shoot_charge := 0.0
 
 var _queue: Array = []              # Command, oldest first
 var _auto_cd := 0.0                 # no automatic switch before this runs out
+var _manual_t := 0.0                # a manual pick still holds
+var _last_play := []                # owner, last touch and target when last looked at
 var stats := {"passes": 0, "shots": 0, "tackles": 0, "switches": 0}
 
 var _data: Dictionary = {}          # payload of the action last taken by _pop
@@ -121,31 +133,94 @@ func update(sim, dt: float) -> void:
 		if c.age >= c.ttl:
 			_queue.remove_at(i)
 	_auto_cd = maxf(0.0, _auto_cd - dt)
+	_manual_t = maxf(0.0, _manual_t - dt)
 	shoot_charge = minf(1.0, shoot_charge + dt / 0.9) if shoot_held else 0.0
 	var ball = sim.ball
 	var current = sim.players[active_id] if active_id >= 0 else null
 	if current != null and (current.is_gk or current.dismissed or current.team != team):
 		current = null
 		active_id = -1
-	# The man who gets the ball is the man you play.
+	var play := [ball.owner, ball.last_id, ball.target_id]
+	var fresh: bool = play != _last_play
+	_last_play = play
+	# The man who has the ball is the man you play.
 	if ball.owner >= 0 and sim.players[ball.owner].team == team and not sim.players[ball.owner].is_gk:
 		active_id = ball.owner
 		return
-	if ball.owner < 0 and ball.target_id >= 0 and ball.kind == "pass" and sim.players[ball.target_id].team == team and not sim.players[ball.target_id].is_gk:
-		active_id = ball.target_id
+	# So is the team-mate it is on its way to: pass, cross, long ball, throw or header.
+	if ball.owner < 0 and ball.target_id >= 0 and ball.kind != "shot" and ball.age < 3.5:
+		var mate = sim.players[ball.target_id]
+		if mate.team == team and not mate.is_gk and not mate.dismissed and not mate.down():
+			active_id = mate.id
+			return
+	# Our keeper holds it: nothing to chase.
+	if ball.owner >= 0 and sim.players[ball.owner].team == team:
+		if current == null:
+			active_id = _nearest_to_ball(sim, -1)
 		return
-	if current == null:
-		active_id = _nearest_to_ball(sim, -1)
+	# Theirs, or nobody's.
+	var lost: bool = current == null or current.down()
+	if not lost and (_manual_t > 0.0 or current.busy() or (_auto_cd > 0.0 and not fresh)):
 		return
-	# Without it, the man nearest the ball is picked up when the one in hand is clearly out of it.
-	if _auto_cd <= 0.0:
-		var best: int = _nearest_to_ball(sim, -1)
-		if best >= 0 and best != active_id:
-			var gap: float = current.pos.distance_to(ball.ground()) - sim.players[best].pos.distance_to(ball.ground())
-			if gap > 5.0 and stick.length() < 0.2:
-				active_id = best
-				_auto_cd = 1.5
-				stats["switches"] += 1
+	var times := _reach_times(sim)
+	var best := -1
+	var best_t := 1e9
+	for id in times:
+		if float(times[id]) < best_t:
+			best_t = times[id]
+			best = id
+	if best < 0 or best == active_id:
+		return
+	if not lost:
+		var need: float = SWITCH_GAIN_EVENT if fresh else (SWITCH_GAIN_STEERING if stick.length() > 0.2 else SWITCH_GAIN_IDLE)
+		if float(times.get(active_id, 1e9)) - best_t < need:
+			return
+		stats["switches"] += 1
+	active_id = best
+	_auto_cd = SWITCH_COOLDOWN
+
+# Seconds each outfield player needs to do something about the ball, by player id.
+func _reach_times(sim) -> Dictionary:
+	var ball = sim.ball
+	var men: Array = []
+	for q in sim.team_players(team):
+		if not (q.is_gk or q.dismissed or q.down()):
+			men.append(q)
+	var out := {}
+	if ball.owner >= 0:
+		# Defending: get to where the carrier is heading, from the goal side.
+		var carrier = sim.players[ball.owner]
+		var own_goal: Vector2 = sim.world(-52.5, 0.0, team)
+		var at: Vector2 = carrier.pos + carrier.vel * 0.5
+		at += (own_goal - at).normalized() * 1.5
+		for q in men:
+			var t: float = sim.decisions._arrival_time(q, at)
+			if sim.local(q.pos, team).x > sim.local(carrier.pos, team).x + 1.0:
+				t += 0.7                       # already beaten: chasing from behind
+			out[q.id] = t
+		return out
+	# Loose: follow the ball's path and find where each man can first meet it.
+	var pos: Vector3 = ball.pos
+	var vel: Vector3 = ball.vel
+	var spin: Vector3 = ball.spin
+	var clock := 0.0
+	for i in 30:
+		for k in 3:
+			var step: Array = ball.advance(pos, vel, spin, 1.0 / 30.0)
+			pos = step[0]
+			vel = step[1]
+			spin = step[2]
+		clock += 0.1
+		if pos.y > 2.2 or absf(pos.x) > sim.HL or absf(pos.z) > sim.HW:
+			continue
+		for q in men:
+			if not out.has(q.id) and sim.decisions._arrival_time(q, Vector2(pos.x, pos.z)) <= clock:
+				out[q.id] = clock
+	var rest: Vector2 = sim.decisions._inside(sim, Vector2(pos.x, pos.z))
+	for q in men:
+		if not out.has(q.id):
+			out[q.id] = maxf(clock, sim.decisions._arrival_time(q, rest))
+	return out
 
 func _nearest_to_ball(sim, exclude: int) -> int:
 	var best := -1
@@ -182,7 +257,7 @@ func _switch(sim) -> void:
 		pick = _nearest_to_ball(sim, active_id)
 	if pick >= 0:
 		active_id = pick
-		_auto_cd = 2.5
+		_manual_t = MANUAL_HOLD
 		stats["switches"] += 1
 
 # ------------------------------------------------------------------ on the ball
@@ -360,7 +435,7 @@ func apply(sim, dt: float) -> void:
 				pick = _nearest_to_ball(sim, active_id)
 			if pick >= 0:
 				active_id = pick
-				_auto_cd = 2.5
+				_manual_t = MANUAL_HOLD
 				stats["switches"] += 1
 		return
 	if p.busy() or p.down() or ball.owner == p.id or p.dismissed:
