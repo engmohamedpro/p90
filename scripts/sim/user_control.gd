@@ -71,6 +71,10 @@ var _last_play := []                # owner, last touch and target when last loo
 var stats := {"passes": 0, "shots": 0, "tackles": 0, "switches": 0}
 
 var _data: Dictionary = {}          # payload of the action last taken by _pop
+var _set_piece := false             # the ball is placed: struck from where it lies
+
+const IDLE_BRAKE := 14.0            # m/s2, how fast he pulls up when the controls are let go
+const RECEIVE_RADIUS := 2.5         # with the controls idle he still takes a ball arriving this close
 
 func queue(action: String) -> void:
 	_push(action, {})
@@ -92,6 +96,24 @@ func _push(action: String, data: Dictionary) -> void:
 	_queue.append(Command.new(action, data, float(WINDOWS.get(action, BUFFER))))
 	while _queue.size() > MAX_QUEUE:
 		_queue.pop_front()
+
+func clear_commands() -> void:
+	_queue.clear()
+
+# The centre spot is ours: nothing happens until the person passes (or shoots).
+func take_kickoff(sim, p) -> void:
+	if stick.length() > 0.3:
+		p.face = stick.normalized()
+	var cmd = _peek(BALL_CMDS)
+	if cmd == null:
+		return
+	_data = cmd.data
+	_set_piece = true
+	if _ball_action(sim, p, cmd.action):
+		_done(cmd)
+	else:
+		_queue.erase(cmd)
+	_set_piece = false
 
 func pending_commands() -> int:
 	return _queue.size()
@@ -303,7 +325,7 @@ func _ball_action(sim, p, act: String) -> bool:
 			var tp: Dictionary = _tap_pass_data(sim, p, _data)
 			if tp.is_empty():
 				return false
-			d._execute(sim, p, "pass", tp)
+			d._execute(sim, p, "pass", _placed(tp))
 			stats["passes"] += 1
 			return true
 		"swipe_shot":
@@ -313,7 +335,7 @@ func _ball_action(sim, p, act: String) -> bool:
 				"power": clampf(float(sd.get("power", 0.7)), 0.3, 1.0)}
 			if sd.get("aim") != null:
 				shot["user_aim"] = clampf(float(sd["aim"]), -1.0, 1.0)
-			d._execute(sim, p, "shot", shot)
+			d._execute(sim, p, "shot", _placed(shot))
 			stats["shots"] += 1
 			return true
 		"pass", "through", "lob":
@@ -321,9 +343,9 @@ func _ball_action(sim, p, act: String) -> bool:
 			if data.is_empty():
 				return false
 			if act == "lob" and data.has("is_cross"):
-				d._execute(sim, p, "cross", data)
+				d._execute(sim, p, "cross", _placed(data))
 			else:
-				d._execute(sim, p, "pass", data)
+				d._execute(sim, p, "pass", _placed(data))
 			stats["passes"] += 1
 			return true
 		"shoot":
@@ -333,10 +355,15 @@ func _ball_action(sim, p, act: String) -> bool:
 			if stick.length() > 0.35:
 				data["user_aim"] = stick.y         # aimed with the stick: left or right of the keeper
 			shoot_charge = 0.0
-			d._execute(sim, p, "shot", data)
+			d._execute(sim, p, "shot", _placed(data))
 			stats["shots"] += 1
 			return true
 	return false
+
+func _placed(data: Dictionary) -> Dictionary:
+	if _set_piece:
+		data["set"] = true
+	return data
 
 # A tap on the pitch: on (or beside) a team-mate it is a pass to him; in open space it is a
 # through ball into that space for the team-mate nearest to it. data.lofted = double tap.
@@ -380,7 +407,9 @@ func _pass_data(sim, p, kind: String) -> Dictionary:
 	var dir: Vector2 = stick.normalized() if stick.length() > 0.3 else p.face
 	var best = null
 	var best_score := -1e9
-	for min_cos in [0.55, -0.2]:
+	if _set_piece and stick.length() <= 0.3:
+		dir = Vector2(-sim.dir(p.team), 0.0)      # kick-off with no aim: play it back
+	for min_cos in ([0.55, -0.2, -1.0] if _set_piece else [0.55, -0.2]):
 		for q in sim.team_players(p.team):
 			if q == p or q.down() or q.dismissed:
 				continue
@@ -453,9 +482,6 @@ func apply(sim, dt: float) -> void:
 		p.drive = stick
 		_press_tackle(sim, p)
 		return
-	# No stick: help him get to a ball that is coming to him or is his to chase.
-	if ball.owner < 0 and (ball.target_id == p.id or sim.shape.chaser[team] == p.id):
-		return
 	if press:
 		var at: Vector2 = ball.ground()
 		if ball.owner >= 0 and sim.players[ball.owner].team != team:
@@ -468,9 +494,14 @@ func apply(sim, dt: float) -> void:
 		p.hurry = 4.5
 		_press_tackle(sim, p)
 		return
+	# Controls idle: he stops and stands. Only a ball arriving right at him is still taken.
+	if ball.owner < 0 and ball.ground().distance_to(p.pos) < RECEIVE_RADIUS \
+			and Vector2(ball.vel.x, ball.vel.z).dot(p.pos - ball.ground()) > 0.0:
+		return
 	p.target = p.pos
 	p.sprint = false
 	p.hurry = 0.0
+	p.vel = p.vel.move_toward(Vector2.ZERO, IDLE_BRAKE * dt)
 
 # Holding the press: when he is right on the carrier the tackle goes in on its own.
 func _press_tackle(sim, p) -> void:

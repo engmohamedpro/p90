@@ -96,6 +96,8 @@ func setup(config: Dictionary, anim_meta: Dictionary, random_seed: int) -> void:
 		cfg.teams = config.teams.duplicate(true)
 		for team_cfg in cfg.teams:
 			_vary_game_plan(team_cfg)
+	if config.has("opening_team"):
+		_opening_team = int(config.opening_team)      # a person playing starts the match
 	ball.roll_resistance = tune.roll_resistance
 	ball.set_surface(_resolve_surface())
 	stats = []
@@ -624,7 +626,8 @@ func release(p: SimPlayer, v: Vector3, kind: String, target_id: int = -1, check_
 			r.react_blind = not seen
 	shape.invalidate()
 	if phase == "restart":
-		stoppage_seconds += minf(phase_t, 45.0)
+		if not waiting_for_kickoff():
+			stoppage_seconds += minf(phase_t, 45.0)
 		phase = "play"
 		substitution_window_open = [false, false]
 	if kind == "shot":
@@ -1260,7 +1263,8 @@ func _step_inner(dt: float) -> void:
 	if phase == "shootout":
 		_step_shootout(dt)
 		return
-	clock += dt
+	if not waiting_for_kickoff():
+		clock += dt                          # the clock starts when the person kicks off
 	_update_advantage(dt)
 	for p in players:
 		if p.injury_timer > 0.0:
@@ -1560,10 +1564,18 @@ func _update_ball(dt: float) -> void:
 	if phase == "play" and ball.owner < 0:
 		check_lines(before)
 
+# A kick-off that is the person's to take: nothing runs on while he decides.
+func waiting_for_kickoff() -> bool:
+	return phase == "restart" and String(restart.get("type", "")) == "kickoff" \
+			and user != null and user.enabled and int(restart.get("team", -1)) == user.team
+
 func _update_restart(dt: float) -> void:
 	var taker: SimPlayer = players[restart.taker]
 	var spot: Vector2 = restart.spot
 	var type: String = restart.type
+	var users_kickoff: bool = type == "kickoff" and user != null and user.enabled and user.team == taker.team and not taker.is_gk
+	if users_kickoff:
+		user.active_id = taker.id             # the man on the ball is the man you play
 	var delay: float = {"kickoff": 1.2, "throwin": 2.2, "goalkick": 3.5, "corner": 4.5, "freekick": 4.0, "penalty": 5.0}[type]
 	if ball.owner < 0:
 		var stand := shape.taker_stand(self, type, taker.team, spot)
@@ -1575,6 +1587,8 @@ func _update_restart(dt: float) -> void:
 			ball.last_team = taker.team
 			ball.last_id = taker.id
 			restart["ready_at"] = maxf(delay, phase_t + 0.45)
+			if users_kickoff:
+				user.clear_commands()         # nothing pressed earlier may start the game
 		return
 	if ball.held:
 		ball.pos = Vector3(taker.pos.x - taker.face.x * 0.1, 2.05, taker.pos.y - taker.face.y * 0.1)
@@ -1588,6 +1602,8 @@ func _update_restart(dt: float) -> void:
 				restart["runup_started"] = true
 				taker.target = runup_to
 				start_action(taker, "corner_runup", 1.0, {"face": taker.face, "runup_to": runup_to})
+			elif users_kickoff:
+				user.take_kickoff(self, taker)     # waits for the person, however long
 			else:
 				decisions.take_restart(self, taker, type)
 

@@ -255,6 +255,10 @@ func _next_seed() -> int:
 
 func _new_sim() -> void:
         sim = MatchSim.new()
+        if play_mode:
+                cfg["opening_team"] = 0        # the person's side kicks the match off
+        else:
+                cfg.erase("opening_team")
         sim.setup(cfg, meta, match_seed)
         sim.prof = prof
         sim.user = UserControl.new()
@@ -282,10 +286,10 @@ func set_play_mode(on: bool) -> void:
 # A slim yellow pin, point down, with a dark rim so it reads against grass and kits. The same
 # size on screen at any distance. Drawn large and shrunk through mipmaps to stay smooth.
 func _pin_marker() -> Sprite3D:
-        const W := 22
+        const W := 32
         const H := 56
-        const RIM := 1.8                 # outline, texture pixels
-        const SCREEN_HEIGHT := 0.0088    # fraction of the camera's unit plane
+        const RIM := 2.6                 # outline, texture pixels
+        const SCREEN_HEIGHT := 0.0062    # fraction of the camera's unit plane
         var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
         var tip := Vector2(W * 0.5, H - 1.0)
         var left := Vector2(1.0, 1.0)

@@ -312,6 +312,8 @@ func _draw_pad() -> void:
 	var ball: bool = _mode() == "ball"
 	var hint := "TAP pass   2x TAP lob   SWIPE shoot   ^ / v curl, place   HOLD sprint" if ball \
 		else "TAP tackle   2x TAP slide   HOLD press   LEFT tap: switch"
+	if ball and _main.sim.phase == "restart":
+		hint = "TAP a team-mate to kick off"
 	_pad.draw_string(font, Vector2(s.x * 0.5, s.y - 12.0 * u), hint, HORIZONTAL_ALIGNMENT_CENTER, s.x * 0.62, int(13.0 * u), Color(1, 1, 1, 0.45))
 	# Trail of the stroke in progress.
 	if _g_finger >= 0 and _g_points.size() > 1 and not _g_hold:
