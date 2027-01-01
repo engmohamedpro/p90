@@ -68,7 +68,7 @@ var _speed_acc := 0.0               # fractional-step accumulator for slow motio
 var paused := false
 var play_mode := false               # a person plays team 0 (on-screen controls)
 var touch: TouchControls
-var _user_arrow: Label3D
+var _user_arrow: Sprite3D
 var close_camera := false
 
 var _prev := PackedVector2Array()
@@ -279,19 +279,43 @@ func set_play_mode(on: bool) -> void:
         if on and hud != null and speed != 1:
                 hud.set_speed(0)           # nobody plays at 8x
 
+# A slim yellow pin, point down, with a dark rim so it reads against grass and kits. The same
+# size on screen at any distance. Drawn large and shrunk through mipmaps to stay smooth.
+func _pin_marker() -> Sprite3D:
+        const W := 22
+        const H := 56
+        const RIM := 1.8                 # outline, texture pixels
+        const SCREEN_HEIGHT := 0.0088    # fraction of the camera's unit plane
+        var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+        var tip := Vector2(W * 0.5, H - 1.0)
+        var left := Vector2(1.0, 1.0)
+        var right := Vector2(W - 1.0, 1.0)
+        var shape := PackedVector2Array([left, right, tip])
+        for y in H:
+                for x in W:
+                        var at := Vector2(x + 0.5, y + 0.5)
+                        if not Geometry2D.is_point_in_polygon(at, shape):
+                                img.set_pixel(x, y, Color(0.05, 0.05, 0.05, 0.0))
+                                continue
+                        var edge := INF
+                        for k in 3:
+                                edge = minf(edge, at.distance_to(Geometry2D.get_closest_point_to_segment(at, shape[k], shape[(k + 1) % 3])))
+                        img.set_pixel(x, y, Color(0.05, 0.05, 0.05) if edge < RIM else Color(1.0, 0.92, 0.1))
+        img.generate_mipmaps()
+        var pin := Sprite3D.new()
+        pin.texture = ImageTexture.create_from_image(img)
+        pin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+        pin.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        pin.fixed_size = true
+        pin.no_depth_test = true
+        pin.shaded = false
+        pin.pixel_size = SCREEN_HEIGHT / H
+        return pin
+
 # A tiny arrow over the player being controlled.
 func _update_user_marker() -> void:
         if _user_arrow == null:
-                _user_arrow = Label3D.new()
-                _user_arrow.text = "▼"
-                _user_arrow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-                _user_arrow.fixed_size = true
-                _user_arrow.pixel_size = 0.00048
-                _user_arrow.font_size = 16
-                _user_arrow.outline_size = 5
-                _user_arrow.outline_modulate = Color(0.05, 0.05, 0.05, 0.95)
-                _user_arrow.no_depth_test = true
-                _user_arrow.modulate = Color(1.0, 0.95, 0.15)
+                _user_arrow = _pin_marker()
                 add_child(_user_arrow)
         var id: int = sim.user.active_id if (sim.user != null and sim.user.enabled) else -1
         _user_arrow.visible = id >= 0
