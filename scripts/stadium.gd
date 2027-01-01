@@ -115,11 +115,11 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 # boards up to the roof. A single unlit mesh and one draw call; no seats, concrete or
 # gaps under it. The near side is kept low because the camera sits above it.
 const CROWD_CROP := Rect2(0.035, 0.015, 0.945, 0.835)   # trims the photo's dark rim and stair corner
-const CROWD_ROWS := 8
+const CROWD_TILE_HEIGHT := 27.0   # metres of slope one copy of the photo covers: sets the size of the people
 
-func _architecture(crowd_look: StandardMaterial3D) -> void:
+func _architecture(crowd_look: ShaderMaterial) -> void:
 	var tint := clampf(0.5 + 0.55 * float(_look.crowd_brightness), 0.5, 1.0)
-	crowd_look.albedo_color = Color(tint, tint, tint)
+	crowd_look.set_shader_parameter("tint", tint)
 	var depth := bowl_depth()
 	var top := ROOF_Y - 0.4
 	var near_depth := NEAR_ROWS * LOWER_DEPTH
@@ -151,25 +151,32 @@ func _architecture(crowd_look: StandardMaterial3D) -> void:
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# One photo covers the full slope; sideways it repeats mirrored, so there is no seam.
-	var texture := crowd_look.albedo_texture
+	# The photo is laid out in real metres, so it keeps its shape on every wall, however the
+	# corners fan out. Its direction flips at each corner, which makes the two sides meet.
+	var texture := crowd_look.get_shader_parameter("photo") as Texture2D
 	var aspect := texture.get_width() * CROWD_CROP.size.x / (texture.get_height() * CROWD_CROP.size.y)
-	var tile := Vector2(depth, top).length() * aspect
+	var tile := Vector2(CROWD_TILE_HEIGHT * aspect, CROWD_TILE_HEIGHT)
+	var slope := Vector2(depth, top).length()
 	var along := 0.0
+	var turn := 1.0
 	for i in front.size() - 1:
-		along = _crowd_wall(st, front[i], front[i + 1], back[i], back[i + 1], top, along, tile, 1.0)
-	var near_share := Vector2(near_depth, near_top).length() / Vector2(depth, top).length()
+		_crowd_wall(st, front[i], front[i + 1], back[i], back[i + 1], top, slope, along, turn, tile)
+		along += turn * front[i].distance_to(front[i + 1])
+		turn = -turn
+	var near_slope := Vector2(near_depth, near_top).length()
 	var left := Vector2(-END_FRONT, NEAR_FRONT)
 	var right := Vector2(END_FRONT, NEAR_FRONT)
 	var push := Vector2(0.0, near_depth)
-	_crowd_wall(st, right, left, right + push, left + push, near_top, 0.0, tile, near_share)
+	_crowd_wall(st, right, left, right + push, left + push, near_top, near_slope, 0.0, 1.0, tile)
 	# Fill the two near corners between the tall ends and the low near side.
 	for side in [-1.0, 1.0]:
 		var at := Vector2(side * END_FRONT, NEAR_FRONT)
-		var out := Vector2(side * depth, 0.0)
-		_crowd_patch(st, Vector3(at.x, 0.0, at.y), Vector3(at.x + out.x, 0.0, at.y),
-			Vector3(at.x + out.x, top, at.y), Vector3(at.x, near_top, at.y + near_depth),
-			Vector2(0.0, 1.0), Vector2(depth / tile, 1.0), Vector2(depth / tile, 0.0), Vector2(0.0, 0.6))
+		var far_x: float = side * (END_FRONT + depth)
+		var flat := Vector2(depth / tile.x, slope / tile.y)
+		_quad(st, Vector3(at.x, 0.0, at.y), Vector3(far_x, 0.0, at.y),
+			Vector3(far_x, top, at.y), Vector3(at.x, near_top, at.y + near_depth), Vector3.UP,
+			Vector2(0.0, 1.0), Vector2(flat.x, 1.0), Vector2(flat.x, 1.0 - flat.y),
+			Vector2(0.0, 1.0 - near_slope / tile.y))
 
 	var node := MeshInstance3D.new()
 	node.name = "CrowdStand_00"
@@ -182,39 +189,18 @@ func _outward(a: Vector2, b: Vector2) -> Vector2:
 	var d := (b - a).normalized()
 	return Vector2(d.y, -d.x)
 
-# One straight stretch of the bowl. `along` is metres of photo already laid; returns the new total.
+# One straight stretch of the bowl, as a single flat quad. `along` is where its photo starts
+# (metres), `turn` which way it runs from there.
 func _crowd_wall(st: SurfaceTool, a: Vector2, b: Vector2, back_a: Vector2, back_b: Vector2,
-		top: float, along: float, tile: float, share: float) -> float:
-	var length := (a.distance_to(b) + back_a.distance_to(back_b)) * 0.5
-	var from := 0.0
-	while from < 0.9999:
-		# Cut at each mirror line of the photo.
-		var u := (along + from * length) / tile
-		var to := minf(1.0, ((floorf(u + 0.0001) + 1.0) * tile - along) / length)
-		var u1 := (along + to * length) / tile
-		var flip := posmod(int(floorf(u + 0.0001)), 2) == 1
-		var x0 := u - floorf(u + 0.0001)
-		var x1 := x0 + (u1 - u)
-		if flip:
-			x0 = 1.0 - x0
-			x1 = 1.0 - x1
-		for row in CROWD_ROWS:
-			var h0 := float(row) / CROWD_ROWS
-			var h1 := float(row + 1) / CROWD_ROWS
-			var p := func(f: float, h: float) -> Vector3:
-				var at := a.lerp(b, f).lerp(back_a.lerp(back_b, f), h)
-				return Vector3(at.x, top * h, at.y)
-			_crowd_patch(st, p.call(from, h0), p.call(to, h0), p.call(to, h1), p.call(from, h1),
-				Vector2(x0, 1.0 - h0 * share), Vector2(x1, 1.0 - h0 * share),
-				Vector2(x1, 1.0 - h1 * share), Vector2(x0, 1.0 - h1 * share))
-		from = to
-	return along + length
-
-func _crowd_patch(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
-		uv_a: Vector2, uv_b: Vector2, uv_c: Vector2, uv_d: Vector2) -> void:
-	var fit := func(uv: Vector2) -> Vector2:
-		return CROWD_CROP.position + uv.clamp(Vector2.ZERO, Vector2.ONE) * CROWD_CROP.size
-	_quad(st, a, b, c, d, Vector3.UP, fit.call(uv_a), fit.call(uv_b), fit.call(uv_c), fit.call(uv_d))
+		top: float, slope: float, along: float, turn: float, tile: Vector2) -> void:
+	var dir := a.direction_to(b)
+	var u := func(at: Vector2) -> float:
+		return (along + turn * (at - a).dot(dir)) / tile.x
+	var v_top := 1.0 - slope / tile.y
+	_quad(st, Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y),
+		Vector3(back_b.x, top, back_b.y), Vector3(back_a.x, top, back_a.y), Vector3.UP,
+		Vector2(u.call(a), 1.0), Vector2(u.call(b), 1.0),
+		Vector2(u.call(back_b), v_top), Vector2(u.call(back_a), v_top))
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3,
 		uv_a: Vector2 = Vector2.ZERO, uv_b: Vector2 = Vector2.RIGHT, uv_c: Vector2 = Vector2.ONE, uv_d: Vector2 = Vector2.DOWN) -> void:
@@ -651,15 +637,14 @@ func advance(delta: float) -> void:
 	if _hit_time > 2.8:
 		_hit_net = -1
 
-func _crowd_material() -> StandardMaterial3D:
+func _crowd_material() -> ShaderMaterial:
 	var crowd_texture := load("res://assets/crowd/p90_crowd_broadcast.jpg") as Texture2D
 	if crowd_texture == null:
 		return null
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = crowd_texture
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED      # photographed light, cheapest to draw
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/crowd_wall.gdshader")   # unlit: the photo has its own light
+	material.set_shader_parameter("photo", crowd_texture)
+	material.set_shader_parameter("crop", Vector4(CROWD_CROP.position.x, CROWD_CROP.position.y, CROWD_CROP.size.x, CROWD_CROP.size.y))
 	return material
 
 func _flat(colour: Color) -> StandardMaterial3D:
