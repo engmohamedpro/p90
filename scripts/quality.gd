@@ -20,7 +20,8 @@ const SAVE_PATH := "user://quality.cfg"
 #                  upscale + sharpen, keeps turf and lines crisp) or "bilinear" (cheapest, soft)
 # fps:             frame cap; 30 matches the 30 Hz simulation exactly and halves the animation work
 # aniso:           0 off, 1 = 2x, 2 = 4x, 3 = 8x (keeps the turf sharp at broadcast angles)
-# shadows:         the one sun shadow (23 skinned players drawn a second time); the soft blob stays
+# shadows:         the one sun shadow; the soft blob under every player stays
+# player_shadows:  players also cast into the sun shadow (each is drawn a second time, about 17k skinned vertices)
 # glow, adjust:    post-processing passes (glow needs a float framebuffer on mobile GPUs)
 # fog:             per-pixel haze in every material
 # grade:           0 none, 1 cheap vignette overlay, 2 full broadcast grade (reads the whole screen)
@@ -31,21 +32,21 @@ const SAVE_PATH := "user://quality.cfg"
 const PRESETS := {
 	"low": {
 		"msaa": 0, "scale": 0.65, "upscale": "fsr", "fps": 30, "aniso": 0,
-		"shadows": false, "shadow_distance": 60.0, "shadow_atlas": 1024,
+		"shadows": false, "player_shadows": false, "shadow_distance": 60.0, "shadow_atlas": 1024,
 		"glow": false, "adjust": false, "fog": false, "grade": 0,
 		"crowd": 3000, "floodlights": 4, "lite_pitch": true, "lite_players": true,
 	},
 	"medium": {
-		"msaa": 0, "scale": 0.8, "upscale": "fsr", "fps": 60, "aniso": 2,
-		"shadows": true, "shadow_distance": 75.0, "shadow_atlas": 2048,
+		"msaa": 0, "scale": 0.8, "upscale": "fsr", "fps": 30, "aniso": 2,
+		"shadows": true, "player_shadows": false, "shadow_distance": 75.0, "shadow_atlas": 2048,
 		"glow": false, "adjust": true, "fog": true, "grade": 1,
 		"crowd": 9000, "floodlights": 4, "lite_pitch": false, "lite_players": false,
 	},
 	"high": {
-		"msaa": 2, "scale": 1.0, "upscale": "bilinear", "fps": 60, "aniso": 3,
-		"shadows": true, "shadow_distance": 115.0, "shadow_atlas": 4096,
+		"msaa": 1, "scale": 1.0, "upscale": "bilinear", "fps": 60, "aniso": 3,
+		"shadows": true, "player_shadows": true, "shadow_distance": 115.0, "shadow_atlas": 4096,
 		"glow": true, "adjust": true, "fog": true, "grade": 2,
-		"crowd": 0, "floodlights": 8, "lite_pitch": false, "lite_players": false,
+		"crowd": 0, "floodlights": 4, "lite_pitch": false, "lite_players": false,
 	},
 }
 

@@ -31,9 +31,9 @@ const PRESETS := {
 	},
 	"high": {
 		"turf": "high", "blades": true,
-		"chunk_size": 2.5, "grid": 10, "near_density": 72.0, "far_density": 28.0,
-		"lod0_blades": 12, "lod1_blades": 6, "near_px": 0.004, "far_px": 0.011,
-		"max_distance": 14.0, "height_scale": 1.0,
+		"chunk_size": 2.5, "grid": 8, "near_density": 52.0, "far_density": 20.0,
+		"lod0_blades": 10, "lod1_blades": 5, "near_px": 0.0038, "far_px": 0.010,
+		"max_distance": 12.0, "height_scale": 1.0,
 	},
 }
 

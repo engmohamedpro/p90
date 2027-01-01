@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools", "mocap"))
-from glb_mesh import GlbMesh, append_accessor  # noqa: E402
+from glb_mesh import GlbMesh, append_accessor, read_accessor  # noqa: E402
 from kit_tools import smooth_skin_weights  # noqa: E402
 from skel_math import read_glb, write_glb  # noqa: E402
 
@@ -206,6 +206,96 @@ def straighten_toes(doc, buf):
     buf[off:off + ibm.nbytes] = ibm.astype("<f4").tobytes()
 
 
+# --- mesh budget ------------------------------------------------------------------------------------------------
+# 25 bodies x 36k skinned vertices (drawn twice with the sun shadow) was the heaviest thing in a frame. Nobody sees
+# the body under the kit, and the photo-real head/hair/garments carry far more triangles than a stadium camera can
+# show. Numbers: vertex counts before -> after are printed by the build.
+#   ratio  fraction of triangles kept   error  meshoptimizer's relative error bound   lock  keep open borders (hems)
+REDUCE = {
+    "AvatarHead":   dict(ratio=0.45, error=0.02, lock=False),
+    "haircut":      dict(ratio=0.22, error=0.08, lock=False),
+    "outfit_top":   dict(ratio=0.65, error=0.02, lock=True),
+    "outfit_bottom": dict(ratio=0.60, error=0.02, lock=True),
+    "outfit_shoes": dict(ratio=0.45, error=0.03, lock=False),
+    "AvatarBody":   dict(ratio=0.60, error=0.02, lock=False),
+    "AvatarLeftEyeball":  dict(ratio=0.40, error=0.05, lock=False),
+    "AvatarRightEyeball": dict(ratio=0.40, error=0.05, lock=False),
+}
+
+
+def _load_optional(mesh, doc, buf):
+    a = mesh.prim["attributes"]
+    if "TEXCOORD_1" in a:
+        mesh.uv2 = read_accessor(doc, buf, a["TEXCOORD_1"]).astype(np.float32)
+    if "COLOR_0" in a:
+        mesh.color = read_accessor(doc, buf, a["COLOR_0"]).astype(np.float32)
+
+
+def hide_body_under_kit(doc, buf):
+    """Drop body triangles the shirt, shorts and boots always cover (torso, pelvis, feet inside the boots)."""
+    body = GlbMesh(doc, buf, "AvatarBody")
+    _load_optional(body, doc, buf)
+    shorts = GlbMesh(doc, buf, "outfit_bottom")
+    hem = float(shorts.pos[:, 1].min())
+    arm = body.joint_weight(["LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"]) \
+        + body.joint_weight([n for n in body.joint_names if "Hand" in n])
+    y = body.pos[:, 1]
+    under_shirt = (y > hem + 0.04) & (y < 1.38) & (arm < 0.35)
+    in_boot = (y < 0.075) & (np.abs(body.pos[:, 0]) < 0.30)
+    hidden = under_shirt | in_boot
+    keep = ~hidden[body.idx].any(1)
+    before = len(body.pos)
+    body.drop_triangles(keep)
+    body.commit(doc, buf)
+    print("  body under kit: %d -> %d vertices" % (before, len(body.pos)))
+
+
+def _simplify(mo, dst, idx, pos, attrs, weights, target, error, options):
+    """meshopt_simplifyWithAttributes through ctypes (the python wrapper does not declare argtypes)."""
+    import ctypes as C
+    f = mo.simplifier.lib.meshopt_simplifyWithAttributes
+    f.restype = C.c_size_t
+    f.argtypes = [C.POINTER(C.c_uint), C.POINTER(C.c_uint), C.c_size_t, C.POINTER(C.c_float), C.c_size_t, C.c_size_t,
+                  C.POINTER(C.c_float), C.c_size_t, C.POINTER(C.c_float), C.c_size_t, C.POINTER(C.c_ubyte),
+                  C.c_size_t, C.c_float, C.c_uint, C.POINTER(C.c_float)]
+    fp = C.POINTER(C.c_float)
+    return int(f(dst.ctypes.data_as(C.POINTER(C.c_uint)), idx.ctypes.data_as(C.POINTER(C.c_uint)), len(idx),
+                 pos.ctypes.data_as(fp), len(pos), pos.strides[0], attrs.ctypes.data_as(fp), attrs.strides[0],
+                 weights.ctypes.data_as(fp), len(weights), C.POINTER(C.c_ubyte)(), target, error, options,
+                 C.POINTER(C.c_float)()))
+
+
+def reduce_mesh(doc, buf, name, ratio, error, lock):
+    import meshoptimizer as mo
+    m = GlbMesh(doc, buf, name)
+    _load_optional(m, doc, buf)
+    before = len(m.pos)
+    idx = m.idx.reshape(-1).astype(np.uint32)
+    pos = np.ascontiguousarray(m.pos, dtype=np.float32)
+    attrs = np.ascontiguousarray(np.concatenate([m.uv, m.weights], axis=1), dtype=np.float32)
+    weights = np.array([0.6, 0.6, 0.5, 0.5, 0.5, 0.5], dtype=np.float32)
+    dst = np.zeros(len(idx), dtype=np.uint32)
+    opts = mo.SIMPLIFY_LOCK_BORDER if lock else 0
+    n = _simplify(mo, dst, idx, pos, attrs, weights, int(len(idx) * ratio), error, opts)
+    tris = dst[:n].astype(np.int64).reshape(-1, 3)
+    used = np.unique(tris)
+    remap = -np.ones(len(m.pos), np.int64)
+    remap[used] = np.arange(len(used))
+    for f in ("pos", "nrm", "uv", "joints", "weights", "uv2", "color"):
+        arr = getattr(m, f)
+        if arr is not None:
+            setattr(m, f, arr[used])
+    m.idx = remap[tris]
+    m.commit(doc, buf)
+    print("  %-20s %6d -> %6d vertices" % (name, before, len(m.pos)))
+
+
+def reduce_meshes(doc, buf):
+    hide_body_under_kit(doc, buf)
+    for name, cfg in REDUCE.items():
+        reduce_mesh(doc, buf, name, cfg["ratio"], cfg["error"], cfg["lock"])
+
+
 def strip_and_fix(doc):
     nodes = doc["nodes"]
     drop = {i for i, n in enumerate(nodes) if n.get("name") in DROP_MESHES}
@@ -258,6 +348,7 @@ def main():
     straighten_toes(doc, buf)
     socks = kit_attributes(doc, buf)
     add_socks(doc, buf, socks)
+    reduce_meshes(doc, buf)
     strip_and_fix(doc)
     orient_and_rename(doc)
     doc["buffers"][0]["byteLength"] = len(buf)

@@ -110,6 +110,115 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	_dugouts_and_tunnel()
 	var ads: Variant = environment_options.get("ads", {})
 	_boards(ads if ads is Dictionary else {})
+	merge_static_meshes()
+
+# Draw-call batching. The build makes a few hundred small static meshes (posts, stanchions, rails, roof
+# struts, dugout panels, flags ...); every one is its own draw, its own cull and its own shadow draw. Meshes
+# that share one StandardMaterial and the same shadow setting are baked into a single mesh here. Only plain
+# single-surface meshes qualify; anything with its own shader (nets, boards, crowd, pitch), lights or a
+# name that code looks up stays as it is.
+const _NO_MERGE_PARENTS := ["AdBoards", "Pitch", "GrassBlades"]
+
+func merge_static_meshes() -> int:
+	var groups := {}
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = node
+		if mi == _pitch_node or mi.mesh == null or mi.mesh.get_surface_count() != 1 or not mi.visible:
+			continue
+		if mi.skin != null or mi.get_parent() is Skeleton3D:
+			continue
+		var skip := false
+		var up: Node = mi
+		while up != null and up != self:
+			if String(up.name) in _NO_MERGE_PARENTS or String(up.name).begins_with("Crowd") or up is Light3D:
+				skip = true
+			up = up.get_parent()
+		if skip:
+			continue
+		var mat = mi.material_override
+		if mat == null:
+			mat = mi.get_surface_override_material(0)
+		if mat == null:
+			mat = mi.mesh.surface_get_material(0)
+		if not mat is StandardMaterial3D:
+			continue
+		var arrays: Array = mi.mesh.surface_get_arrays(0)
+		if arrays.size() <= Mesh.ARRAY_INDEX or arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_BONES] != null \
+				or arrays[Mesh.ARRAY_TEX_UV2] != null or (mat as StandardMaterial3D).normal_enabled:
+			continue
+		if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var key := "%d|%d|%d" % [mat.get_instance_id(), mi.cast_shadow, mi.layers]
+		if not groups.has(key):
+			groups[key] = {"mat": mat, "items": []}
+		groups[key].items.append(mi)
+	var removed := 0
+	var inv := global_transform.affine_inverse()
+	for key in groups:
+		var items: Array = groups[key].items
+		if items.size() < 2:
+			continue
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		var has_uv := true
+		var has_col := false
+		for mi: MeshInstance3D in items:
+			var a: Array = mi.mesh.surface_get_arrays(0)
+			if a[Mesh.ARRAY_TEX_UV] == null:
+				has_uv = false
+			if a[Mesh.ARRAY_COLOR] != null:
+				has_col = true
+		for mi: MeshInstance3D in items:
+			var a: Array = mi.mesh.surface_get_arrays(0)
+			var xf: Transform3D = inv * mi.global_transform
+			var nb: Basis = xf.basis.inverse().transposed()
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var n = a[Mesh.ARRAY_NORMAL]
+			var base := verts.size()
+			for i in v.size():
+				verts.append(xf * v[i])
+				norms.append((nb * (n[i] if n != null else Vector3.UP)).normalized())
+			if has_uv:
+				uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+			if has_col:
+				var c = a[Mesh.ARRAY_COLOR]
+				for i in v.size():
+					cols.append(c[i] if c != null else Color.WHITE)
+			var ix = a[Mesh.ARRAY_INDEX]
+			if ix == null:
+				for i in v.size():
+					idx.append(base + i)
+			else:
+				for i in ix.size():
+					idx.append(base + ix[i])
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = verts
+		out[Mesh.ARRAY_NORMAL] = norms
+		if has_uv:
+			out[Mesh.ARRAY_TEX_UV] = uvs
+		if has_col:
+			out[Mesh.ARRAY_COLOR] = cols
+		out[Mesh.ARRAY_INDEX] = idx
+		var holder_mat: Material
+		var merged := ArrayMesh.new()
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		holder_mat = groups[key].mat
+		var holder := MeshInstance3D.new()
+		holder.name = "Merged%d" % removed
+		holder.mesh = merged
+		holder.material_override = holder_mat
+		holder.cast_shadow = (items[0] as MeshInstance3D).cast_shadow
+		holder.layers = (items[0] as MeshInstance3D).layers
+		add_child(holder)
+		for mi: MeshInstance3D in items:
+			mi.get_parent().remove_child(mi)
+			mi.queue_free()
+			removed += 1
+	return removed
 
 # Static stadium shell: one raked wall of crowd right round the pitch, from behind the
 # boards up to the roof. A single unlit mesh and one draw call; no seats, concrete or

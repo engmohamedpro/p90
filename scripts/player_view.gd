@@ -858,13 +858,46 @@ func _personal(on_run: float) -> void:
 		_twist(_arms[1][0], Vector3(1, 0, 0), -carry * on_run)
 
 # Shadow casting is the costly part of a distant player; the soft blob stays.
+# Every MeshInstance3D under this view, found once. find_children walks the whole player tree, and it was
+# called from set_detail, the sweat update and every material pass. Cleared whenever meshes are added.
+var _mesh_cache: Array = []
+
+func _meshes() -> Array:
+		if _mesh_cache.is_empty():
+				_mesh_cache = find_children("*", "MeshInstance3D", true, false)
+		return _mesh_cache
+
+# Players cast a shadow from the sun only when the tier allows it (quality.gd "player_shadows") and they
+# are near the camera; far ones never do.
+var shadows_allowed := true
+
+func set_shadows_allowed(on: bool) -> void:
+		if on == shadows_allowed:
+				return
+		shadows_allowed = on
+		_apply_detail(true)
+
 func set_detail(level: int) -> void:
 		if level == detail:
 				return
 		detail = level
-		var casting := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		_apply_detail(false)
+
+# Detail levels: 0 full; 1 middle distance (lower mesh levels of detail sooner, eyes off, no sun shadow);
+# 2 far or off screen (lowest mesh level of detail, simplified kit shader).
+func _apply_detail(_force: bool) -> void:
+		var casting := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (detail == 0 and shadows_allowed) \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var base := 2.0 if _lite else 1.2
+		var bias := base if detail == 0 else (base * 2.5 if detail == 1 else base * 8.0)
+		for mesh: MeshInstance3D in _meshes():
 				mesh.cast_shadow = casting
+				mesh.lod_bias = bias
+				if "Eyeball" in String(mesh.name):
+						mesh.visible = detail == 0
+		var far := 1.0 if detail >= 1 else 0.0
+		for m: ShaderMaterial in _kit_shirt_mats + _kit_shorts_mats:
+				m.set_shader_parameter("far_lod", far)
 
 # Low-end rendering (quality.gd). The kit and skin lose their normal map and rim light, which are
 # extra texture reads and per-light maths on every pixel, and the meshes drop to their lower
@@ -878,8 +911,8 @@ func set_lite(on: bool) -> void:
 		_lite_pass(on)
 
 func _lite_pass(on: bool) -> void:
-		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-				mesh.lod_bias = 2.0 if on else 1.2
+		for mesh: MeshInstance3D in _meshes():
+				mesh.lod_bias = (2.0 if on else 1.2) * (1.0 if detail == 0 else (2.5 if detail == 1 else 8.0))
 				for i in mesh.mesh.get_surface_count():
 						var own = mesh.get_surface_override_material(i)
 						if not own is StandardMaterial3D:
@@ -907,7 +940,7 @@ func _own_material(mesh: MeshInstance3D, surface: int) -> StandardMaterial3D:
 
 func set_skin(tint: Color) -> void:
 		_tint = tint
-		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for mesh: MeshInstance3D in _meshes():
 				for i in mesh.mesh.get_surface_count():
 						var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
 						if material == null:
@@ -1006,9 +1039,10 @@ func attach_flag() -> void:
 	# at the tip of the pole, hanging out to one side of it (cloth plane contains the pole line)
 	cloth.transform = Transform3D(basis, along * 0.40 - basis.y * (h / 2.0) + Vector3.ZERO)
 	holder.add_child(cloth)
+	_mesh_cache = []
 
 func set_kit(kit: Dictionary) -> void:
-		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for mesh: MeshInstance3D in _meshes():
 				for i in mesh.mesh.get_surface_count():
 						var base: StandardMaterial3D = mesh.mesh.surface_get_material(i)
 						if base == null or base.albedo_texture == null:
@@ -1098,7 +1132,8 @@ func add_gloves(colour: Color) -> void:
 		for glove: MeshInstance3D in _gloves:
 				glove.queue_free()
 		_gloves.clear()
-		for body: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		_mesh_cache = []
+		for body: MeshInstance3D in _meshes():
 				if body.mesh == null or body.skin == null or not body.mesh.surface_get_material(0).resource_name == "Human.body":
 						continue
 				var arrays := body.mesh.surface_get_arrays(0)
@@ -1175,6 +1210,7 @@ func add_gloves(colour: Color) -> void:
 				glove.skin = body.skin
 				glove.lod_bias = body.lod_bias
 				_gloves.append(glove)
+				_mesh_cache = []
 				return
 
 # One player's frame. Keys (all optional):
@@ -1214,7 +1250,7 @@ func _set_hair(colour: String, shaved: bool) -> void:
 				return
 		var target: Color = HAIR_TARGETS.get(colour, HAIR_TARGETS["black"])
 		var mult := Color(target.r / HAIR_TEXTURE_MEAN.r, target.g / HAIR_TEXTURE_MEAN.g, target.b / HAIR_TEXTURE_MEAN.b)
-		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for mesh: MeshInstance3D in _meshes():
 				for i in mesh.mesh.get_surface_count():
 						var material: StandardMaterial3D = mesh.mesh.surface_get_material(i)
 						if material != null and material.resource_name == "avatar_hair":
@@ -1282,7 +1318,7 @@ func _vitality(dt: float, s: Dictionary) -> void:
 				_twist(_neck, Vector3(0, 0, 1), 0.035 * _tired * quiet)
 		if absf(_tired - _sweat) > 0.08:
 				_sweat = _tired
-				for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+				for mesh: MeshInstance3D in _meshes():
 						for i in mesh.mesh.get_surface_count():
 								var own = mesh.get_surface_override_material(i)
 								var base = mesh.mesh.surface_get_material(i)

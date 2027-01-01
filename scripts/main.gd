@@ -183,6 +183,7 @@ func apply_quality(tier: String, rebuild_crowd: bool = true) -> void:
                 stadium.set_crowd_budget(Quality.crowd_budget(tier, int(cfg.graphics.get("crowd_instances", 0))))
         for view in views:
                 view.set_lite(bool(q.lite_players))
+                view.set_shadows_allowed(bool(q.get("player_shadows", true)))
         if hud != null:
                 hud.refresh_quality()
         if touch != null:

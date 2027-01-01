@@ -28,6 +28,7 @@ uniform float band_width = 0.05;
 uniform float hem_y = 0.66;
 uniform float sock_top = 0.48;
 uniform float roughness_value = 0.82;
+uniform float far_lod = 0.0;        // 1 when the player is small on screen: skip fabric grain, perforations and all text/crest work
 
 uniform sampler2D glyph_tex : filter_linear_mipmap, repeat_disable;
 uniform int jersey_number = -1;
@@ -207,15 +208,19 @@ void fragment() {
 		vec2 dots = fract(vec2(x, y) * 135.0) - 0.5;
 		float hole = 1.0 - smoothstep(0.20, 0.30, length(dots));
 		float dots_vis = 1.0 - smoothstep(0.0012, 0.004, max(fwidth(x), fwidth(y)));
-		col *= 1.0 - panel * (0.07 + 0.30 * hole * dots_vis) * torso;
+		col *= 1.0 - panel * (0.07 + 0.30 * hole * dots_vis * (1.0 - far_lod)) * torso;
 		float seam = (1.0 - smoothstep(0.0, 0.003 + px, abs(abs(x) - 0.145))) + (1.0 - smoothstep(0.0, 0.003 + px, abs(abs(x) - 0.215)));
 		col *= 1.0 - 0.12 * seam * torso * (1.0 - aa_step(1.285, y, px));
 		// hem band
 		col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.004 + px, abs(y - 0.925)));
-		col += fabric_tone(vec2(x, y), 0.0) * col;
+		if (far_lod < 0.5) {
+			col += fabric_tone(vec2(x, y), 0.0) * col;
+		}
 		// front: crest on the left chest (wearer's left is +x), maker's mark on the right, sponsor across the chest
 		float on_chest = torso * (1.0 - collar) * step(abs(x), 0.15);
-		if (front > 0.5) {
+		if (far_lod > 0.5) {
+			// small on screen: the crest and text are a few pixels
+		} else if (front > 0.5) {
 			vec2 c1 = vec2(x - 0.083, y - 1.272);
 			float sh = shield(c1, 0.037, px) * on_chest;
 			float ring = shield(c1, 0.0305, px);
@@ -246,8 +251,10 @@ void fragment() {
 		col *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.003 + px, abs(y - (1.085 - 0.045))));
 		float hem = 1.0 - aa_step(hem_y + 0.022, y, px * 0.75);
 		col = mix(col, trim_color, hem * 0.9);
-		col += fabric_tone(vec2(x, y), 0.0) * col;
-		if (front > 0.5) {
+		if (far_lod < 0.5) {
+			col += fabric_tone(vec2(x, y), 0.0) * col;
+		}
+		if (far_lod < 0.5 && front > 0.5) {
 			// drawstring: two cords and a knot at the centre of the waistband
 			float cord = (1.0 - smoothstep(0.0, 0.0022 + px, abs(abs(x) - 0.012))) * aa_step(1.04, y, px) * (1.0 - aa_step(1.075, y, px));
 			float knot = 1.0 - smoothstep(0.006, 0.0085 + px, length(vec2(x, y - 1.04)));
