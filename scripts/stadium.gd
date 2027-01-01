@@ -97,7 +97,7 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	_look = lighting_settings(environment_options)
 	var crowd_look := _crowd_material()
 	if crowd_look == null:
-		push_error("P90 requires res://assets/crowd/p90_crowd_broadcast.jpg. Add the crowd image; no fallback is provided.")
+		push_error("P90 requires res://assets/crowd/p90_crowd_even.jpg. Add the crowd image; no fallback is provided.")
 		return
 	_architecture(crowd_look)
 	_pitch(rng, environment_options)
@@ -115,7 +115,7 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 # boards up to the roof. A single unlit mesh and one draw call; no seats, concrete or
 # gaps under it. The near side is kept low because the camera sits above it.
 const CROWD_CROP := Rect2(0.035, 0.015, 0.945, 0.835)   # trims the photo's dark rim and stair corner
-const CROWD_TILE_HEIGHT := 17.0   # metres of slope one copy of the photo covers: sets the size of the people
+const CROWD_TILE_HEIGHT := 11.0   # metres of slope one copy of the photo covers: sets the size of the people
 
 func _architecture(crowd_look: ShaderMaterial) -> void:
 	var tint := clampf(0.5 + 0.55 * float(_look.crowd_brightness), 0.5, 1.0)
@@ -638,7 +638,7 @@ func advance(delta: float) -> void:
 		_hit_net = -1
 
 func _crowd_material() -> ShaderMaterial:
-	var crowd_texture := load("res://assets/crowd/p90_crowd_broadcast.jpg") as Texture2D
+	var crowd_texture := load("res://assets/crowd/p90_crowd_even.jpg") as Texture2D
 	if crowd_texture == null:
 		return null
 	var material := ShaderMaterial.new()
