@@ -13,7 +13,6 @@ var _bulge := [0.0, 0.0]          # how far the ball is stretching each net now
 var _bulge_v := [0.0, 0.0]        # its swing once the ball lets go
 var _hit_time := 0.0
 var _hit_push := 0.0
-var _stand_index := 0
 var ad_boards: Node3D = null
 var _look: Dictionary = {}
 var _pitch_node: MeshInstance3D = null
@@ -96,7 +95,6 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = random_seed
 	_look = lighting_settings(environment_options)
-	_stand_index = 0
 	var crowd_look := _crowd_material()
 	if crowd_look == null:
 		push_error("P90 requires res://assets/crowd/p90_crowd_broadcast.jpg. Add the crowd image; no fallback is provided.")
@@ -113,130 +111,110 @@ func build(random_seed: int, environment_options: Dictionary = {}, crowd_budget:
 	var ads: Variant = environment_options.get("ads", {})
 	_boards(ads if ads is Dictionary else {})
 
-# Static stadium shell: four raked bowls (the near side is a low one: the camera sits above it),
-# the concourse between tiers, back walls and structural ribs. Geometry is low-poly.
+# Static stadium shell: one raked wall of crowd right round the pitch, from behind the
+# boards up to the roof. A single unlit mesh and one draw call; no seats, concrete or
+# gaps under it. The near side is kept low because the camera sits above it.
+const CROWD_CROP := Rect2(0.035, 0.015, 0.945, 0.835)   # trims the photo's dark rim and stair corner
+const CROWD_ROWS := 8
+
 func _architecture(crowd_look: StandardMaterial3D) -> void:
-	var concrete := _flat(Color("343a43"))
-	var dark_concrete := _flat(Color("1c2028"))
-	var seat_band := _fascia_material()
-	var lower_d := lower_depth()
-	var upper_front := lower_d + CONCOURSE
-	var extent := bowl_extent_x()
-	var far_back := FAR_FRONT + bowl_depth()
-	var near_back := NEAR_FRONT + NEAR_ROWS * LOWER_DEPTH
-
-	var tint := clampf(0.68 + 0.32 * float(_look.crowd_brightness), 0.68, 1.0)
+	var tint := clampf(0.5 + 0.55 * float(_look.crowd_brightness), 0.5, 1.0)
 	crowd_look.albedo_color = Color(tint, tint, tint)
-	var fill := float(_look.crowd_brightness) / 0.4
-	crowd_look.emission_enabled = true
-	crowd_look.emission_texture = crowd_look.albedo_texture
-	crowd_look.emission_energy_multiplier = 0.28 * fill
-	var lower_seats := _flat(SEAT_LOWER * 0.8)
-	var upper_seats := _flat(SEAT_UPPER * 0.8)
-	for seats in [lower_seats, upper_seats]:
-		seats.cull_mode = BaseMaterial3D.CULL_DISABLED
-		seats.emission_enabled = true
-		seats.emission = (seats.albedo_color as Color) * 0.35 * fill
-	var wall := _flat(Color("262b33"))
-	wall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wall.emission_enabled = true
-	wall.emission = Color("262b33") * 0.25 * fill
-
-	var end_width := FAR_FRONT + NEAR_FRONT
-	var end_centre_z := (NEAR_FRONT - FAR_FRONT) * 0.5
-	var stands := [
-		{"at": Vector3(0.0, 0.0, -FAR_FRONT), "turn": 0.0, "width": extent * 2.0, "upper": true, "weight": 1.0, "upper_weight": 0.55},
-		{"at": Vector3(-END_FRONT, 0.0, end_centre_z), "turn": PI / 2.0, "width": end_width, "upper": true, "weight": 0.9, "upper_weight": 0.4},
-		{"at": Vector3(END_FRONT, 0.0, end_centre_z), "turn": -PI / 2.0, "width": end_width, "upper": true, "weight": 0.9, "upper_weight": 0.4},
-		{"at": Vector3(-54.0, 0.0, -37.5), "turn": PI / 4.0, "width": 16.0, "upper": true, "weight": 0.7, "upper_weight": 0.35},
-		{"at": Vector3(54.0, 0.0, -37.5), "turn": -PI / 4.0, "width": 16.0, "upper": true, "weight": 0.7, "upper_weight": 0.35},
-		{"at": Vector3(0.0, 0.0, NEAR_FRONT), "turn": PI, "width": extent * 2.0, "upper": false, "weight": 0.5, "upper_weight": 0.0},
+	var depth := bowl_depth()
+	var top := ROOF_Y - 0.4
+	var near_depth := NEAR_ROWS * LOWER_DEPTH
+	var near_top := LOWER_H0 + NEAR_ROWS * LOWER_RISE
+	var corner := 8.5
+	# Front line of the bowl, going round: near-left, far side, near-right.
+	var front: Array = [
+		Vector2(-END_FRONT, NEAR_FRONT),
+		Vector2(-END_FRONT, -FAR_FRONT + corner),
+		Vector2(-END_FRONT + corner, -FAR_FRONT),
+		Vector2(END_FRONT - corner, -FAR_FRONT),
+		Vector2(END_FRONT, -FAR_FRONT + corner),
+		Vector2(END_FRONT, NEAR_FRONT),
 	]
-	for stand in stands:
-		var at: Vector3 = stand.at
-		var turn: float = stand.turn
-		var width: float = stand.width
-		var orient := Basis(Vector3.UP, turn)
-		var is_near: bool = stand.upper == false
-		var lower := {"at": at, "turn": turn, "width": width, "rows": NEAR_ROWS if is_near else LOWER_ROWS,
-			"depth": LOWER_DEPTH, "rise": LOWER_RISE, "h0": LOWER_H0, "weight": stand.weight}
-		if is_near:
-			lower["cut_x"] = 4.4
-			lower["cut_rows"] = 10
-		_terrace(lower, crowd_look, lower_seats, wall)
-		if not stand.upper:
-			continue
-		var top_h := LOWER_H0 + float(LOWER_ROWS) * LOWER_RISE
-		_local_box(at, turn, Vector3(0.0, top_h - 0.15, -(lower_d + CONCOURSE * 0.5)), Vector3(width, 0.3, CONCOURSE + 0.2), concrete)
-		var upper := {"at": at + orient * Vector3(0.0, 0.0, -upper_front), "turn": turn, "width": width, "rows": UPPER_ROWS,
-			"depth": UPPER_DEPTH, "rise": UPPER_RISE, "h0": UPPER_H0, "weight": stand.weight * stand.upper_weight}
-		_terrace(upper, crowd_look, upper_seats, wall)
-	_box(Vector3(0.0, ROOF_Y * 0.5, -(far_back + 0.4)), Vector3(extent * 2.0 + 1.6, ROOF_Y, 0.8), dark_concrete)
-	var end_len := far_back + NEAR_FRONT
-	for side in [-1.0, 1.0]:
-		_box(Vector3(side * (extent + 0.4), ROOF_Y * 0.5, (NEAR_FRONT - far_back) * 0.5), Vector3(0.8, ROOF_Y, end_len), dark_concrete)
-	_box(Vector3(0.0, 4.0, near_back + 0.4), Vector3(extent * 2.0 + 1.6, 8.0, 0.8), dark_concrete)
-	for x in range(-72, 73, 24):
-		_box(Vector3(float(x), ROOF_Y * 0.5, -(far_back - 0.2)), Vector3(1.2, ROOF_Y, 1.2), dark_concrete)
-	for z in range(-36, 37, 24):
-		for side in [-1.0, 1.0]:
-			_box(Vector3(side * (extent - 0.2), ROOF_Y * 0.5, float(z)), Vector3(1.2, ROOF_Y, 1.2), dark_concrete)
+	# The back line is the front pushed straight out, mitred so neighbours share an edge.
+	var back: Array = []
+	for i in front.size():
+		var before := Vector2.ZERO
+		var after := Vector2.ZERO
+		if i > 0:
+			before = _outward(front[i - 1], front[i])
+		if i < front.size() - 1:
+			after = _outward(front[i], front[i + 1])
+		var out := before + after
+		if i == 0 or i == front.size() - 1:
+			back.append(front[i] + out * depth)
+		else:
+			back.append(front[i] + out * depth / (1.0 + before.dot(after)))
 
-func _terrace(tier: Dictionary, crowd_material: Material, tread_material: Material, wall_material: Material) -> void:
-	var w2: float = float(tier.width) * 0.5
-	var rows: int = int(tier.rows)
-	var depth: float = tier.depth
-	var rise: float = tier.rise
-	var h0: float = tier.h0
-	var treads := SurfaceTool.new()
-	var walls := SurfaceTool.new()
-	for st in [treads, walls]:
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in rows:
-		var y := h0 + float(r) * rise
-		var zf := -float(r) * depth
-		var zb := zf - depth
-		_quad(treads, Vector3(-w2, y, zf), Vector3(w2, y, zf), Vector3(w2, y, zb), Vector3(-w2, y, zb), Vector3.UP)
-		if r == 0:
-			_quad(walls, Vector3(-w2, 0.0, zf), Vector3(w2, 0.0, zf), Vector3(w2, y, zf), Vector3(-w2, y, zf), Vector3(0, 0, 1))
-		_quad(walls, Vector3(-w2, 0.0, zf), Vector3(-w2, 0.0, zb), Vector3(-w2, y, zb), Vector3(-w2, y, zf), Vector3(-1, 0, 0))
-		_quad(walls, Vector3(w2, 0.0, zf), Vector3(w2, 0.0, zb), Vector3(w2, y, zb), Vector3(w2, y, zf), Vector3(1, 0, 0))
-	var mesh := ArrayMesh.new()
-	treads.commit(mesh)
-	walls.commit(mesh)
-	mesh.surface_set_material(0, tread_material)
-	mesh.surface_set_material(1, wall_material)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# One photo covers the full slope; sideways it repeats mirrored, so there is no seam.
+	var texture := crowd_look.albedo_texture
+	var aspect := texture.get_width() * CROWD_CROP.size.x / (texture.get_height() * CROWD_CROP.size.y)
+	var tile := Vector2(depth, top).length() * aspect
+	var along := 0.0
+	for i in front.size() - 1:
+		along = _crowd_wall(st, front[i], front[i + 1], back[i], back[i + 1], top, along, tile, 1.0)
+	var near_share := Vector2(near_depth, near_top).length() / Vector2(depth, top).length()
+	var left := Vector2(-END_FRONT, NEAR_FRONT)
+	var right := Vector2(END_FRONT, NEAR_FRONT)
+	var push := Vector2(0.0, near_depth)
+	_crowd_wall(st, right, left, right + push, left + push, near_top, 0.0, tile, near_share)
+	# Fill the two near corners between the tall ends and the low near side.
+	for side in [-1.0, 1.0]:
+		var at := Vector2(side * END_FRONT, NEAR_FRONT)
+		var out := Vector2(side * depth, 0.0)
+		_crowd_patch(st, Vector3(at.x, 0.0, at.y), Vector3(at.x + out.x, 0.0, at.y),
+			Vector3(at.x + out.x, top, at.y), Vector3(at.x, near_top, at.y + near_depth),
+			Vector2(0.0, 1.0), Vector2(depth / tile, 1.0), Vector2(depth / tile, 0.0), Vector2(0.0, 0.6))
+
 	var node := MeshInstance3D.new()
-	node.name = "CrowdStand_%02d" % _stand_index
-	_stand_index += 1
-	node.mesh = mesh
+	node.name = "CrowdStand_00"
+	node.mesh = st.commit()
+	node.material_override = crowd_look
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	node.position = tier.at
-	node.rotation.y = tier.turn
 
-	# One full-height crowd backdrop per tier. The 16:9 source repeats horizontally
-	# at its natural aspect ratio, avoiding the old one-slice-per-riser UV mapping.
-	var standard_crowd := crowd_material as StandardMaterial3D
-	if standard_crowd != null and standard_crowd.albedo_texture != null:
-		var texture := standard_crowd.albedo_texture
-		var image_aspect := float(texture.get_width()) / maxf(float(texture.get_height()), 1.0)
-		var backdrop_height := float(rows) * rise
-		var repeat_u := float(tier.width) / maxf(backdrop_height * image_aspect, 0.001)
-		var back_z := -float(rows) * depth - 0.025
-		var backdrop_tool := SurfaceTool.new()
-		backdrop_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_quad(backdrop_tool, Vector3(-w2, h0, back_z), Vector3(w2, h0, back_z),
-			Vector3(w2, h0 + backdrop_height, back_z), Vector3(-w2, h0 + backdrop_height, back_z),
-			Vector3(0, 0, 1), Vector2(0, 1), Vector2(repeat_u, 1), Vector2(repeat_u, 0), Vector2(0, 0))
-		var backdrop_node := MeshInstance3D.new()
-		backdrop_node.name = "StaticCrowdBackdrop_%02d" % _stand_index
-		backdrop_node.mesh = backdrop_tool.commit()
-		backdrop_node.material_override = crowd_material
-		backdrop_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(backdrop_node)
-		backdrop_node.position = tier.at
-		backdrop_node.rotation.y = tier.turn
+func _outward(a: Vector2, b: Vector2) -> Vector2:
+	var d := (b - a).normalized()
+	return Vector2(d.y, -d.x)
+
+# One straight stretch of the bowl. `along` is metres of photo already laid; returns the new total.
+func _crowd_wall(st: SurfaceTool, a: Vector2, b: Vector2, back_a: Vector2, back_b: Vector2,
+		top: float, along: float, tile: float, share: float) -> float:
+	var length := (a.distance_to(b) + back_a.distance_to(back_b)) * 0.5
+	var from := 0.0
+	while from < 0.9999:
+		# Cut at each mirror line of the photo.
+		var u := (along + from * length) / tile
+		var to := minf(1.0, ((floorf(u + 0.0001) + 1.0) * tile - along) / length)
+		var u1 := (along + to * length) / tile
+		var flip := posmod(int(floorf(u + 0.0001)), 2) == 1
+		var x0 := u - floorf(u + 0.0001)
+		var x1 := x0 + (u1 - u)
+		if flip:
+			x0 = 1.0 - x0
+			x1 = 1.0 - x1
+		for row in CROWD_ROWS:
+			var h0 := float(row) / CROWD_ROWS
+			var h1 := float(row + 1) / CROWD_ROWS
+			var p := func(f: float, h: float) -> Vector3:
+				var at := a.lerp(b, f).lerp(back_a.lerp(back_b, f), h)
+				return Vector3(at.x, top * h, at.y)
+			_crowd_patch(st, p.call(from, h0), p.call(to, h0), p.call(to, h1), p.call(from, h1),
+				Vector2(x0, 1.0 - h0 * share), Vector2(x1, 1.0 - h0 * share),
+				Vector2(x1, 1.0 - h1 * share), Vector2(x0, 1.0 - h1 * share))
+		from = to
+	return along + length
+
+func _crowd_patch(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
+		uv_a: Vector2, uv_b: Vector2, uv_c: Vector2, uv_d: Vector2) -> void:
+	var fit := func(uv: Vector2) -> Vector2:
+		return CROWD_CROP.position + uv.clamp(Vector2.ZERO, Vector2.ONE) * CROWD_CROP.size
+	_quad(st, a, b, c, d, Vector3.UP, fit.call(uv_a), fit.call(uv_b), fit.call(uv_c), fit.call(uv_d))
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3,
 		uv_a: Vector2 = Vector2.ZERO, uv_b: Vector2 = Vector2.RIGHT, uv_c: Vector2 = Vector2.ONE, uv_d: Vector2 = Vector2.DOWN) -> void:
@@ -247,15 +225,6 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, norm
 		st.set_uv(uvs[i])
 		st.add_vertex(corners[i])
 
-func _local_box(origin: Vector3, turn: float, local_centre: Vector3, size: Vector3, material: Material) -> void:
-	var node := _mesh(_box_mesh(size), material, origin + Basis(Vector3.UP, turn) * local_centre)
-	node.rotation.y = turn
-
-func _box_mesh(size: Vector3) -> BoxMesh:
-	var box := BoxMesh.new()
-	box.size = size
-	return box
-
 func _roof_and_floodlights() -> void:
 	var roof := _flat(Color("252c36"))
 	roof.metallic = 0.32
@@ -264,7 +233,7 @@ func _roof_and_floodlights() -> void:
 	var extent := bowl_extent_x()
 	var far_back := FAR_FRONT + bowl_depth()
 	var edge_z := -(FAR_FRONT + 6.5)
-	var edge_x := END_FRONT - 6.5
+	var edge_x := END_FRONT + bowl_depth()  # Behind the top row: nothing overhangs the end crowd.
 	var far_depth := far_back - (FAR_FRONT + 6.5) + 1.0
 	_box(Vector3(0, ROOF_Y, edge_z - far_depth * 0.5), Vector3(extent * 2.0 + 2.0, 1.1, far_depth), roof)
 	var end_depth := extent + 1.0 - edge_x
@@ -273,8 +242,6 @@ func _roof_and_floodlights() -> void:
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * (edge_x + end_depth * 0.5), ROOF_Y, (end_z0 + end_z1) * 0.5), Vector3(end_depth, 1.1, end_z1 - end_z0), roof)
 	_box(Vector3(0, ROOF_Y - 0.75, edge_z), Vector3(extent * 2.0 + 2.0, 0.45, 0.55), fascia)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(side * edge_x, ROOF_Y - 0.75, (end_z0 + end_z1) * 0.5), Vector3(0.55, 0.45, end_z1 - end_z0), fascia)
 
 	var mast_material := _flat(Color("3a414a"))
 	var frame := _flat(Color("171c23"))
@@ -312,8 +279,9 @@ func _roof_and_floodlights() -> void:
 	_lamp_strip(Vector3(0, gantry_y, edge_z + 0.12), 160.0, 0.0, strip)
 	var end_len := end_z1 - end_z0 - 6.0
 	for side in [-1.0, 1.0]:
-		_box(Vector3(side * (edge_x + 0.05), gantry_y, (end_z0 + end_z1) * 0.5), Vector3(0.3, 1.0, end_len), dark)
-		_lamp_strip(Vector3(side * (edge_x - 0.12), gantry_y, (end_z0 + end_z1) * 0.5), end_len, -side * PI / 2.0, strip)
+		# On the roof edge itself, clear of the top row of the crowd.
+		_box(Vector3(side * (edge_x + 0.05), ROOF_Y, (end_z0 + end_z1) * 0.5), Vector3(0.3, 1.0, end_len), dark)
+		_lamp_strip(Vector3(side * (edge_x - 0.12), ROOF_Y, (end_z0 + end_z1) * 0.5), end_len, -side * PI / 2.0, strip)
 	for hx in [-72.0, -48.0, -24.0, 0.0, 24.0, 48.0, 72.0]:
 		_halo(Vector3(hx, gantry_y - 0.2, edge_z + 0.8), 9.0, halo)
 
@@ -619,25 +587,6 @@ func _pitchside_props() -> void:
 			_cylinder(base + Vector3(-sx * 0.25, 0.75, 0.0), 1.1, Vector3(0.0, 0.0, sx * 0.15), dark, 0.03)
 			_box(base + Vector3(-sx * 0.35, 1.25, 0.0), Vector3(0.45, 0.24, 0.22), lens_mat)
 
-func _fascia_material() -> StandardMaterial3D:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
-	var img := Image.create(256, 16, false, Image.FORMAT_RGB8)
-	img.fill(Color("0f1526"))
-	var palette := [Color("143888"), Color("78142e"), Color("1aa6d8"), Color("d8a832"), Color("182442")]
-	for x in range(0, 256, 32):
-		var c: Color = palette[rng.randi() % palette.size()]
-		img.fill_rect(Rect2i(x + 2, 3, 28, 10), c)
-	img.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(img)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.emission_enabled = true
-	mat.emission_texture = tex
-	mat.emission_energy_multiplier = 1.45
-	mat.uv1_scale = Vector3(8.0, 1.0, 1.0)
-	return mat
-
 func ripple(at: Vector3, speed: float) -> void:
 	_hit_net = 0 if at.x < 0.0 else 1
 	_hit_time = 0.0
@@ -708,7 +657,7 @@ func _crowd_material() -> StandardMaterial3D:
 		return null
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = crowd_texture
-	material.roughness = 1.0
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED      # photographed light, cheapest to draw
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return material
