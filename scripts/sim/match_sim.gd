@@ -1553,7 +1553,7 @@ func _update_restart(dt: float) -> void:
 func _move(dt: float) -> void:
 	for p in players:
 		_move_player(p, dt)
-	_update_referee_position()
+	_update_referee_position(dt)
 	_move_player(referee, dt)
 	_update_linesmen(dt)
 	var referee_look := ball.ground() - referee.pos
@@ -1654,18 +1654,111 @@ func _update_linesmen(dt: float) -> void:
 		if dist < 1.2 and ar.vel.length() < 0.6:
 			_turn(ar, Vector2(0.0, -side), 6.0 * dt)
 
-func _update_referee_position() -> void:
-	var ball_at := ball.ground() + Vector2(ball.vel.x, ball.vel.z) * 0.35
-	var travel_dir := signf(ball.vel.x) if absf(ball.vel.x) > 1.5 else float(dir(attack_team))
-	if absf(ball_at.y) > 4.0:
-		referee_side = -signf(ball_at.y) # stay inside the field when play goes wide
-	elif absf(ball_at.y) < 2.0:
-		referee_side = 1.0 if referee.pos.y >= 0.0 else -1.0
-	var target := ball_at - Vector2(travel_dir * 7.5, 0.0) + Vector2(0.0, referee_side * 5.0)
-	referee.target = Vector2(clampf(target.x, -48.0, 48.0), clampf(target.y, -29.0, 29.0))
+# ------------------------------------------------------------------ referee
+# Works the diagonal: on the side of the pitch away from the assistant covering that half, behind the
+# play, a good way off the ball and out of the central channel, so nothing he does is in a passing or
+# shooting lane. Restarts have their own spots (beside the taker, at the edge of the box, at the centre).
+var _ref_goal := Vector2(-6.0, 8.0)        # smoothed target so he glides instead of twitching with the ball
+
+func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+# Moves `at` sideways out of the way of the segment a-b until it is `margin` clear of it.
+func _clear_of_segment(at: Vector2, a: Vector2, b: Vector2, margin: float) -> Vector2:
+	var d := _dist_to_segment(at, a, b)
+	if d >= margin:
+		return at
+	var ab := (b - a).normalized()
+	var n := Vector2(-ab.y, ab.x)
+	var side := signf((at - a).dot(n))
+	if side == 0.0:
+		side = referee_side
+	return at + n * side * (margin - d + 0.5)
+
+func _update_referee_position(dt: float = 1.0 / 30.0) -> void:
+	var bpos := ball.ground()
+	var bvel := Vector2(ball.vel.x, ball.vel.z)
+	var bspeed := bvel.length()
+	var focus := bpos + bvel.limit_length(14.0) * 0.5
+	var atk := signf(bvel.x) if absf(bvel.x) > 2.0 else float(dir(attack_team))
+	var target := referee.pos
+	var rtype := String(restart.get("type", "")) if phase == "restart" else ""
+	var spot: Vector2 = restart.get("spot", bpos) if phase == "restart" else bpos
+	if phase == "goal" or phase == "halftime" or phase == "fulltime":
+		target = Vector2(0.0, 9.0 * referee_side) if phase == "goal" else referee.pos
+	elif rtype == "kickoff":
+		target = Vector2(0.0, 12.0 * referee_side)
+	elif rtype == "penalty":
+		var g := Vector2(signf(spot.x) * HL, 0.0)
+		target = Vector2(g.x - signf(spot.x) * 16.5, 20.5 * referee_side)        # corner of the box, side-on to the kick
+	elif rtype == "goalkick":
+		target = Vector2(signf(spot.x) * 26.0, 10.0 * referee_side)
+	elif rtype == "corner":
+		var gx := signf(spot.x)
+		target = Vector2(gx * (HL - 17.0), -signf(spot.y) * 13.0)               # level with the edge of the box, far side
+	elif rtype == "throwin":
+		target = Vector2(spot.x - atk_for_restart() * 9.0, spot.y - signf(spot.y) * 13.0)
+	elif rtype == "freekick":
+		var to_goal := (Vector2(float(dir(int(restart.get("team", 0)))) * HL, 0.0) - spot).normalized()
+		target = spot - to_goal * 6.0 + Vector2(-to_goal.y, to_goal.x) * 11.0 * referee_side   # beside the wall/taker line
+	else:
+		# Diagonal: opposite touchline to the assistant of the ball's half.
+		if absf(focus.x) > 6.0:
+			referee_side = -1.0 if focus.x > 0.0 else 1.0
+		var y := focus.y + referee_side * 15.0
+		if signf(focus.y) == referee_side and absf(focus.y) > 14.0:
+			y = focus.y - referee_side * 13.0               # ball on his wing: come inside, not onto the line
+		if absf(y) < 9.0:
+			y = referee_side * 9.0                           # keep out of the central channel
+		target = Vector2(focus.x - atk * 11.0, y)
+		if absf(target.x) > 36.0:
+			target.y = referee_side * maxf(absf(target.y), 22.0)   # not in front of goal, stay outside the box
+		# never close to the ball
+		var away := target - bpos
+		if away.length() < 16.0:
+			var u := away.normalized() if away.length() > 0.1 else Vector2(0.0, referee_side)
+			target = bpos + u * 16.0
+		# out of the lane the ball is travelling along, and the lane from the ball to the goal
+		if bspeed > 4.0:
+			target = _clear_of_segment(target, bpos, bpos + bvel.normalized() * 50.0, 6.0)
+		var gl := goal_of(attack_team)
+		target = _clear_of_segment(target, bpos, gl, 7.0)
+	target = Vector2(clampf(target.x, -HL + 3.0, HL - 3.0), clampf(target.y, -HW + 4.0, HW - 4.0))
+	_ref_goal = _ref_goal.lerp(target, 1.0 - exp(-dt * (1.4 if phase == "play" else 2.5)))
+	referee.target = _ref_goal
+	# A ball coming his way: step out of its line now, quickly.
+	if phase == "play" and bspeed > 5.0 and referee.action == "":
+		var line_end := bpos + bvel.normalized() * 40.0
+		var toward := (referee.pos - bpos).dot(bvel.normalized())
+		if toward > 0.0 and toward / bspeed < 2.2 and _dist_to_segment(referee.pos, bpos, line_end) < 3.2:
+			var n := Vector2(-bvel.y, bvel.x).normalized()
+			var side := signf((referee.pos - bpos).dot(n))
+			if side == 0.0:
+				side = referee_side
+			referee.target = referee.pos + n * side * 6.0
+			_ref_goal = referee.target
+			referee.sprint = true
+			referee.hurry = 3.0
+			return
+	# Play has come right up to him: back off now, away from the ball and from the side it is moving.
+	if phase == "play" and referee.action == "" and referee.pos.distance_to(bpos) < 11.5:
+		var out := referee.pos - bpos
+		var u := out.normalized() if out.length() > 0.1 else Vector2(0.0, referee_side)
+		var carry := bvel.normalized() * 0.6 if bspeed > 1.0 else Vector2.ZERO
+		referee.target = referee.pos + (u + carry).normalized() * 10.0
+		referee.target = Vector2(clampf(referee.target.x, -HL + 3.0, HL - 3.0), clampf(referee.target.y, -HW + 4.0, HW - 4.0))
+		_ref_goal = referee.target
+		referee.sprint = true
+		referee.hurry = 3.0
+		return
 	var distance := referee.pos.distance_to(referee.target)
-	referee.sprint = distance > 13.0 and referee.action == ""
+	referee.sprint = distance > 14.0 and referee.action == ""
 	referee.hurry = 1.5 if distance > 5.0 else 0.0
+
+func atk_for_restart() -> float:
+	return float(dir(int(restart.get("team", attack_team))))
 
 func _move_player(p: SimPlayer, dt: float) -> void:
 	if p.dismissed:
