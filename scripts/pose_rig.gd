@@ -522,7 +522,7 @@ func _arm(c, i: int, dt: float) -> void:
         var hang := s + Vector3(
                 sin(th) * a + sin(th2) * b - clampf(a_fwd * 0.010, -0.09, 0.09) * upm,
                 -cos(th) * a - cos(th2) * b - clampf(c.pelvis_vy * 0.012, -0.025, 0.025) * upm,
-                sgn * (0.07 + 0.05 * smoothstep(1.0, 6.0, c.speed) + clampf(absf(turn_load) * 0.006, 0.0, 0.07)) * upm
+                sgn * (0.045 + 0.008 * smoothstep(1.0, 6.0, c.speed) + clampf(absf(turn_load) * 0.004, 0.0, 0.05)) * upm
                         - clampf(a_side * 0.006, -0.055, 0.055) * upm
         )
         var goal := hang
@@ -535,7 +535,7 @@ func _arm(c, i: int, dt: float) -> void:
         var pole := Vector3(
                 -0.34 - 0.18 * sin(th) - clampf(a_fwd * 0.008, -0.06, 0.06),
                 -0.22 - 0.06 * run_blend + 0.04 * cos(th2 - th),
-                sgn * (0.52 + 0.06 * run_blend + clampf(absf(turn_load) * 0.008, 0.0, 0.08))
+                sgn * (0.16 + 0.02 * run_blend + clampf(absf(turn_load) * 0.004, 0.0, 0.04))
                         - clampf(a_side * 0.008, -0.06, 0.06)
         )
         if w > 0.004:
