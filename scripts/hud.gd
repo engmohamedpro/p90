@@ -52,9 +52,6 @@ var _cam_debug: Label
 var _body_debug_label: Label
 
 
-var _commentary_panel: PanelContainer
-var _commentary: Label
-var _commentary_time := 0.0
 
 
 
@@ -117,8 +114,6 @@ func setup(main) -> void:
 func reset() -> void:
         _event_panel.visible = false
         _banner_time = 0.0
-        _commentary_panel.visible = false
-        _commentary_time = 0.0
         _stats.visible = false
         _update_score()
 
@@ -126,7 +121,6 @@ func toggle_controls() -> void:
         _controls_visible = not _controls_visible
         _controls_bar.visible = _controls_visible
         _fps.visible = _controls_visible or (_profile != null and _profile.visible)
-        _layout_bottom_overlays()
 
 func toggle_pause() -> void:
         _main.paused = not _main.paused
@@ -247,9 +241,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func event(kind: String, text: String) -> void:
         _show_event_card(kind, text)
-        _commentary.text = _commentary_for(kind, text)
-        _commentary_time = 7.0 if kind == "substitution" else 5.0
-        _commentary_panel.visible = true
         if kind in ["half", "full"]:
                 _auto_stats = kind == "half"
                 _stats.visible = true
@@ -349,9 +340,6 @@ func _process(delta: float) -> void:
         if _hint_time > 0.0:
                 _hint_time = maxf(0.0, _hint_time - delta)
                 _hint_label.visible = _hint_time > 0.0 and not _controls_visible
-        if _commentary_time > 0.0:
-                _commentary_time = maxf(0.0, _commentary_time - delta)
-                _commentary_panel.visible = _commentary_time > 0.0
         if _banner_time > 0.0 and not _main.paused and not _main.replaying:
                 _banner_time -= delta
                 if _banner_time <= 0.0 and _main.sim.phase != "fulltime":
@@ -376,19 +364,6 @@ func _process(delta: float) -> void:
 
 func _build_broadcast_graphics() -> void:
 
-
-        # Commentary callout ticker (bottom-left, below lower-third).
-        _commentary_panel = PanelContainer.new()
-        _commentary_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _commentary_panel.add_theme_stylebox_override("panel", _broadcast_plate(Color("120620"), 0.84))
-        add_child(_commentary_panel)
-        _commentary_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-        _commentary_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-        _commentary_panel.offset_left = 22
-        _commentary = _label("", 15, false)
-        _commentary.add_theme_color_override("font_color", Color("e8dff5"))
-        _commentary_panel.add_child(_commentary)
-        _commentary_panel.visible = false
 
         # Animated event / goal plate (lower-center).
         _event_panel = PanelContainer.new()
@@ -422,11 +397,6 @@ func _build_broadcast_graphics() -> void:
         _event_panel.visible = false
 
 
-        _layout_bottom_overlays()
-
-func _layout_bottom_overlays() -> void:
-        var base_y := -74.0 if _controls_visible else -20.0
-        _commentary_panel.offset_bottom = base_y
 
 func _player_name(p) -> String:
         var key: String = _main.roster_key(p)
@@ -435,25 +405,6 @@ func _player_name(p) -> String:
         var idx := absi(hash(key) + int(p.sub_serial) * 37) % SUB_NAMES.size()
         return SUB_NAMES[idx]
 
-
-func _commentary_for(kind: String, message: String) -> String:
-        match kind:
-                "goal":
-                        return "GOAL!  " + message
-                "save":
-                        return "A decisive save from the goalkeeper!"
-                "post":
-                        return "Off the woodwork! Inches away."
-                "half":
-                        return "Half-time analysis  •  Match statistics"
-                "full":
-                        return "Full-time  •  Final match statistics"
-                "substitution":
-                        return "Touchline change  •  " + message
-                "foul":
-                        return "Play stopped by the referee"
-                _:
-                        return message
 
 func show_replay(_on: bool) -> void:
         pass
