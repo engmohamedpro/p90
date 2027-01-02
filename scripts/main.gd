@@ -892,7 +892,7 @@ func _capture_replay_frame(delta: float) -> void:
                         "act_lat": float(p.act.get("lat", 0.0)),
                         "act_jump": float(p.act.get("jump", 0.0)),
                         "act_exit": float(p.act.get("exit_yaw", 0.0)),
-                        "throw_hold": holding and sim.restart.get("type", "") == "throwin" and sim.phase == "restart",
+                        "throw_hold": holding and sim.restart.get("type", "") == "throwin" and sim.phase == "restart" and sim.restart.get("stage", "") == "ready",
                         "celebrate": p.celebrate,
                         "celebrate_style": p.celebrate_style,
                         "celebrate_phase": p.celebrate_phase,
@@ -1205,7 +1205,7 @@ func render(delta: float, a: float) -> void:
                 view.position = _ground(at)
                 view.rotation.y = atan2(face.x, -face.y)
                 var holding: bool = ball.held and ball.owner == p.id and i < 22
-                var throwing: bool = holding and sim.restart.get("type", "") == "throwin" and sim.phase == "restart"
+                var throwing: bool = holding and sim.restart.get("type", "") == "throwin" and sim.phase == "restart" and sim.restart.get("stage", "") == "ready"
                 var action_time: float = maxf(0.0, p.act_t - (1.0 - a) * step) * p.act_rate
                 var near: bool = at.distance_to(ball.ground()) < (30.0 if p.is_gk else 14.0)
                 # A man locked shoulder to shoulder, or screening the ball, leans on his rival.

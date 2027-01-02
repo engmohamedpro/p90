@@ -867,7 +867,7 @@ func _restart_targets(sim) -> void:
 						goal.x = clampf(goal.x, -51.5, 51.5)
 						goal.y = clampf(goal.y, -33.0, 33.0)
 			p.target = goal
-	taker.target = taker_stand(sim, type, team, spot)
+	taker.target = sim.dead_ball_target(taker)
 	taker.pace = 1.5
 	taker.hurry = 5.5
 	taker.sprint = taker.pos.distance_to(taker.target) > 5.0

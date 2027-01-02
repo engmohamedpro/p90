@@ -1501,6 +1501,8 @@ func _cm_pick(s: Dictionary, action: String, speed: float, backwards: bool) -> S
 						return ""          # other signals and the linesmen's flag arm are posed procedurally
 				# Walking, jogging and running forward use the same captured loops as the players.
 				return _cm_locomotion(s, speed, backwards)
+		if variant == "dead_ball":
+			return ""          # bending for a dead ball is posed procedurally, not a keeper clip
 		if action != "":
 				var clip := ""
 				match action:

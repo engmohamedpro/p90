@@ -1062,6 +1062,10 @@ func start_restart(type: String, team: int, spot: Vector2, indirect: bool = fals
 	if not shootout.is_empty() and bool(shootout.get("live", false)) and type != "penalty":
 		_shootout_result(false)
 		return
+	# The ball stays where it went dead and is fetched, except between halves and in a shoot-out.
+	var dead_pos := ball.pos
+	var dead_vel := ball.vel
+	var fetched: bool = phase != "halftime" and shootout.is_empty()
 	phase = "restart"
 	phase_t = 0.0
 	spot.x = clampf(spot.x, -HL, HL)
@@ -1075,7 +1079,12 @@ func start_restart(type: String, team: int, spot: Vector2, indirect: bool = fals
 	ball.vel = Vector3.ZERO
 	ball.spin = Vector3.ZERO
 	ball.woodwork = 0.0
-	ball.pos = Vector3(spot.x, Ball.R, spot.y)
+	fetched = fetched and Vector2(dead_pos.x, dead_pos.z).distance_to(spot) > 0.8
+	if fetched:
+		ball.pos = dead_pos
+		ball.vel = dead_vel
+	else:
+		ball.pos = Vector3(spot.x, Ball.R, spot.y)
 	ball.kind = "loose"
 	ball.from_id = -1
 	offside_ids = []
@@ -1088,6 +1097,8 @@ func start_restart(type: String, team: int, spot: Vector2, indirect: bool = fals
 		if p.action in ["pass", "shot", "cross", "punt", "tackle", "header", "throw_in", "gk_throw", "control", "chest", "stumble_l", "stumble_r", "stumble_fwd", "stumble_back"] or p.action in SKILLS:
 			end_action(p)
 	restart["taker"] = shape.choose_taker(self, type, team, spot)
+	restart["stage"] = "fetch" if fetched else "retreat"
+	restart["stage_t"] = 0.0
 	attack_team = team
 	shape.invalidate()
 	_flag_restart(type, team, spot)
@@ -1522,7 +1533,9 @@ func _update_actions(dt: float) -> void:
 		p.act_t += dt
 		if not p.act_fired and p.act_contact > 0.0 and p.act_t >= p.act_contact:
 			p.act_fired = true
-			if p.is_gk and p.action.begins_with("gk_") and p.action != "gk_throw":
+			if p.act.has("dead_ball"):
+				pass                                # picking up or placing: the restart handles it
+			elif p.is_gk and p.action.begins_with("gk_") and p.action != "gk_throw":
 				keeper.contact(self, p)
 			else:
 				decisions.contact(self, p)
@@ -1569,6 +1582,102 @@ func waiting_for_kickoff() -> bool:
 	return phase == "restart" and String(restart.get("type", "")) == "kickoff" \
 			and user != null and user.enabled and int(restart.get("team", -1)) == user.team
 
+# ---- the dead ball: fetch it, carry it to the spot, put it down, step back -----------------------
+const RUNUP_STOP := {"corner": 1.1, "freekick": 0.55, "penalty": 0.55, "goalkick": 0.55}   # where the run-up ends
+const PICKUP_RATE := 1.4
+
+# Where the taker is heading at this moment of the restart.
+func dead_ball_target(taker: SimPlayer) -> Vector2:
+	var type: String = restart.type
+	var spot: Vector2 = restart.spot
+	var stand := shape.taker_stand(self, type, taker.team, spot)
+	match String(restart.get("stage", "ready")):
+		"fetch", "pickup":
+			return ball.ground()
+		"carry", "place":
+			if type != "throwin":     # close enough to set it on the spot
+				return spot - (shape.restart_look(self, type, taker.team, spot) - spot).normalized() * 0.45
+	return stand
+
+func _restart_stage(stage: String) -> void:
+	restart["stage"] = stage
+	restart["stage_t"] = 0.0
+
+func _dead_ball(taker: SimPlayer, type: String, spot: Vector2, delay: float, users_kickoff: bool, dt: float) -> void:
+	var stage: String = restart.stage
+	restart["stage_t"] = float(restart.stage_t) + dt
+	var late: bool = float(restart.stage_t) > 10.0           # never let a restart hang
+	# The loose ball rolls to rest by itself, held in by the boards and the net.
+	if stage == "fetch" or stage == "pickup":
+		if absf(ball.pos.x) > HL and absf(ball.pos.z) < Ball.POST_Z + 0.1:
+			_ball_in_net(dt)
+		else:
+			ball.integrate(dt)
+		var held_in := Vector2(clampf(ball.pos.x, -HL - 1.9, HL + 1.9), clampf(ball.pos.z, -HW - 1.4, HW + 1.4))
+		if held_in != ball.ground():
+			ball.pos.x = held_in.x
+			ball.pos.z = held_in.y
+			ball.vel = Vector3(0.0, ball.vel.y, 0.0)
+	var target := dead_ball_target(taker)
+	var away := taker.pos.distance_to(target)
+	taker.target = target
+	taker.pace = 1.5
+	taker.hurry = 5.5 if stage != "retreat" else 1.5
+	taker.sprint = away > 4.0 and stage != "retreat"
+	match stage:
+		"fetch":
+			if (away < 0.8 and ball.pos.y < 1.0 and not taker.busy()) or late:
+				if late:
+					taker.pos = target
+				taker.vel = Vector2.ZERO
+				if away > 0.05:
+					taker.face = (target - taker.pos).normalized()
+				start_action(taker, "gk_scoop", PICKUP_RATE, {"dead_ball": true, "variant": "dead_ball"})
+				_restart_stage("pickup")
+		"pickup":
+			if taker.act_t >= taker.act_contact or taker.action != "gk_scoop":
+				ball.owner = taker.id
+				ball.held = true
+				ball.vel = Vector3.ZERO
+				ball.spin = Vector3.ZERO
+				_restart_stage("carry")
+		"carry":
+			if (away < 0.6 and not taker.busy()) or late:
+				if late:
+					taker.pos = target
+				taker.vel = Vector2.ZERO
+				if type == "throwin":
+					_restart_stage("retreat")
+				else:
+					taker.face = (spot - taker.pos).normalized()
+					start_action(taker, "gk_scoop", PICKUP_RATE, {"dead_ball": true, "variant": "dead_ball"})
+					_restart_stage("place")
+		"place":
+			if taker.act_t >= taker.act_contact or taker.action != "gk_scoop":
+				ball.owner = -1
+				ball.held = false
+				ball.pos = Vector3(spot.x, Ball.R, spot.y)
+				_restart_stage("retreat")
+		"retreat":
+			if (away < 0.75 and not taker.busy()) or float(restart.stage_t) > 6.5:
+				taker.pos = target
+				taker.vel = Vector2.ZERO
+				ball.owner = taker.id
+				ball.held = type == "throwin"
+				if type != "throwin":
+					ball.pos = Vector3(spot.x, Ball.R, spot.y)
+				ball.last_team = taker.team
+				ball.last_id = taker.id
+				restart["ready_at"] = maxf(delay, phase_t + 0.45)
+				_restart_stage("ready")
+				if users_kickoff:
+					user.clear_commands()         # nothing pressed earlier may start the game
+	if ball.held and ball.owner == taker.id:
+		var hold: Vector2 = taker.pos + taker.face * 0.36
+		ball.pos = Vector3(hold.x, 1.15 * float(taker.r.height), hold.y)
+	if stage == "retreat" and String(restart.stage) == "retreat" and type != "throwin" and away > 0.3:
+		taker.face = (spot - taker.pos).normalized()         # backs off with his eyes on the ball
+
 func _update_restart(dt: float) -> void:
 	var taker: SimPlayer = players[restart.taker]
 	var spot: Vector2 = restart.spot
@@ -1577,18 +1686,8 @@ func _update_restart(dt: float) -> void:
 	if users_kickoff:
 		user.active_id = taker.id             # the man on the ball is the man you play
 	var delay: float = {"kickoff": 1.2, "throwin": 2.2, "goalkick": 3.5, "corner": 4.5, "freekick": 4.0, "penalty": 5.0}[type]
-	if ball.owner < 0:
-		var stand := shape.taker_stand(self, type, taker.team, spot)
-		if (taker.pos.distance_to(stand) < 0.75 and not taker.busy()) or phase_t > 6.5:
-			taker.pos = stand
-			taker.vel = Vector2.ZERO
-			ball.owner = taker.id
-			ball.held = type == "throwin"
-			ball.last_team = taker.team
-			ball.last_id = taker.id
-			restart["ready_at"] = maxf(delay, phase_t + 0.45)
-			if users_kickoff:
-				user.clear_commands()         # nothing pressed earlier may start the game
+	if String(restart.stage) != "ready":
+		_dead_ball(taker, type, spot, delay, users_kickoff, dt)
 		return
 	if ball.held:
 		ball.pos = Vector3(taker.pos.x - taker.face.x * 0.1, 2.05, taker.pos.y - taker.face.y * 0.1)
@@ -1596,9 +1695,9 @@ func _update_restart(dt: float) -> void:
 	if not taker.busy():
 		taker.face = (look - taker.pos).normalized()
 		if phase_t >= restart.ready_at:
-			if type == "corner" and not bool(restart.get("runup_started", false)):
-				# The taker has waited behind the ball; now make a short approach before crossing.
-				var runup_to := spot - (look - spot).normalized() * 1.10
+			if RUNUP_STOP.has(type) and not bool(restart.get("runup_started", false)):
+				# The taker has waited behind the ball; now make a short approach before striking.
+				var runup_to := spot - (look - spot).normalized() * float(RUNUP_STOP[type])
 				restart["runup_started"] = true
 				taker.target = runup_to
 				start_action(taker, "corner_runup", 1.0, {"face": taker.face, "runup_to": runup_to})
